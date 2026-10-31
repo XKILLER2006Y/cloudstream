@@ -1411,14 +1411,15 @@ fun ExtractorApi.fixUrl(url: String): String {
         return ""
     }
 
+    val cleanMain = mainUrl.trimEnd('/')
     val startsWithNoHttp = url.startsWith("//")
     if (startsWithNoHttp) {
         return "https:$url"
     } else {
         if (url.startsWith('/')) {
-            return mainUrl + url
+            return cleanMain + url
         }
-        return "$mainUrl/$url"
+        return "$cleanMain/$url"
     }
 }
 

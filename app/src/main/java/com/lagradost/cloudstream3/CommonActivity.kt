@@ -182,13 +182,18 @@ object CommonActivity {
             val binding = ToastBinding.inflate(act.layoutInflater)
             binding.text.text = message.trim()
 
-            // custom toasts are deprecated and won't appear when cs3 sets minSDK to api30 (A11)
-            val toast = Toast(act)
-            toast.duration = duration ?: Toast.LENGTH_SHORT
-            toast.setGravity(Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM, 0, 5.toPx)
-            @Suppress("DEPRECATION")
-            toast.view =
-                binding.root // FIXME Find an alternative using default Toasts since custom toasts are deprecated and won't appear with api30 set as minSDK version.
+            val dur = duration ?: Toast.LENGTH_SHORT
+            val toast: Toast
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // Android 11+ (API 30+) deprecates custom view toasts and blocks background/standard custom toasts
+                toast = Toast.makeText(act, message.trim(), dur)
+            } else {
+                toast = Toast(act)
+                toast.duration = dur
+                toast.setGravity(Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM, 0, 5.toPx)
+                @Suppress("DEPRECATION")
+                toast.view = binding.root
+            }
             currentToast = toast
             toast.show()
 
