@@ -2,6 +2,8 @@ package com.lagradost.cloudstream3
 
 import com.lagradost.cloudstream3.mvvm.logError
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -12,7 +14,7 @@ import kotlin.coroutines.cancellation.CancellationException
 suspend fun <K, V, R> Map<out K, V>.amap(f: suspend (Map.Entry<K, V>) -> R): List<R> =
     coroutineScope {
         ensureActive()
-        map { async { f(it) } }.map { it.await() }
+        map { async { f(it) } }.awaitAll()
     }
 
 /**
@@ -25,7 +27,7 @@ suspend fun <K, V, R> Map<out K, V>.amap(f: suspend (Map.Entry<K, V>) -> R): Lis
 )
 @Throws(CancellationException::class)
 fun <K, V, R> Map<out K, V>.apmap(f: suspend (Map.Entry<K, V>) -> R): List<R> = runBlocking {
-    map { async { f(it) } }.map { it.await() }
+    map { async { f(it) } }.awaitAll()
 }
 
 /**
@@ -36,7 +38,7 @@ fun <K, V, R> Map<out K, V>.apmap(f: suspend (Map.Entry<K, V>) -> R): List<R> = 
 suspend fun <A, B> List<A>.amap(f: suspend (A) -> B): List<B> =
     coroutineScope {
         ensureActive()
-        map { async { f(it) } }.map { it.await() }
+        map { async { f(it) } }.awaitAll()
     }
 
 /**
@@ -49,7 +51,7 @@ suspend fun <A, B> List<A>.amap(f: suspend (A) -> B): List<B> =
 )
 @Throws(CancellationException::class)
 fun <A, B> List<A>.apmap(f: suspend (A) -> B): List<B> = runBlocking {
-    map { async { f(it) } }.map { it.await() }
+    map { async { f(it) } }.awaitAll()
 }
 
 /**
@@ -62,7 +64,7 @@ fun <A, B> List<A>.apmap(f: suspend (A) -> B): List<B> = runBlocking {
 )
 @Throws(CancellationException::class)
 fun <A, B> List<A>.apmapIndexed(f: suspend (index: Int, A) -> B): List<B> = runBlocking {
-    mapIndexed { index, a -> async { f(index, a) } }.map { it.await() }
+    mapIndexed { index, a -> async { f(index, a) } }.awaitAll()
 }
 
 /**
@@ -73,7 +75,7 @@ fun <A, B> List<A>.apmapIndexed(f: suspend (index: Int, A) -> B): List<B> = runB
 suspend fun <A, B> List<A>.amapIndexed(f: suspend (index: Int, A) -> B): List<B> =
     coroutineScope {
         ensureActive()
-        mapIndexed { index, a -> async { f(index, a) } }.map { it.await() }
+        mapIndexed { index, a -> async { f(index, a) } }.awaitAll()
     }
 
 /**
@@ -121,7 +123,7 @@ suspend fun <R> runAllAsync(
                 null
             }
         }
-    }.map { it.await() }
+    }.awaitAll()
 }
 
 /** amap with stronger cancellation guarantee, aka will only return when each job is joined */
@@ -146,3 +148,56 @@ suspend fun <A, B> Collection<A>.cmap(f: suspend (A) -> B): List<B> =
             // 3. Throw if something goes wrong
         }.map { it.getOrThrow() }
     }
+
+/**
+ * Concurrency-bounded asynchronous map with Semaphore.
+ * Limits simultaneous in-flight operations to [concurrency] slots to prevent
+ * socket exhaustion, HTTP 429 rate limits, and memory spikes.
+ */
+@Throws(CancellationException::class)
+suspend fun <A, B> List<A>.amap(concurrency: Int, f: suspend (A) -> B): List<B> {
+    if (concurrency <= 0 || isEmpty()) return this.amap<A, B>(f)
+    val semaphore = Semaphore(concurrency)
+    return coroutineScope {
+        ensureActive()
+        map { item ->
+            async {
+                semaphore.withPermit { f(item) }
+            }
+        }.awaitAll()
+    }
+}
+
+/**
+ * Concurrency-bounded asynchronous map with index.
+ */
+@Throws(CancellationException::class)
+suspend fun <A, B> List<A>.amapIndexed(concurrency: Int, f: suspend (index: Int, A) -> B): List<B> {
+    if (concurrency <= 0 || isEmpty()) return this.amapIndexed<A, B>(f)
+    val semaphore = Semaphore(concurrency)
+    return coroutineScope {
+        ensureActive()
+        mapIndexed { index, item ->
+            async {
+                semaphore.withPermit { f(index, item) }
+            }
+        }.awaitAll()
+    }
+}
+
+/**
+ * Concurrency-bounded asynchronous map for maps.
+ */
+@Throws(CancellationException::class)
+suspend fun <K, V, R> Map<out K, V>.amap(concurrency: Int, f: suspend (Map.Entry<K, V>) -> R): List<R> {
+    if (concurrency <= 0 || isEmpty()) return this.amap<K, V, R>(f)
+    val semaphore = Semaphore(concurrency)
+    return coroutineScope {
+        ensureActive()
+        map { entry ->
+            async {
+                semaphore.withPermit { f(entry) }
+            }
+        }.awaitAll()
+    }
+}

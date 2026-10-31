@@ -3,6 +3,7 @@
 package com.lagradost.cloudstream3.ui.player
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.content.DialogInterface
 import android.graphics.Bitmap
@@ -1260,28 +1261,31 @@ class CS3IPlayer : IPlayer {
                 // Allows any seeking to be +- 0.3s to allow for faster seeking
                 .setSeekParameters(SeekParameters(toleranceBeforeUs, toleranceAfterUs))
                 .setLoadControl(
-                    DefaultLoadControl.Builder()
-                        .setTargetBufferBytes(
-                            if (cacheSize <= 0) {
-                                DefaultLoadControl.DEFAULT_TARGET_BUFFER_BYTES
-                            } else {
-                                if (cacheSize > Int.MAX_VALUE) Int.MAX_VALUE else cacheSize.toInt()
-                            }
-                        )
-                        .setBackBuffer(
-                            30000,
-                            true
-                        )
-                        .setBufferDurationsMs(
-                            DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-                            if (videoBufferMs <= 0) {
-                                DefaultLoadControl.DEFAULT_MAX_BUFFER_MS
-                            } else {
-                                videoBufferMs.toInt()
-                            },
-                            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-                            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
-                        ).build()
+                    run {
+                        val isLowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+                        val targetBytes = if (cacheSize <= 0) {
+                            if (isLowRam) 15 * 1024 * 1024 else DefaultLoadControl.DEFAULT_TARGET_BUFFER_BYTES
+                        } else {
+                            if (cacheSize > Int.MAX_VALUE) Int.MAX_VALUE else cacheSize.toInt()
+                        }
+                        val maxBuffer = if (videoBufferMs <= 0) {
+                            if (isLowRam) 20000 else DefaultLoadControl.DEFAULT_MAX_BUFFER_MS
+                        } else {
+                            videoBufferMs.toInt()
+                        }
+                        val minBuffer = if (isLowRam) minOf(10000, maxBuffer) else DefaultLoadControl.DEFAULT_MIN_BUFFER_MS
+                        val backBuffer = if (isLowRam) 5000 else 30000
+
+                        DefaultLoadControl.Builder()
+                            .setTargetBufferBytes(targetBytes)
+                            .setBackBuffer(backBuffer, true)
+                            .setBufferDurationsMs(
+                                minBuffer,
+                                maxBuffer,
+                                1000, // Faster initial start: 1s buffer instead of 2.5s
+                                2000  // Faster rebuffer resume: 2s buffer instead of 5s
+                            ).build()
+                    }
                 )
 
         // Because "Java rules" the media3 team hates to do open classes so we have to copy paste the entire thing to add a custom extractor

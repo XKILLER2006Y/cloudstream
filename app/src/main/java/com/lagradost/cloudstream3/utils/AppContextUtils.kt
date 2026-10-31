@@ -523,7 +523,16 @@ object AppContextUtils {
 
     fun Activity.loadRepository(url: String) {
         ioSafe {
-            val repo = RepositoryManager.parseRepository(url) ?: return@ioSafe
+            val repo = RepositoryManager.parseRepository(url)
+            if (repo == null) {
+                main {
+                    showToast(
+                        R.string.no_repository_found_error,
+                        Toast.LENGTH_LONG
+                    )
+                }
+                return@ioSafe
+            }
             val data = RepositoryData(
                 repo.iconUrl ?: "",
                 repo.name,

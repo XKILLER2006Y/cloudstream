@@ -32,28 +32,45 @@ fun buildDefaultClient(context: Context): OkHttpClient {
     return buildDefaultClient(context, false)
 }
 
+private val conscryptInstalled by lazy {
+    safe { Security.insertProviderAt(Conscrypt.newProvider(), 1) }
+}
+
+@Volatile
+private var sharedCache: Cache? = null
+
+private object RequestsHelperLock
+
+private fun getOrCreateCache(context: Context): Cache {
+    return sharedCache ?: synchronized(RequestsHelperLock) {
+        sharedCache ?: Cache(
+            directory = File(context.cacheDir, "http_cache"),
+            maxSize = 50L * 1024L * 1024L // 50 MiB
+        ).also { sharedCache = it }
+    }
+}
+
+private val sharedConnectionPool by lazy {
+    okhttp3.ConnectionPool(maxIdleConnections = 32, keepAliveDuration = 5, timeUnit = java.util.concurrent.TimeUnit.MINUTES)
+}
+
 /** Only use ignoreSSL if you know what you are doing*/
 fun buildDefaultClient(context: Context, ignoreSSL: Boolean = false): OkHttpClient {
-    safe { Security.insertProviderAt(Conscrypt.newProvider(), 1) }
+    conscryptInstalled
     
     val settingsManager = PreferenceManager.getDefaultSharedPreferences(context)
     val dns = settingsManager.getInt(context.getString(R.string.dns_key), 0)
     val baseClient = OkHttpClient.Builder()
         .followRedirects(true)
         .followSslRedirects(true)
+        .connectionPool(sharedConnectionPool)
+        .cache(getOrCreateCache(context))
         .apply {
             if (ignoreSSL) {
                 ignoreAllSSLErrors()
             }
         }
-        .cache(
-            // Note that you need to add a ResponseInterceptor to make this 100% active.
-            // The server response dictates if and when stuff should be cached.
-            Cache(
-                directory = File(context.cacheDir, "http_cache"),
-                maxSize = 50L * 1024L * 1024L // 50 MiB
-            )
-        ).apply {
+        .apply {
             when (dns) {
                 1 -> addGoogleDns()
                 2 -> addCloudFlareDns()

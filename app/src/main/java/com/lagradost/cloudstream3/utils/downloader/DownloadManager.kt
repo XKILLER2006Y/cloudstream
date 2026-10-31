@@ -1024,7 +1024,14 @@ object VideoDownloadManager {
             // get the file path
             val (baseFile, basePath) = context.getBasePath()
             val displayName = getDisplayName(name, extension)
-            if (baseFile == null) return@withContext DOWNLOAD_BAD_CONFIG
+            if (baseFile == null) {
+                main { showToast(R.string.storage_error, Toast.LENGTH_LONG) }
+                return@withContext DOWNLOAD_BAD_CONFIG
+            }
+            if (DownloadFileManagement.getAvailableStorageBytes(context) < DOWNLOAD_PARTIAL_MIN_SIZE) {
+                main { showToast(R.string.storage_error, Toast.LENGTH_LONG) }
+                return@withContext DOWNLOAD_BAD_CONFIG
+            }
 
             // set up the download file
             var stream = setupStream(baseFile, name, folder, extension, tryResume)
@@ -1286,7 +1293,14 @@ object VideoDownloadManager {
 
             // set up the file data
             val (baseFile, basePath) = context.getBasePath()
-            if (baseFile == null) return@withContext DOWNLOAD_BAD_CONFIG
+            if (baseFile == null) {
+                main { showToast(R.string.storage_error, Toast.LENGTH_LONG) }
+                return@withContext DOWNLOAD_BAD_CONFIG
+            }
+            if (DownloadFileManagement.getAvailableStorageBytes(context) < DOWNLOAD_PARTIAL_MIN_SIZE) {
+                main { showToast(R.string.storage_error, Toast.LENGTH_LONG) }
+                return@withContext DOWNLOAD_BAD_CONFIG
+            }
 
             val displayName = getDisplayName(name, extension)
             val stream =

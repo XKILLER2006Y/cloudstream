@@ -2,6 +2,9 @@ package com.lagradost.cloudstream3.utils.downloader
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
+import android.os.StatFs
+import java.io.File
 import androidx.core.net.toUri
 import androidx.preference.PreferenceManager
 import com.lagradost.cloudstream3.R
@@ -129,4 +132,18 @@ object DownloadFileManagement {
         )
     }
 
+
+    fun getAvailableStorageBytes(context: Context): Long {
+        return try {
+            val (_, basePath) = context.getBasePath()
+            val targetDir = if (!basePath.isNullOrBlank() && !basePath.startsWith("content://")) {
+                File(basePath)
+            } else {
+                context.getExternalFilesDir(null) ?: Environment.getDataDirectory()
+            }
+            StatFs(targetDir.path).availableBytes
+        } catch (_: Exception) {
+            Long.MAX_VALUE
+        }
+    }
 }

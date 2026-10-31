@@ -130,29 +130,40 @@ object RepositoryManager {
     }
 
     suspend fun parseRepoUrl(url: String): String? {
-        val fixedUrl = url.trim()
-        return if (fixedUrl.contains("^https?://".toRegex())) {
-            fixedUrl
-        } else if (fixedUrl.contains("^(cloudstreamrepo://)|(https://cs\\.repo/\\??)".toRegex())) {
-            fixedUrl.replace("^(cloudstreamrepo://)|(https://cs\\.repo/\\??)".toRegex(), "").let {
-                return@let if (!it.contains("^https?://".toRegex()))
-                    "https://${it}"
-                else fixedUrl
+        var cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return null
+
+        // Strip custom deep link schemes first
+        cleanUrl = cleanUrl.replace("^(cloudstreamrepo://)|(https?://cs\\.repo/\\??)".toRegex(), "")
+
+        // If it looks like a domain or URL path but lacks protocol, prepend https://
+        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            if (cleanUrl.contains('/') || cleanUrl.contains('.')) {
+                cleanUrl = "https://$cleanUrl"
             }
-        } else if (fixedUrl.matches("^[a-zA-Z0-9!_-]+$".toRegex())) {
+        }
+
+        // Auto-convert GitHub web /blob/ URLs into raw URLs
+        if (cleanUrl.contains("github.com") && cleanUrl.contains("/blob/")) {
+            cleanUrl = cleanUrl.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/")
+        }
+
+        return if (cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
+            cleanUrl
+        } else if (cleanUrl.matches("^[a-zA-Z0-9!_-]+$".toRegex())) {
             safeAsync {
-                if (fixedUrl.startsWith("!")) {
-                    val response = app.get("https://py.md/${fixedUrl.removePrefix("!")}", allowRedirects = false)
-                    val url = response.headers["Location"] ?: return@safeAsync null
-                    if (url.startsWith("https://py.md/404")) return@safeAsync null
-                    if (url.removeSuffix("/") == "https://py.md") return@safeAsync null
-                    return@safeAsync url
+                if (cleanUrl.startsWith("!")) {
+                    val response = app.get("https://py.md/${cleanUrl.removePrefix("!")}", allowRedirects = false)
+                    val locUrl = response.headers["Location"] ?: return@safeAsync null
+                    if (locUrl.startsWith("https://py.md/404")) return@safeAsync null
+                    if (locUrl.removeSuffix("/") == "https://py.md") return@safeAsync null
+                    return@safeAsync locUrl
                 } else {
-                    val response = app.get("https://cutt.ly/${fixedUrl}", allowRedirects = false)
-                    val url = response.headers["Location"] ?: return@safeAsync null
-                    if (url.startsWith("https://cutt.ly/404")) return@safeAsync null
-                    if (url.removeSuffix("/") == "https://cutt.ly") return@safeAsync null
-                    return@safeAsync url
+                    val response = app.get("https://cutt.ly/${cleanUrl}", allowRedirects = false)
+                    val locUrl = response.headers["Location"] ?: return@safeAsync null
+                    if (locUrl.startsWith("https://cutt.ly/404")) return@safeAsync null
+                    if (locUrl.removeSuffix("/") == "https://cutt.ly") return@safeAsync null
+                    return@safeAsync locUrl
                 }
             }
         } else null

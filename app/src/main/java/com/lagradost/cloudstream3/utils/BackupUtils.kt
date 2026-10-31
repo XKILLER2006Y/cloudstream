@@ -133,8 +133,8 @@ object BackupUtils {
 
     @Serializable
     data class BackupFile(
-        @JsonProperty("datastore") @SerialName("datastore") val datastore: BackupVars,
-        @JsonProperty("settings") @SerialName("settings") val settings: BackupVars,
+        @JsonProperty("datastore") @SerialName("datastore") val datastore: BackupVars? = null,
+        @JsonProperty("settings") @SerialName("settings") val settings: BackupVars? = null,
     )
 
     @Suppress("UNCHECKED_CAST")
@@ -173,23 +173,31 @@ object BackupUtils {
         restoreSettings: Boolean,
         restoreDataStore: Boolean,
     ) {
+        if (backupFile.settings == null && backupFile.datastore == null) {
+            throw IllegalArgumentException("Backup file does not contain valid settings or datastore data")
+        }
         if (context == null) return
+
         if (restoreSettings) {
-            context.restoreMap(backupFile.settings.bool, true)
-            context.restoreMap(backupFile.settings.int, true)
-            context.restoreMap(backupFile.settings.string, true)
-            context.restoreMap(backupFile.settings.float, true)
-            context.restoreMap(backupFile.settings.long, true)
-            context.restoreMap(backupFile.settings.stringSet, true)
+            backupFile.settings?.let { settings ->
+                context.restoreMap(settings.bool, true)
+                context.restoreMap(settings.int, true)
+                context.restoreMap(settings.string, true)
+                context.restoreMap(settings.float, true)
+                context.restoreMap(settings.long, true)
+                context.restoreMap(settings.stringSet, true)
+            }
         }
 
         if (restoreDataStore) {
-            context.restoreMap(backupFile.datastore.bool)
-            context.restoreMap(backupFile.datastore.int)
-            context.restoreMap(backupFile.datastore.string)
-            context.restoreMap(backupFile.datastore.float)
-            context.restoreMap(backupFile.datastore.long)
-            context.restoreMap(backupFile.datastore.stringSet)
+            backupFile.datastore?.let { datastore ->
+                context.restoreMap(datastore.bool)
+                context.restoreMap(datastore.int)
+                context.restoreMap(datastore.string)
+                context.restoreMap(datastore.float)
+                context.restoreMap(datastore.long)
+                context.restoreMap(datastore.stringSet)
+            }
         }
 
         // Make sure the library is fresh
@@ -256,9 +264,13 @@ object BackupUtils {
                     ioSafe {
                         try {
                             val input = activity.contentResolver.openInputStream(uri)
-                                ?: return@ioSafe
+                                ?: throw IOException("Unable to open backup file")
 
-                            val text = input.bufferedReader().readText()
+                            val text = input.bufferedReader().use { it.readText() }
+                            if (text.isBlank()) {
+                                throw IllegalArgumentException("Backup file is empty")
+                            }
+
                             val restoredValue = parseJson<BackupFile>(text)
 
                             restore(
@@ -272,7 +284,7 @@ object BackupUtils {
                             logError(e)
                             main { // smth can fail in .format
                                 showToast(
-                                    getString(R.string.restore_failed_format).format(e.toString())
+                                    getString(R.string.restore_failed_format).format(e.localizedMessage ?: e.toString())
                                 )
                             }
                         }
