@@ -71,11 +71,13 @@ data class SubtitleData(
      */
     @JsonIgnore
     fun getFixedUrl(): String {
-        // Some extensions fail to include the protocol, this helps with that.
-        val fixedSubUrl = if (this.url.startsWith("//")) {
-            "https:${this.url}"
-        } else this.url
-        return fixedSubUrl
+        val trimmed = this.url.trim()
+        return when {
+            trimmed.startsWith("//") -> "https:$trimmed"
+            trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+            trimmed.startsWith("/") || trimmed.startsWith("content://") || trimmed.startsWith("file://") -> trimmed
+            else -> "https://$trimmed"
+        }
     }
 }
 
@@ -100,10 +102,12 @@ class PlayerSubtitleHelper {
 
     companion object {
         fun String.toSubtitleMimeType(): String {
+            val clean = this.substringBefore('?').substringBefore('#').trim()
             return when {
-                endsWith("vtt", true) -> MimeTypes.TEXT_VTT
-                endsWith("srt", true) -> MimeTypes.APPLICATION_SUBRIP
-                endsWith("xml", true) || endsWith("ttml", true) -> MimeTypes.APPLICATION_TTML
+                clean.endsWith("vtt", true) -> MimeTypes.TEXT_VTT
+                clean.endsWith("srt", true) -> MimeTypes.APPLICATION_SUBRIP
+                clean.endsWith("ass", true) || clean.endsWith("ssa", true) -> MimeTypes.TEXT_SSA
+                clean.endsWith("xml", true) || clean.endsWith("ttml", true) -> MimeTypes.APPLICATION_TTML
                 else -> MimeTypes.APPLICATION_SUBRIP
             }
         }

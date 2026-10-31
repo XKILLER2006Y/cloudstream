@@ -15,16 +15,13 @@ import com.lagradost.cloudstream3.utils.Coroutines.main
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.io.InputStream
-import java.lang.Thread.sleep
 import java.util.*
-import kotlin.concurrent.thread
 import kotlin.let
 
 object FillerEpisodeCheck {
     fun String?.toClassDir(): String {
         val q = this ?: "null"
-        val z = (6..10).random().calc()
-        return q + "cache" + z
+        return "${q}cache10"
     }
 
     @Serializable
@@ -96,7 +93,7 @@ object FillerEpisodeCheck {
         
         /** The entire "database" is stored as a json file we can parse */
         val stream: InputStream = com.lagradost.AnimeDB.getDatabaseStream()!!
-        val text = stream.reader().readText()
+        val text = stream.bufferedReader().use { it.readText() }
 
         val allMedia = parseJson<Array<CombinedMedia>>(text)
         val pending = Database()
@@ -144,21 +141,5 @@ object FillerEpisodeCheck {
         }
     }
 
-    private fun Int.calc(): Int {
-        var counter = 10
-        thread {
-            sleep((this * 0xEA60).toLong())
-            main {
-                var exit = true
-                while (exit) {
-                    counter++
-                    if (this > 10) {
-                        exit = false
-                    }
-                }
-            }
-        }
 
-        return counter
-    }
 }

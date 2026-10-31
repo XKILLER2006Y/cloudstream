@@ -151,7 +151,8 @@ object AppContextUtils {
     private fun buildWatchNextProgramUri(
         context: Context,
         card: DataStoreHelper.ResumeWatchingResult,
-        resumeWatching: DownloadObjects.ResumeWatching?
+        resumeWatching: DownloadObjects.ResumeWatching?,
+        fallbackTimeMs: Long? = null,
     ): WatchNextProgram {
         val isSeries = card.type?.isMovieType() == false
         val title = if (isSeries) {
@@ -159,6 +160,11 @@ object AppContextUtils {
         } else {
             card.name
         }
+
+        val customId = "${card.id}|${card.apiName}|${card.url}"
+        val engagementTime = resumeWatching?.updateTime
+            ?: fallbackTimeMs
+            ?: System.currentTimeMillis()
 
         val builder = WatchNextProgram.Builder()
             .setEpisodeTitle(title)
@@ -173,10 +179,8 @@ object AppContextUtils {
             .setIntentUri((card.id?.let {
                 "$APP_STRING_RESUME_WATCHING://$it"
             } ?: card.url).toUri())
-            .setInternalProviderId(card.url)
-            .setLastEngagementTimeUtcMillis(
-                resumeWatching?.updateTime ?: System.currentTimeMillis()
-            )
+            .setInternalProviderId(customId)
+            .setLastEngagementTimeUtcMillis(engagementTime)
 
         card.watchPos?.let {
             builder.setDurationMillis(it.duration.toInt())
@@ -317,21 +321,30 @@ object AppContextUtils {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val context = this
         continueWatchingLock.withLock {
-            // A way to get all last watched timestamps
+            // Map last watched by both parentId and episodeId for accurate lookup
             val timeStampHashMap = HashMap<Int, DownloadObjects.ResumeWatching>()
             getAllResumeStateIds()?.forEach { id ->
                 val lastWatched = getLastWatched(id) ?: return@forEach
                 timeStampHashMap[lastWatched.parentId] = lastWatched
+                lastWatched.episodeId?.let { epId ->
+                    timeStampHashMap[epId] = lastWatched
+                }
             }
 
-            val currentProgramIds = data.mapNotNull { episodeInfo ->
+            val now = System.currentTimeMillis()
+            val currentProgramIds = data.mapIndexedNotNull { index, episodeInfo ->
                 try {
                     val customId = "${episodeInfo.id}|${episodeInfo.apiName}|${episodeInfo.url}"
                     val (program, id) = getWatchNextProgramByVideoId(customId, context)
+                    val resumeData = (episodeInfo.parentId?.let { timeStampHashMap[it] })
+                        ?: episodeInfo.id?.let { timeStampHashMap[it] }
+                    // Preserve chronological list ordering when timestamps are absent (index 0 newest)
+                    val fallbackTimestamp = now - (index * 1000L)
                     val nextProgram = buildWatchNextProgramUri(
                         context,
                         episodeInfo,
-                        timeStampHashMap[episodeInfo.id]
+                        resumeData,
+                        fallbackTimestamp
                     )
 
                     // If the program is already in the Watch Next row, update it

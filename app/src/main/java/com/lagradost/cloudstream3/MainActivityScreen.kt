@@ -14,6 +14,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -158,6 +162,11 @@ object MainActivityScreen : Screen {
             }
 
             is GithubUpdateDialogState.UpdateFound -> {
+                val focusRequester = remember { FocusRequester() }
+                LaunchedEffect(Unit) {
+                    focusRequester.requestFocus()
+                }
+
                 cancelable = true
                 title = stringResource(
                     R.string.new_update_format,
@@ -171,9 +180,13 @@ object MainActivityScreen : Screen {
                     )
                 }
                 confirmButton = {
-                    WhiteButton(text = stringResource(R.string.update), onClick = {
-                        onAction(Update(state.file))
-                    })
+                    WhiteButton(
+                        text = stringResource(R.string.update),
+                        modifier = Modifier.focusRequester(focusRequester),
+                        onClick = {
+                            onAction(Update(state.file))
+                        }
+                    )
                 }
                 dismissButton = {
                     BlackButton(text = stringResource(R.string.skip_update), onClick = {

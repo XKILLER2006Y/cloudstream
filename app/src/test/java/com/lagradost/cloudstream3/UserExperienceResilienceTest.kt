@@ -6,6 +6,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import androidx.media3.common.MimeTypes
+import com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper.Companion.toSubtitleMimeType
+import com.lagradost.cloudstream3.ui.player.SubtitleData
+import com.lagradost.cloudstream3.ui.player.SubtitleOrigin
+
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.BackupUtils
 import org.junit.Assert.assertThrows
@@ -100,5 +105,50 @@ class UserExperienceResilienceTest {
         assertThrows(IllegalArgumentException::class.java) {
             BackupUtils.restore(null, emptyBackup, restoreSettings = true, restoreDataStore = true)
         }
+    }
+
+    @Test
+    fun toSubtitleMimeType_resolves_vtt_with_query_params() {
+        val url = "https://example.com/subtitles/english.vtt?token=xyz123&expires=99999"
+        assertEquals(MimeTypes.TEXT_VTT, url.toSubtitleMimeType())
+    }
+
+    @Test
+    fun toSubtitleMimeType_resolves_ass_and_ssa_subtitles() {
+        val assUrl = "https://example.com/subs/anime.ass"
+        val ssaUrl = "https://example.com/subs/anime.ssa?key=abc#t=0"
+        assertEquals(MimeTypes.TEXT_SSA, assUrl.toSubtitleMimeType())
+        assertEquals(MimeTypes.TEXT_SSA, ssaUrl.toSubtitleMimeType())
+    }
+
+    @Test
+    fun toSubtitleMimeType_resolves_srt_with_token_and_fragment() {
+        val srtUrl = "https://example.com/subs/movie.srt?auth=bearer_token#section1"
+        assertEquals(MimeTypes.APPLICATION_SUBRIP, srtUrl.toSubtitleMimeType())
+    }
+
+    @Test
+    fun subtitleData_getFixedUrl_handles_missing_protocol_and_whitespace() {
+        val sub1 = SubtitleData(
+            originalName = "English",
+            nameSuffix = "",
+            url = "//example.com/sub.vtt",
+            origin = SubtitleOrigin.URL,
+            mimeType = MimeTypes.TEXT_VTT,
+            headers = emptyMap(),
+            languageCode = "en"
+        )
+        assertEquals("https://example.com/sub.vtt", sub1.getFixedUrl())
+
+        val sub2 = SubtitleData(
+            originalName = "English",
+            nameSuffix = "",
+            url = "   example.com/sub.vtt \n\t ",
+            origin = SubtitleOrigin.URL,
+            mimeType = MimeTypes.TEXT_VTT,
+            headers = emptyMap(),
+            languageCode = "en"
+        )
+        assertEquals("https://example.com/sub.vtt", sub2.getFixedUrl())
     }
 }
