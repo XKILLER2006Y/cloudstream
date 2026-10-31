@@ -131,6 +131,7 @@ fun buildResultEpisode(
 
 /** 0f-1f */
 fun ResultEpisode.getWatchProgress(): Float {
+    if (duration <= 0L) return 0f
     return (getDisplayPosition() / 1000).toFloat() / (duration / 1000).toFloat()
 }
 

@@ -329,7 +329,7 @@ object UIHelper {
         return Color.argb(alpha, color.red, color.green, color.blue)
     }
 
-    var createPaletteAsyncCache: HashMap<String, Palette> = hashMapOf()
+    var createPaletteAsyncCache: MutableMap<String, Palette> = java.util.concurrent.ConcurrentHashMap<String, Palette>()
     fun createPaletteAsync(url: String, bitmap: Bitmap, callback: (Palette) -> Unit) {
         createPaletteAsyncCache[url]?.let { palette ->
             callback.invoke(palette)

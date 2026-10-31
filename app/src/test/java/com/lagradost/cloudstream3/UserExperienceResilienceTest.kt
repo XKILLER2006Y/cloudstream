@@ -3,9 +3,15 @@ package com.lagradost.cloudstream3
 import com.lagradost.cloudstream3.plugins.RepositoryManager
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.ui.result.VideoWatchState
+import com.lagradost.cloudstream3.ui.result.ResultEpisode
+import com.lagradost.cloudstream3.ui.result.getWatchProgress
 import androidx.media3.common.MimeTypes
 import com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper.Companion.toSubtitleMimeType
 import com.lagradost.cloudstream3.ui.player.SubtitleData
@@ -150,5 +156,37 @@ class UserExperienceResilienceTest {
             languageCode = "en"
         )
         assertEquals("https://example.com/sub.vtt", sub2.getFixedUrl())
+    }
+
+    @Test
+    fun getWatchProgress_handles_zero_duration_without_NaN() {
+        val zeroDurationEp = ResultEpisode(
+            headerName = "Test",
+            name = "Ep 1",
+            poster = null,
+            episode = 1,
+            seasonIndex = 1,
+            season = 1,
+            data = "data",
+            apiName = "api",
+            id = 1,
+            index = 0,
+            position = 5000L,
+            duration = 0L,
+            score = null,
+            description = null,
+            isFiller = false,
+            tvType = TvType.TvSeries,
+            parentId = 100,
+            videoWatchState = VideoWatchState.None,
+            totalEpisodeIndex = null,
+            airDate = null,
+            runTime = null,
+            seasonData = null
+        )
+        val progress = zeroDurationEp.getWatchProgress()
+        assertFalse(progress.isNaN())
+        assertFalse(progress.isInfinite())
+        assertEquals(0.0f, progress, 0.001f)
     }
 }
