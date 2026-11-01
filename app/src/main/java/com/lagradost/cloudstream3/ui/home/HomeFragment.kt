@@ -27,6 +27,7 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import com.lagradost.cloudstream3.plugins.PluginManager
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getActivity
+import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
@@ -959,6 +960,12 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
         homeViewModel.reloadStored()
         homeViewModel.loadAndCancel(DataStoreHelper.currentHomePage, false)
         //loadHomePage(false)
+
+        if (getKey<Boolean>(com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.HAS_SEEN_APP_TUTORIAL_KEY, false) != true) {
+            binding.root.post {
+                com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.show(parentFragmentManager)
+            }
+        }
 
         // nice profile pic on homepage
         //home_profile_picture_holder?.isVisible = false

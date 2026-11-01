@@ -269,6 +269,16 @@ object SettingsGeneralScreen : SearchableSettings {
                         }
                     ),
                     Preference.PreferenceItem.TextPreference(
+                        title = "App Tutorial & Guide",
+                        subtitle = "Interactive walkthrough of features, extensions, search, and player",
+                        icon = painterResource(R.drawable.baseline_help_outline_24),
+                        onClick = {
+                            (activity as? androidx.fragment.app.FragmentActivity)?.supportFragmentManager?.let { fm ->
+                                com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.show(fm)
+                            }
+                        }
+                    ),
+                    Preference.PreferenceItem.TextPreference(
                         title = stringResource(R.string.cs3wiki),
                         subtitle = "https://cloudstream.miraheze.org/",
                         icon = painterResource(R.drawable.description_24px),
