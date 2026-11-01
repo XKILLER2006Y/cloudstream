@@ -75,9 +75,12 @@ class CloudStreamApp : Application(), SingletonImageLoader.Factory {
         // loading an image or GIF in a splash screen activity.
         // buildImageLoader(applicationContext)
 
+        val ctx = this
         ExceptionHandler(filesDir.resolve("last_error")) {
-            val intent = context!!.packageManager.getLaunchIntentForPackage(context!!.packageName)
-            startActivity(Intent.makeRestartActivityTask(intent!!.component))
+            val launchIntent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+            launchIntent?.component?.let { comp ->
+                ctx.startActivity(Intent.makeRestartActivityTask(comp))
+            }
         }.also {
             exceptionHandler = it
             Thread.setDefaultUncaughtExceptionHandler(it)
