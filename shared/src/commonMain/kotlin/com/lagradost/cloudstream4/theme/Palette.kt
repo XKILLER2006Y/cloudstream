@@ -3,7 +3,7 @@ package com.lagradost.cloudstream4.theme
 import androidx.compose.ui.graphics.Color
 
 enum class CloudStreamPrimaryColor(val color: Color) {
-    NORMAL(Color(0xFF3D50FA)),
+    NORMAL(Color(0xFFE11D48)),
     BLUE(Color(0xFF5664B7)),
     PURPLE(Color(0xFF6200EA)),
     GREEN(Color(0xFF00BFA5)),
@@ -29,18 +29,18 @@ enum class CloudStreamPrimaryColor(val color: Color) {
 
 
 internal object CloudStreamPalette {
-    // Default dark (AppTheme / Black)
-    val Primary = Color(0xFF3D50FA)
-    val PrimaryDark = Color(0xFF3700B3)
-    val Ongoing = Color(0xFFF53B66)
+    // Default dark (AppTheme / Black) - UI/UX Pro Max Cinematic Dark Palette
+    val Primary = Color(0xFFE11D48)
+    val PrimaryDark = Color(0xFFBE123C)
+    val Ongoing = Color(0xFFFB7185)
 
-    val DarkPrimaryGrayBg = Color(0xFF2B2C30)
-    val DarkBlackBg = Color(0xFF111111)
-    val DarkIconGrayBg = Color(0xFF1C1C20)
-    val DarkBoxItemBg = Color(0xFF161616)
-    val DarkText = Color(0xFFE9EAEE)
-    val DarkGrayText = Color(0xFF9BA0A4)
-    val DarkIcon = Color(0xFF9BA0A6)
+    val DarkPrimaryGrayBg = Color(0xFF1E293B)
+    val DarkBlackBg = Color(0xFF0F172A)
+    val DarkIconGrayBg = Color(0xFF1E293B)
+    val DarkBoxItemBg = Color(0xFF162032)
+    val DarkText = Color(0xFFF8FAFC)
+    val DarkGrayText = Color(0xFF94A3B8)
+    val DarkIcon = Color(0xFF94A3B8)
 
     // Amoled
     val AmoledBlack = Color(0xFF000000)
