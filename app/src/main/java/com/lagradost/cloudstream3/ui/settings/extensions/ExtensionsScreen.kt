@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +35,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
@@ -1115,39 +1120,61 @@ object ExtensionsScreen : Screen {
                 {
                     Column(modifier = Modifier.padding(horizontal = PrefsHorizontalPadding)) {
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             val language = plugin.info.language
                             if (!language.isNullOrBlank()) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = getNameNextToFlagEmoji(language) ?: language,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(4.dp)
+                            ) {
                                 Text(
-                                    text = getNameNextToFlagEmoji(language) ?: language,
-                                    modifier = Modifier
-                                        .secondaryItemAlpha(),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "v${plugin.info.version}",
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Text(
-                                text = "v${plugin.info.version}",
-                                modifier = Modifier
-                                    .secondaryItemAlpha(),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
                             val sizeBytes = plugin.source?.size
                             if (sizeBytes != null) {
-                                Text(
-                                    text = formatShortFileSize(LocalContext.current, sizeBytes),
-                                    modifier = Modifier
-                                        .secondaryItemAlpha(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = formatShortFileSize(LocalContext.current, sizeBytes),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                             if (plugin.info.tvTypes.contains(TvType.NSFW)) {
-                                Text(
-                                    text = "18+",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colorResource(R.color.adultColor)
-                                )
+                                Surface(
+                                    color = colorResource(R.color.adultColor).copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = "18+",
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorResource(R.color.adultColor)
+                                    )
+                                }
                             }
                         }
                         if (!description.isNullOrBlank()) {
@@ -1556,20 +1583,31 @@ object ExtensionsScreen : Screen {
 
     @Composable
     fun RepositoryIcon(iconUrl: String?, defaultIcon: Painter) {
+        val shape = RoundedCornerShape(8.dp)
         if (iconUrl != null) {
             AsyncImage(
-                model = remapUrl(url = iconUrl, size = 24.dp),
+                model = remapUrl(url = iconUrl, size = 32.dp),
                 contentDescription = null,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(shape),
                 error = defaultIcon
             )
         } else {
-            Icon(
-                painter = defaultIcon,
-                tint = MaterialTheme.colorScheme.onBackground,
-                contentDescription = null,
-                modifier = Modifier.size(24.dp)
-            )
+            Surface(
+                modifier = Modifier.size(32.dp),
+                shape = shape,
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = defaultIcon,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
 
@@ -1642,76 +1680,126 @@ object ExtensionsScreen : Screen {
         state: ExtensionsState,
         onAction: (ExtensionsAction) -> Unit
     ) {
-        Column(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(
                     enabled = isLayout(PHONE),
                     onClick = {
                         openInstalledPlugins()
-                    })
-                .padding(MaterialTheme.padding.small)
+                    }
+                ),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            tonalElevation = 4.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
         ) {
-            Text(stringResource(R.string.extensions))
-            Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
-            val shape = RoundedCornerShape(3.dp)
-            val size = 10.dp
-            Row(modifier = Modifier.clip(shape)) {
-                Box(
-                    modifier = Modifier
-                        .height(size)
-                        .background(color = MaterialTheme.colorScheme.onBackground)
-                        .weight(
-                            maxOf(
-                                state.plugins.state.downloadedAndEnabled.toFloat(),
-                                0.001f
-                            )
-                        )
-                )
-                Box(
-                    modifier = Modifier
-                        .height(size)
-                        .background(color = MaterialTheme.colorScheme.primary)
-                        .weight(
-                            maxOf(
-                                state.plugins.state.downloadedAndDisabled.toFloat(),
-                                0.001f
-                            )
-                        )
-                )
-                Box(
-                    modifier = Modifier
-                        .height(size)
-                        .background(color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        .weight(maxOf(state.plugins.state.notDownloaded.toFloat(), 0.02f))
-                )
-            }
-            Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(
-                    MaterialTheme.padding.extraSmall
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                DownloadBox(
-                    text = stringResource(
-                        R.string.plugins_downloaded,
-                        state.plugins.state.downloadedAndEnabled
-                    ), color = MaterialTheme.colorScheme.onBackground
-                )
-                DownloadBox(
-                    text = stringResource(
-                        R.string.plugins_disabled,
-                        state.plugins.state.downloadedAndDisabled
-                    ), color = MaterialTheme.colorScheme.primary
-                )
-                DownloadBox(
-                    text = stringResource(
-                        R.string.plugins_not_downloaded,
-                        state.plugins.state.notDownloaded
-                    ), color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.extensions),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    if (isLayout(PHONE)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.installed_plugins),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_baseline_keyboard_arrow_right_24),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                val shape = RoundedCornerShape(6.dp)
+                val size = 8.dp
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(size)
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                ) {
+                    val downloaded = state.plugins.state.downloadedAndEnabled
+                    val disabled = state.plugins.state.downloadedAndDisabled
+                    val notDownloaded = state.plugins.state.notDownloaded
+                    val total = downloaded + disabled + notDownloaded
+
+                    if (total > 0) {
+                        if (downloaded > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .background(color = Color(0xFF10B981))
+                                    .weight(downloaded.toFloat())
+                            )
+                        }
+                        if (disabled > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .background(color = Color(0xFFF59E0B))
+                                    .weight(disabled.toFloat())
+                            )
+                        }
+                        if (notDownloaded > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .background(color = MaterialTheme.colorScheme.surfaceContainer)
+                                    .weight(notDownloaded.toFloat())
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    DownloadBox(
+                        text = stringResource(
+                            R.string.plugins_downloaded,
+                            state.plugins.state.downloadedAndEnabled
+                        ), color = Color(0xFF10B981)
+                    )
+                    DownloadBox(
+                        text = stringResource(
+                            R.string.plugins_disabled,
+                            state.plugins.state.downloadedAndDisabled
+                        ), color = Color(0xFFF59E0B)
+                    )
+                    DownloadBox(
+                        text = stringResource(
+                            R.string.plugins_not_downloaded,
+                            state.plugins.state.notDownloaded
+                        ), color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -1917,18 +2005,25 @@ object ExtensionsScreen : Screen {
         text: String,
         color: Color,
     ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .background(
-                    color = color,
-                    shape = RoundedCornerShape(3.dp)
-                )
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(
+                        color = color,
+                        shape = CircleShape
+                    )
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 
     @Composable
