@@ -61,7 +61,7 @@ class SubSourceApi : SubtitleAPI() {
             filteredSubtitles
         } else {
             val shouldContain = String.format(
-                null,
+                java.util.Locale.ROOT,
                 "E%02d",
                 query.epNumber
             )
