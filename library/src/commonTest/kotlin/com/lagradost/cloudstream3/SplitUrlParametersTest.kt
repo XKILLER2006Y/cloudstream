@@ -73,4 +73,16 @@ class SplitUrlParametersTest {
         assertEquals("bar", result["foo"])
         assertEquals("", result["flag"])
     }
+
+    @Test
+    fun stringOverloadHandlesMalformedOrEmptyStringsGracefully() {
+        // Empty and blank
+        assertTrue(splitUrlParameters("").isEmpty())
+        assertTrue(splitUrlParameters("   ").isEmpty())
+
+        // Malformed URI syntax (invalid port, unescaped characters, etc.)
+        assertTrue(splitUrlParameters("http://:80").isEmpty())
+        assertTrue(splitUrlParameters("ht tp://not a valid url").isEmpty())
+        assertTrue(splitUrlParameters(":::::::").isEmpty())
+    }
 }

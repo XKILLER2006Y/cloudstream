@@ -810,7 +810,12 @@ fun splitUrlParameters(url: Url): Map<String, String> {
  */
 @Prerelease
 fun splitUrlParameters(url: String): Map<String, String> {
-    return splitUrlParameters(Url(url))
+    if (url.isBlank()) return emptyMap()
+    return try {
+        splitUrlParameters(Url(url))
+    } catch (_: Throwable) {
+        emptyMap()
+    }
 }
 
 /**
