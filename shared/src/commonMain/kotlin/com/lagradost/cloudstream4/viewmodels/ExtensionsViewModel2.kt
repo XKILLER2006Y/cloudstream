@@ -430,6 +430,8 @@ sealed class ExtensionsAction {
     object Init : ExtensionsAction()
     data class DeleteRepository(val uuid: Uuid) : ExtensionsAction()
     data class DeletePluginsInRepository(val uuid: Uuid) : ExtensionsAction()
+    data class DeleteSelectedPlugins(val uuids: Set<Uuid>) : ExtensionsAction()
+    data class DownloadPluginsInRepository(val uuid: Uuid) : ExtensionsAction()
     data class DeletePlugin(val uuid: Uuid) : ExtensionsAction()
     data class DownloadPlugin(val uuid: Uuid) : ExtensionsAction()
 
@@ -555,6 +557,29 @@ class ExtensionsViewModel2(
                     for (plugin in allPlugins.data.values) {
                         if (plugin.repository == action.uuid) {
                             deletePlugin(plugin)
+                        }
+                    }
+                }
+            }
+
+            is ExtensionsAction.DeleteSelectedPlugins -> {
+                viewModelScope.launch {
+                    val allPlugins = state.value.plugins
+                    for (uuid in action.uuids) {
+                        val plugin = allPlugins[uuid] ?: continue
+                        deletePlugin(plugin)
+                    }
+                }
+            }
+
+            is ExtensionsAction.DownloadPluginsInRepository -> {
+                viewModelScope.launch {
+                    val allPlugins = state.value.plugins
+                    for (plugin in allPlugins.data.values) {
+                        if (plugin.repository == action.uuid && plugin.downloadLocation == null) {
+                            downloadDispatcher.launch(plugin.uuid) {
+                                downloadPlugin(plugin)
+                            }
                         }
                     }
                 }

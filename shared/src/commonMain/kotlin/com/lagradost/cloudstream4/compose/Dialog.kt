@@ -348,6 +348,8 @@ fun <T> MultiSelectDialog(
     selectedKeys: Set<T>,
     confirmText: String? = null,
     dismissText: String? = null,
+    selectAllText: String? = null,
+    deselectAllText: String? = null,
     dismiss: () -> Unit,
     confirm: (Set<T>) -> Unit,
     iconProvider: (@Composable (key: T, value: String) -> Unit)? = null
@@ -379,6 +381,53 @@ fun <T> MultiSelectDialog(
         title = title?.let { { Text(text = it) } },
         text = {
             LazyColumn {
+                if (selectAllText != null && entries.isNotEmpty()) {
+                    val allSelected = selected.size == entries.size
+                    item(key = "__SELECT_ALL_HEADER__") {
+                        val headerText = if (allSelected && deselectAllText != null) deselectAllText else selectAllText
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .rounded()
+                                .clickable {
+                                    if (allSelected) {
+                                        selected.clear()
+                                    } else {
+                                        selected.clear()
+                                        selected.addAll(entries.keys)
+                                    }
+                                }
+                                .focusProperties {
+                                    start = dismissFocus
+                                    end = confirmFocus
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (allSelected) {
+                                Icon(
+                                    painter = selectedPainter,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = headerText,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.padding(15.dp)
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.size(24.dp))
+                                Text(
+                                    text = headerText,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 entries.forEach { (key, value) ->
                     item(key = key) {
                         val isSelected = selected.contains(key)

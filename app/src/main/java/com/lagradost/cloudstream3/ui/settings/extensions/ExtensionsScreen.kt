@@ -410,6 +410,18 @@ object ExtensionsScreen : Screen {
         val derivedRepositoryState = state.derivedRepositoryState
 
         val activeRepository = state.pluginFilter.repository
+        if (state.searchPlugins && activeRepository != null && derivedRepositoryState.notDownloaded > 0) {
+            WhiteIconButton(onClick = {
+                onAction(ExtensionsAction.DownloadPluginsInRepository(activeRepository))
+            }) {
+                Icon(
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    painter = painterResource(R.drawable.arrow_circle_down_24px),
+                    contentDescription = stringResource(R.string.batch_download)
+                )
+            }
+        }
+
         if (state.searchPlugins && activeRepository != null && derivedRepositoryState.notDownloaded != derivedRepositoryState.total) {
             WhiteIconButton(onClick = {
                 deleteDialog = true
@@ -436,20 +448,37 @@ object ExtensionsScreen : Screen {
         }
 
         if (deleteDialog && activeRepository != null) {
-            ActionDialog(
-                title = stringResource(R.string.delete_files),
-                text = stringResource(R.string.delete_repository_plugins),
-                icon = painterResource(R.drawable.delete_sweep_24px),
-                dismiss = {
-                    deleteDialog = false
-                },
-                confirm = {
-                    onAction(ExtensionsAction.DeletePluginsInRepository(activeRepository))
-                    deleteDialog = false
-                },
-                confirmText = stringResource(R.string.delete),
-                dismissText = stringResource(R.string.cancel),
-            )
+            val downloadedPluginsInRepo = remember(state.plugins, activeRepository) {
+                state.plugins.data.values.filter { plugin ->
+                    plugin.repository == activeRepository && plugin.downloadLocation != null
+                }
+            }
+            val deleteEntries = remember(downloadedPluginsInRepo) {
+                downloadedPluginsInRepo.associate { it.uuid to it.info.name }
+            }
+
+            if (deleteEntries.isNotEmpty()) {
+                MultiSelectDialog(
+                    title = stringResource(R.string.delete_files),
+                    entries = deleteEntries,
+                    selectedKeys = deleteEntries.keys,
+                    selectAllText = stringResource(R.string.select_all),
+                    deselectAllText = stringResource(R.string.deselect_all),
+                    confirmText = stringResource(R.string.delete),
+                    dismissText = stringResource(R.string.cancel),
+                    dismiss = {
+                        deleteDialog = false
+                    },
+                    confirm = { selectedUuids ->
+                        if (selectedUuids.isNotEmpty()) {
+                            onAction(ExtensionsAction.DeleteSelectedPlugins(selectedUuids))
+                        }
+                        deleteDialog = false
+                    }
+                )
+            } else {
+                deleteDialog = false
+            }
         }
 
         if (languageDialog) {
