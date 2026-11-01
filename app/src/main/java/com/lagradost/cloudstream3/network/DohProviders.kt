@@ -1,16 +1,59 @@
 package com.lagradost.cloudstream3.network
 
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.dnsoverhttps.DnsOverHttps
 import java.net.InetAddress
+import java.net.UnknownHostException
+
+/**
+ * Resilient DNS wrapper that queries primary DNS (e.g. DoH) and
+ * falls back to secondary (e.g. System) if resolution fails or times out.
+ */
+class ResilientDns(
+    private val primary: Dns,
+    private val fallback: Dns = Dns.SYSTEM
+) : Dns {
+    override fun lookup(hostname: String): List<InetAddress> {
+        return try {
+            val addresses = primary.lookup(hostname)
+            if (addresses.isNotEmpty()) addresses else fallback.lookup(hostname)
+        } catch (_: Exception) {
+            fallback.lookup(hostname)
+        }
+    }
+}
+
+/**
+ * Smart Auto-DNS: tries system DNS first, but if an ISP blocks or hijacks the domain
+ * (throwing UnknownHostException), automatically falls back to Cloudflare DNS-over-HTTPS.
+ */
+class AutoFallbackDns(
+    private val dohDns: Dns
+) : Dns {
+    override fun lookup(hostname: String): List<InetAddress> {
+        return try {
+            val addresses = Dns.SYSTEM.lookup(hostname)
+            if (addresses.isNotEmpty()) addresses else dohDns.lookup(hostname)
+        } catch (_: UnknownHostException) {
+            dohDns.lookup(hostname)
+        } catch (_: Exception) {
+            try {
+                dohDns.lookup(hostname)
+            } catch (_: Exception) {
+                Dns.SYSTEM.lookup(hostname)
+            }
+        }
+    }
+}
 
 /**
  * Based on https://github.com/tachiyomiorg/tachiyomi/blob/master/app/src/main/java/eu/kanade/tachiyomi/network/DohProviders.kt
  */
 
-fun OkHttpClient.Builder.addGenericDns(url: String, ips: List<String>) = dns(
-    DnsOverHttps
+fun OkHttpClient.Builder.addGenericDns(url: String, ips: List<String>): OkHttpClient.Builder {
+    val doh = DnsOverHttps
         .Builder()
         .client(build())
         .url(url.toHttpUrl())
@@ -18,7 +61,20 @@ fun OkHttpClient.Builder.addGenericDns(url: String, ips: List<String>) = dns(
             ips.map { InetAddress.getByName(it) }
         )
         .build()
-)
+    return dns(ResilientDns(doh, Dns.SYSTEM))
+}
+
+fun OkHttpClient.Builder.addSmartAutoDns(): OkHttpClient.Builder {
+    val doh = DnsOverHttps
+        .Builder()
+        .client(build())
+        .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
+        .bootstrapDnsHosts(
+            listOf("1.1.1.1", "1.0.0.1").map { InetAddress.getByName(it) }
+        )
+        .build()
+    return dns(AutoFallbackDns(doh))
+}
 
 fun OkHttpClient.Builder.addGoogleDns() = (
         addGenericDns(

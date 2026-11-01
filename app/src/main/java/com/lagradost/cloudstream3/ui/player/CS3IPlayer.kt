@@ -1144,7 +1144,9 @@ class CS3IPlayer : IPlayer {
                         val activeCompressor = compressor
                         if (activeCompressor == null) {
                             // no nextlib = EXTENSION_RENDERER_MODE_OFF, no compressor = fully default sink
-                            DefaultRenderersFactory(context)
+                            DefaultRenderersFactory(context).apply {
+                                setEnableDecoderFallback(true)
+                            }
                         } else {
                             object : DefaultRenderersFactory(context) {
                                 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -1157,6 +1159,8 @@ class CS3IPlayer : IPlayer {
                                     .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
                                     .setAudioProcessors(arrayOf<AudioProcessor>(activeCompressor))
                                     .build()
+                            }.apply {
+                                setEnableDecoderFallback(true)
                             }
                         }
                     }
@@ -1264,26 +1268,27 @@ class CS3IPlayer : IPlayer {
                     run {
                         val isLowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
                         val targetBytes = if (cacheSize <= 0) {
-                            if (isLowRam) 15 * 1024 * 1024 else DefaultLoadControl.DEFAULT_TARGET_BUFFER_BYTES
+                            if (isLowRam) 16 * 1024 * 1024 else 64 * 1024 * 1024
                         } else {
                             if (cacheSize > Int.MAX_VALUE) Int.MAX_VALUE else cacheSize.toInt()
                         }
                         val maxBuffer = if (videoBufferMs <= 0) {
-                            if (isLowRam) 20000 else DefaultLoadControl.DEFAULT_MAX_BUFFER_MS
+                            if (isLowRam) 25000 else 60000
                         } else {
                             videoBufferMs.toInt()
                         }
-                        val minBuffer = if (isLowRam) minOf(10000, maxBuffer) else DefaultLoadControl.DEFAULT_MIN_BUFFER_MS
+                        val minBuffer = if (isLowRam) minOf(10000, maxBuffer) else minOf(25000, maxBuffer)
                         val backBuffer = if (isLowRam) 5000 else 30000
 
                         DefaultLoadControl.Builder()
                             .setTargetBufferBytes(targetBytes)
                             .setBackBuffer(backBuffer, true)
+                            .setPrioritizeTimeOverSizeThresholds(true)
                             .setBufferDurationsMs(
                                 minBuffer,
                                 maxBuffer,
-                                1000, // Faster initial start: 1s buffer instead of 2.5s
-                                2000  // Faster rebuffer resume: 2s buffer instead of 5s
+                                1200, // Ultra-responsive initial start: 1.2s buffer
+                                2500  // Resilient rebuffer resume: 2.5s buffer
                             ).build()
                     }
                 )

@@ -59,7 +59,7 @@ fun buildDefaultClient(context: Context, ignoreSSL: Boolean = false): OkHttpClie
     conscryptInstalled
     
     val settingsManager = PreferenceManager.getDefaultSharedPreferences(context)
-    val dns = settingsManager.getInt(context.getString(R.string.dns_key), 0)
+    val dns = settingsManager.getInt(context.getString(R.string.dns_key), 2) // Default to Cloudflare DoH (2)
     val baseClient = OkHttpClient.Builder()
         .followRedirects(true)
         .followSslRedirects(true)
@@ -72,6 +72,7 @@ fun buildDefaultClient(context: Context, ignoreSSL: Boolean = false): OkHttpClie
         }
         .apply {
             when (dns) {
+                0 -> addSmartAutoDns() // Auto: System DNS with silent Cloudflare DoH fallback on ISP blocks
                 1 -> addGoogleDns()
                 2 -> addCloudFlareDns()
 //                3 -> addOpenDns()
@@ -80,6 +81,7 @@ fun buildDefaultClient(context: Context, ignoreSSL: Boolean = false): OkHttpClie
                 6 -> addQuad9Dns()
                 7 -> addDnsSbDns()
                 8 -> addCanadianShieldDns()
+                else -> addSmartAutoDns()
             }
         }
         // Needs to be build as otherwise the other builders will change this object
