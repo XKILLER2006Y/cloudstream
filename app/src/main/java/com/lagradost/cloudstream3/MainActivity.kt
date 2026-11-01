@@ -639,9 +639,11 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         }
     }
 
+    private val onAllPluginsLoadedCallback: (Boolean) -> Unit = { onAllPluginsLoaded(it) }
+
     override fun onResume() {
         super.onResume()
-        afterPluginsLoadedEvent += ::onAllPluginsLoaded
+        afterPluginsLoadedEvent += onAllPluginsLoadedCallback
         setActivityInstance(this)
         try {
             if (isCastApiAvailable()) {
@@ -726,7 +728,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         broadcastIntent.action = "restart_service"
         broadcastIntent.setClass(this, VideoDownloadRestartReceiver::class.java)
         this.sendBroadcast(broadcastIntent)
-        afterPluginsLoadedEvent -= ::onAllPluginsLoaded
+        afterPluginsLoadedEvent -= onAllPluginsLoadedCallback
         detachBackPressedCallback("MainActivityDefault")
         super.onDestroy()
     }

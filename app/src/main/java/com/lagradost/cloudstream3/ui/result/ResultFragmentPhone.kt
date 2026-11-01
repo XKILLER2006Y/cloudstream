@@ -330,6 +330,9 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
         loadTrailer()
     }
 
+    private val onUpdateUICallback: (Int?) -> Unit = { updateUI(it) }
+    private val onReloadViewModelCallback: (Boolean) -> Unit = { reloadViewModel(it) }
+
     override fun onDestroyView() {
         PanelsChildGestureRegionObserver.Provider.get().let { obs ->
             resultBinding?.resultCastItems?.let {
@@ -339,7 +342,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
             obs.removeGestureRegionsUpdateListener(gestureRegionsListener)
         }
 
-        updateUIEvent -= ::updateUI
+        updateUIEvent -= onUpdateUICallback
         playerHostView?.release()
         playerBinding = null
         resultBinding?.resultScroll?.setOnClickListener(null)
@@ -405,7 +408,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
     }
 
     override fun onResume() {
-        afterPluginsLoadedEvent += ::reloadViewModel
+        afterPluginsLoadedEvent += onReloadViewModelCallback
         activity?.setNavigationBarColorCompat(R.attr.primaryBlackBackground)
         context?.let { ctx ->
             playerHostView?.onResume(ctx)
@@ -417,7 +420,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
     }
 
     override fun onStop() {
-        afterPluginsLoadedEvent -= ::reloadViewModel
+        afterPluginsLoadedEvent -= onReloadViewModelCallback
         playerHostView?.onStop()
         super.onStop()
     }
@@ -432,7 +435,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
         // Set up sub-binding references
         viewModel = ViewModelProvider(this)[ResultViewModel2::class.java]
         syncModel = ViewModelProvider(this)[SyncViewModel::class.java]
-        updateUIEvent += ::updateUI
+        updateUIEvent += onUpdateUICallback
 
         resultBinding = binding.fragmentResult
         recommendationBinding = binding.resultRecommendations
@@ -1444,7 +1447,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
         playerHostView?.releaseKeyEventListener()
         super.onPause()
         PanelsChildGestureRegionObserver.Provider.get()
-            .addGestureRegionsUpdateListener(gestureRegionsListener)
+            .removeGestureRegionsUpdateListener(gestureRegionsListener)
     }
 
     private fun setRecommendations(rec: List<SearchResponse>?, validApiName: String?) {

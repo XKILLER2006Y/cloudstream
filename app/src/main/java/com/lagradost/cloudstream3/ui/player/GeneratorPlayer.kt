@@ -1715,6 +1715,9 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     override fun onDestroy() {
+        val btn = playerBinding?.skipChapterButton
+        timestampHideRunnable?.let { btn?.removeCallbacks(it) }
+        timestampHideRunnable = null
         ResultFragment.updateUI()
         currentVerifyLink?.cancel()
         super.onDestroy()
@@ -2118,15 +2121,23 @@ class GeneratorPlayer : FullScreenPlayer() {
         displayTimeStamp(false)
     }
 
+    private var timestampHideRunnable: Runnable? = null
+
     override fun onTimestamp(timestamp: VideoSkipStamp?) {
+        val btn = playerBinding?.skipChapterButton
+        timestampHideRunnable?.let { btn?.removeCallbacks(it) }
+        timestampHideRunnable = null
+
         if (timestamp != null) {
-            playerBinding?.skipChapterButton?.setText(timestamp.uiText)
+            btn?.setText(timestamp.uiText)
             displayTimeStamp(true)
             val currentIndex = skipIndex
-            playerBinding?.skipChapterButton?.handler?.postDelayed({
+            val runnable = Runnable {
                 if (skipIndex == currentIndex)
                     displayTimeStamp(false)
-            }, 6000)
+            }
+            timestampHideRunnable = runnable
+            btn?.postDelayed(runnable, 6000)
         } else {
             displayTimeStamp(false)
         }
