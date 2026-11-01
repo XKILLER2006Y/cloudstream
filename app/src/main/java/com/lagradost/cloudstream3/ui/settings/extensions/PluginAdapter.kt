@@ -104,8 +104,10 @@ class PluginAdapter(
             if (isLocal) return@setOnClickListener
 
             val sheet = PluginDetailsFragment(item)
-            val activity = itemView.context.getActivity() as AppCompatActivity
-            sheet.show(activity.supportFragmentManager, "PluginDetails")
+            val activity = (itemView.context.getActivity() as? AppCompatActivity) ?: return@setOnClickListener
+            if (!activity.supportFragmentManager.isStateSaved) {
+                sheet.show(activity.supportFragmentManager, "PluginDetails")
+            }
         }
         //if (itemView.context?.isTrueTvSettings() == false) {
         //    val siteUrl = metadata.repositoryUrl
