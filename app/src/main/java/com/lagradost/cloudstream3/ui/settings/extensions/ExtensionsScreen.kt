@@ -104,6 +104,8 @@ import com.fasterxml.jackson.core.JacksonException
 import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.openBrowser
 import com.lagradost.cloudstream3.CommonActivity.activity
+import com.lagradost.cloudstream3.CommonActivity.showToast
+import kotlinx.coroutines.Dispatchers
 import com.lagradost.cloudstream3.PROVIDER_STATUS_DOWN
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.TvType
@@ -113,6 +115,10 @@ import com.lagradost.cloudstream3.ui.settings.SettingsProvidersScreen.toStringRe
 import com.lagradost.cloudstream3.ui.settings.extensions.RepoAdapter.Companion.SHAREABLE_REPO_SEPARATOR
 import com.lagradost.cloudstream3.utils.SubtitleHelper.fromTagToLanguageName
 import com.lagradost.cloudstream3.utils.SubtitleHelper.getNameNextToFlagEmoji
+import com.lagradost.cloudstream3.network.GhostScanner
+import com.lagradost.cloudstream3.network.ProviderStatusTier
+import com.lagradost.cloudstream3.APIHolder
+import android.widget.Toast
 import com.lagradost.cloudstream3.utils.UIHelper.navigate
 import com.lagradost.cloudstream4.compose.ActionDialog
 import com.lagradost.cloudstream4.compose.BlackButton
@@ -334,6 +340,7 @@ object ExtensionsScreen : Screen {
 
     @Composable
     fun TopActionRow(state: ExtensionsState, onAction: (ExtensionsAction) -> Unit) {
+        val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val clipboard = LocalClipboard.current
 
@@ -435,6 +442,23 @@ object ExtensionsScreen : Screen {
                     tint = MaterialTheme.colorScheme.onBackground,
                     painter = painterResource(R.drawable.delete_sweep_24px),
                     contentDescription = stringResource(R.string.delete_repository)
+                )
+            }
+        }
+
+        if (state.searchPlugins && activeRepository != null) {
+            WhiteIconButton(onClick = {
+                scope.launch(Dispatchers.IO) {
+                    val apis = APIHolder.allProviders.withLock { APIHolder.allProviders.toList() }
+                    showToast(activity, "⚡ Ghost Scanning provider latency...", Toast.LENGTH_SHORT)
+                    GhostScanner.scanAll(apis)
+                    showToast(activity, "✓ Ghost Scan Complete!", Toast.LENGTH_SHORT)
+                }
+            }) {
+                Icon(
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    painter = painterResource(R.drawable.ic_baseline_speed_24),
+                    contentDescription = stringResource(R.string.ghost_scan_all)
                 )
             }
         }
@@ -1147,6 +1171,27 @@ object ExtensionsScreen : Screen {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                            val health = GhostScanner.getHealth(plugin.info.name)
+                            if (health != null) {
+                                val (badgeBg, badgeTextClr, badgeLabel) = when (health.statusTier) {
+                                    ProviderStatusTier.FAST -> Triple(Color(0xFF10B981).copy(alpha = 0.2f), Color(0xFF10B981), "⚡ ${health.latencyMs}ms")
+                                    ProviderStatusTier.MEDIUM -> Triple(Color(0xFFF59E0B).copy(alpha = 0.2f), Color(0xFFF59E0B), "⚡ ${health.latencyMs}ms")
+                                    ProviderStatusTier.SLOW -> Triple(Color(0xFFF97316).copy(alpha = 0.2f), Color(0xFFF97316), "🐢 ${health.latencyMs}ms")
+                                    ProviderStatusTier.DEAD -> Triple(Color(0xFFE11D48).copy(alpha = 0.2f), Color(0xFFE11D48), "✕ Down")
+                                }
+                                Surface(
+                                    color = badgeBg,
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = badgeLabel,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = badgeTextClr
+                                    )
+                                }
                             }
                             val sizeBytes = plugin.source?.size
                             if (sizeBytes != null) {

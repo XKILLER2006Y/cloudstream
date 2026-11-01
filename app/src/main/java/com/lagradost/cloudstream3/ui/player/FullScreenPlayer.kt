@@ -1488,7 +1488,11 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 if(skipChapterButton.hasFocus()) {
                     playerPausePlay.requestFocus()
                 }
-                player.handleEvent(CSPlayerEvent.SkipCurrentChapter)
+                if (skipChapterButton.text?.toString()?.startsWith("Next Ep") == true) {
+                    player.handleEvent(CSPlayerEvent.NextEpisode)
+                } else {
+                    player.handleEvent(CSPlayerEvent.SkipCurrentChapter)
+                }
             }
 
             playerRotateBtt.setOnClickListener {

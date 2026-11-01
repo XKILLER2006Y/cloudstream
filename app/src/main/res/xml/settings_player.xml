@@ -105,6 +105,18 @@
             app:defaultValue="true"
             app:key="@string/enable_skip_op_from_database" />
         <SwitchPreference
+            android:icon="@drawable/ic_baseline_skip_next_24"
+            android:summary="@string/auto_skip_op_desc"
+            android:title="@string/auto_skip_op_title"
+            app:defaultValue="true"
+            app:key="auto_skip_op_enabled_key" />
+        <SwitchPreference
+            android:icon="@drawable/ic_baseline_skip_next_24"
+            android:summary="@string/auto_binge_desc"
+            android:title="@string/auto_binge_title"
+            app:defaultValue="true"
+            app:key="auto_binge_countdown_key" />
+        <SwitchPreference
             android:icon="@drawable/screen_rotation"
             android:summary="@string/rotate_video_desc"
             android:title="@string/rotate_video"

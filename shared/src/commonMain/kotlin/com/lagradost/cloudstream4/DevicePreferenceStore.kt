@@ -171,6 +171,8 @@ class PlayerPreferences(preferences: PreferenceStore) {
     val autoPlayEnabled = preferences.getBoolean("autoplay_next_key", true)
     val startPaused = preferences.getBoolean("start_paused_key", false)
     val skipOpEnabled = preferences.getBoolean("enable_skip_op_from_database", true)
+    val autoSkipOpEnabled = preferences.getBoolean("auto_skip_op_enabled_key", true)
+    val autoBingeCountdownEnabled = preferences.getBoolean("auto_binge_countdown_key", true)
     val autoRotateEnabled = preferences.getBoolean("auto_rotate_video_key", true)
     val rotateButtonEnabled = preferences.getBoolean("rotate_video_key", false)
     val previewBarEnabled = preferences.getBoolean("preview_seekbar_key", true)

@@ -161,6 +161,18 @@ object SettingsPlayerScreen : SearchableSettings {
                         icon = painterResource(R.drawable.keyboard_double_arrow_right_24px),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.player.autoSkipOpEnabled,
+                        title = stringResource(R.string.auto_skip_op_title),
+                        subtitle = stringResource(R.string.auto_skip_op_desc),
+                        icon = painterResource(R.drawable.keyboard_double_arrow_right_24px),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.player.autoBingeCountdownEnabled,
+                        title = stringResource(R.string.auto_binge_title),
+                        subtitle = stringResource(R.string.auto_binge_desc),
+                        icon = painterResource(R.drawable.ic_baseline_skip_next_24),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = settings.player.autoRotateEnabled,
                         title = stringResource(R.string.auto_rotate_video),
                         subtitle = stringResource(R.string.auto_rotate_video_desc),

@@ -129,6 +129,8 @@ import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.getImageBitmapF
 import com.lagradost.cloudstream3.utils.setText
 import com.lagradost.cloudstream3.utils.txt
 import com.lagradost.cloudstream3.utils.videoskip.VideoSkipStamp
+import com.lagradost.cloudstream3.utils.videoskip.SkipType
+import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.safefile.SafeFile
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1715,6 +1717,7 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     override fun onDestroy() {
+        cancelBingeCountdown()
         val btn = playerBinding?.skipChapterButton
         timestampHideRunnable?.let { btn?.removeCallbacks(it) }
         timestampHideRunnable = null
@@ -1733,6 +1736,15 @@ class GeneratorPlayer : FullScreenPlayer() {
         if ((currentMeta as? ResultEpisode)?.tvType == TvType.NSFW) return
 
         if (duration <= 0L) return // idk how you achieved this, but div by zero crash
+        if (duration - position in 1000L..12000L && !hasAutoBingeFiredForEpisode) {
+            val ctx = context
+            val settingsManager = ctx?.let { PreferenceManager.getDefaultSharedPreferences(it) }
+            val autoBinge = settingsManager?.getBoolean("auto_binge_countdown_key", true) ?: true
+            if (autoBinge && isThereEpisodes() && viewModel.hasNextEpisode() == true && bingeCountdownRunnable == null) {
+                hasAutoBingeFiredForEpisode = true
+                startAutoBingeCountdown(5)
+            }
+        }
         if (!hasRequestedStamps) {
             hasRequestedStamps = true
             val fetchStamps = context?.let { ctx ->
@@ -2118,17 +2130,77 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     override fun onTimestampSkipped(timestamp: VideoSkipStamp) {
+        cancelBingeCountdown()
         displayTimeStamp(false)
     }
 
     private var timestampHideRunnable: Runnable? = null
+    private var bingeCountdownRunnable: Runnable? = null
+    private var bingeCountdownSeconds: Int = 0
+    private var hasAutoBingeFiredForEpisode: Boolean = false
+
+    private fun cancelBingeCountdown() {
+        val btn = playerBinding?.skipChapterButton
+        bingeCountdownRunnable?.let { btn?.removeCallbacks(it) }
+        bingeCountdownRunnable = null
+        bingeCountdownSeconds = 0
+    }
+
+    private fun startAutoBingeCountdown(totalSeconds: Int = 5) {
+        if (bingeCountdownRunnable != null) return
+        val btn = playerBinding?.skipChapterButton ?: return
+        bingeCountdownSeconds = totalSeconds
+        displayTimeStamp(true)
+
+        val countdownRunnable = object : Runnable {
+            override fun run() {
+                if (bingeCountdownSeconds <= 0) {
+                    cancelBingeCountdown()
+                    displayTimeStamp(false)
+                    nextEpisode()
+                } else {
+                    btn.text = "Next Ep in ${bingeCountdownSeconds}s [Tap]"
+                    bingeCountdownSeconds--
+                    btn.postDelayed(this, 1000L)
+                }
+            }
+        }
+        bingeCountdownRunnable = countdownRunnable
+        countdownRunnable.run()
+    }
 
     override fun onTimestamp(timestamp: VideoSkipStamp?) {
         val btn = playerBinding?.skipChapterButton
         timestampHideRunnable?.let { btn?.removeCallbacks(it) }
         timestampHideRunnable = null
+        cancelBingeCountdown()
 
         if (timestamp != null) {
+            val ctx = context
+            val settingsManager = ctx?.let { PreferenceManager.getDefaultSharedPreferences(it) }
+            val autoSkip = settingsManager?.getBoolean("auto_skip_op_enabled_key", true) ?: true
+            val autoBinge = settingsManager?.getBoolean("auto_binge_countdown_key", true) ?: true
+
+            val isOpening = timestamp.timestamp.type == SkipType.Opening ||
+                    timestamp.timestamp.type == SkipType.Recap ||
+                    timestamp.timestamp.type == SkipType.MixedOpening
+
+            val isEnding = timestamp.timestamp.type == SkipType.Ending ||
+                    timestamp.timestamp.type == SkipType.MixedEnding ||
+                    timestamp.skipToNextEpisode
+
+            if (autoSkip && isOpening) {
+                player.handleEvent(CSPlayerEvent.SkipCurrentChapter)
+                CommonActivity.showToast(activity, "⏩ Auto-Skipped ${timestamp.uiText}", Toast.LENGTH_SHORT)
+                displayTimeStamp(false)
+                return
+            }
+
+            if (autoBinge && isEnding && isThereEpisodes() && viewModel.hasNextEpisode() == true) {
+                startAutoBingeCountdown(5)
+                return
+            }
+
             btn?.setText(timestamp.uiText)
             displayTimeStamp(true)
             val currentIndex = skipIndex

@@ -585,6 +585,14 @@
     <string name="clear_history">Clear history</string>
     <string name="history">History</string>
     <string name="enable_skip_op_from_database_des">Show skip popups for opening/ending</string>
+    <string name="auto_skip_op_title">Auto-Skip Opening &amp; Ending</string>
+    <string name="auto_skip_op_desc">Automatically skip intro sequences without pressing any buttons</string>
+    <string name="auto_skip_op_key">auto_skip_op_enabled_key</string>
+    <string name="auto_binge_title">Smart Auto-Binge</string>
+    <string name="auto_binge_desc">Auto-play next episode with a countdown when credits roll</string>
+    <string name="auto_binge_key">auto_binge_countdown_key</string>
+    <string name="ghost_scanner_title">Ghost Scanner</string>
+    <string name="ghost_scan_all">Scan Provider Latency &amp; Health</string>
     <string name="clipboard_too_large">Too much text. Unable to save to clipboard.</string>
     <string name="clipboard_permission_error">Error accessing Clipboard, Please try again.</string>
     <string name="clipboard_unknown_error">Error copying, Please copy logcat and contact app support.</string>
