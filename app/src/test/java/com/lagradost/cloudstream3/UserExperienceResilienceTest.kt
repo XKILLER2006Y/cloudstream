@@ -21,6 +21,8 @@ import com.lagradost.cloudstream3.ui.player.SubtitleOrigin
 
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.BackupUtils
+import com.lagradost.cloudstream3.utils.DataStoreHelper.PosDur
+import com.lagradost.cloudstream3.utils.DataStoreHelper.fixVisual
 import org.junit.Assert.assertThrows
 
 
@@ -306,5 +308,26 @@ class UserExperienceResilienceTest {
         // Fallback / Unknown extensions
         assertEquals(MimeTypes.APPLICATION_SUBRIP, "https://example.com/sub.unknown".toSubtitleMimeType())
         assertEquals(MimeTypes.APPLICATION_SUBRIP, "https://example.com/".toSubtitleMimeType())
+    }
+
+    @Test
+    fun posdur_fixvisual_boundary_matrix() {
+        // Zero and negative durations return (0, 0)
+        assertEquals(PosDur(0L, 0L), PosDur(0L, 0L).fixVisual())
+        assertEquals(PosDur(0L, 0L), PosDur(100L, -500L).fixVisual())
+
+        // Under 1% snaps to 0
+        assertEquals(PosDur(0L, 100000L), PosDur(500L, 100000L).fixVisual())
+
+        // Between 1% and 5% snaps to 5%
+        assertEquals(PosDur(5000L, 100000L), PosDur(2000L, 100000L).fixVisual())
+        assertEquals(PosDur(5000L, 100000L), PosDur(5000L, 100000L).fixVisual())
+
+        // Over 95% snaps to duration (100%)
+        assertEquals(PosDur(100000L, 100000L), PosDur(96000L, 100000L).fixVisual())
+        assertEquals(PosDur(100000L, 100000L), PosDur(120000L, 100000L).fixVisual())
+
+        // Normal range unchanged
+        assertEquals(PosDur(50000L, 100000L), PosDur(50000L, 100000L).fixVisual())
     }
 }

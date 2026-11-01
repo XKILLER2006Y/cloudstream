@@ -222,7 +222,7 @@ object DataStore {
             val json: String = getSharedPrefs().getString(path, null) ?: return defVal
             parseJson<T>(json)
         } catch (_: Exception) {
-            null
+            defVal
         }
     }
 

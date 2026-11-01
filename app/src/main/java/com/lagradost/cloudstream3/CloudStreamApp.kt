@@ -140,7 +140,7 @@ class CloudStreamApp : Application(), SingletonImageLoader.Factory {
         }
 
         inline fun <reified T : Any> getKey(path: String, defVal: T?): T? {
-            return context?.getKey(path, defVal)
+            return context?.getKey(path, defVal) ?: defVal
         }
 
         inline fun <reified T : Any> getKey(path: String): T? {
@@ -152,7 +152,7 @@ class CloudStreamApp : Application(), SingletonImageLoader.Factory {
         }
 
         inline fun <reified T : Any> getKey(folder: String, path: String, defVal: T?): T? {
-            return context?.getKey(folder, path, defVal)
+            return context?.getKey(folder, path, defVal) ?: defVal
         }
 
         fun getKeys(folder: String): List<String>? {

@@ -258,7 +258,7 @@ object DataStoreHelper {
     )
 
     fun PosDur.fixVisual(): PosDur {
-        if (duration <= 0) return PosDur(0, duration)
+        if (duration <= 0) return PosDur(0, 0)
         val percentage = position * 100 / duration
         return when {
             percentage <= 1 -> PosDur(0, duration)
@@ -721,6 +721,7 @@ object DataStoreHelper {
             }
         }
 
+        if (duration <= 0L) return
         val percentage = position * 100L / duration
         val nextEp = percentage >= NEXT_WATCH_EPISODE_PERCENTAGE
         val resumeMeta = if (nextEp) nextEpisode else currentEpisode

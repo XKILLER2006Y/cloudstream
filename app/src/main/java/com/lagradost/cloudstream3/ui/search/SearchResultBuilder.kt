@@ -253,10 +253,12 @@ object SearchResultBuilder {
 
             is DataStoreHelper.ResumeWatchingResult -> {
                 val pos = card.watchPos?.fixVisual()
-                if (pos != null) {
+                if (pos != null && pos.duration > 0) {
                     bar?.max = (pos.duration / 1000).toInt()
                     bar?.progress = (pos.position / 1000).toInt()
                     bar?.visibility = View.VISIBLE
+                } else {
+                    bar?.visibility = View.GONE
                 }
                 playImg?.visibility = View.VISIBLE
                 if (card.type?.isMovieType() == false && showEpisodeText) {

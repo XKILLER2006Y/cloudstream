@@ -656,6 +656,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
     override fun onPause() {
         super.onPause()
+        afterPluginsLoadedEvent -= onAllPluginsLoadedCallback
 
         // Start any delayed updates
         if (ApkInstaller.delayedInstaller?.startInstallation() == true) {
@@ -730,6 +731,9 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         this.sendBroadcast(broadcastIntent)
         afterPluginsLoadedEvent -= onAllPluginsLoadedCallback
         detachBackPressedCallback("MainActivityDefault")
+        hidePreviewPopupDialog()
+        binding = null
+        activityResultLauncher = null
         super.onDestroy()
     }
 

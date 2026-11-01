@@ -265,7 +265,8 @@ object CommonActivity {
                     Log.d(TAG, "Loading action $actionUid result handler")
                     val action = VideoClickActionHolder.getByUniqueId(actionUid) as? OpenInAppAction
                         ?: return@registerForActivityResult
-                    action.onResultSafe(act, result.data)
+                    val actInstance = activity ?: act
+                    action.onResultSafe(actInstance, result.data)
                     removeKey("last_click_action")
                     removeKey("last_opened")
                 }
