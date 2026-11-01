@@ -97,9 +97,20 @@ data class PluginWrapper(
 
 object RepositoryManager {
     const val ONLINE_PLUGINS_FOLDER = "Extensions"
-    val PREBUILT_REPOSITORIES: Array<RepositoryData> by lazy {
-        getKey<Array<RepositoryData>>("PREBUILT_REPOSITORIES") ?: emptyArray()
+    const val DEFAULT_REPOSITORY_CODE = "864"
+    val DEFAULT_REPOSITORY = RepositoryData(
+        iconUrl = "https://raw.githubusercontent.com/phisher98/TVVVV/refs/heads/main/Icons/RepoIcon.png",
+        name = "Phisher Repo",
+        url = "https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/refs/heads/builds/repo.json",
+        description = "Phisher Repository"
+    )
+
+    fun getPrebuiltRepositories(): Array<RepositoryData> {
+        return getKey<Array<RepositoryData>>("PREBUILT_REPOSITORIES") ?: arrayOf(DEFAULT_REPOSITORY)
     }
+
+    val PREBUILT_REPOSITORIES: Array<RepositoryData>
+        get() = getPrebuiltRepositories()
     private val GH_REGEX =
         Regex("^https://raw.githubusercontent.com/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)/(.*)$")
 
@@ -132,6 +143,10 @@ object RepositoryManager {
     suspend fun parseRepoUrl(url: String): String? {
         var cleanUrl = url.trim()
         if (cleanUrl.isBlank()) return null
+
+        if (cleanUrl == DEFAULT_REPOSITORY_CODE) {
+            return DEFAULT_REPOSITORY.url
+        }
 
         // Strip custom deep link schemes first
         cleanUrl = cleanUrl.replace("^(cloudstreamrepo://)|(https?://cs\\.repo/\\??)".toRegex(), "")
@@ -251,7 +266,8 @@ object RepositoryManager {
     }
 
     fun getRepositories(): Array<RepositoryData> {
-        return getKey<Array<RepositoryData>>(REPOSITORIES_KEY) ?: emptyArray()
+        return ((getKey<Array<RepositoryData>>(REPOSITORIES_KEY)
+            ?: emptyArray()) + PREBUILT_REPOSITORIES).distinctBy { it.url }.toTypedArray()
     }
 
     // Don't want to read before we write in another thread
@@ -268,6 +284,13 @@ object RepositoryManager {
                 currentRepos[index] = repository
             }
             setKey(REPOSITORIES_KEY, currentRepos)
+
+            if (repository.url == DEFAULT_REPOSITORY.url) {
+                val prebuilt = getPrebuiltRepositories()
+                if (prebuilt.none { it.url == repository.url }) {
+                    setKey("PREBUILT_REPOSITORIES", prebuilt + repository)
+                }
+            }
         }
     }
 
@@ -282,6 +305,9 @@ object RepositoryManager {
             // No duplicates
             val newRepos = currentRepos.filter { it.url != repository.url }
             setKey(REPOSITORIES_KEY, newRepos)
+
+            val currentPrebuilt = getPrebuiltRepositories().filter { it.url != repository.url }.toTypedArray()
+            setKey("PREBUILT_REPOSITORIES", currentPrebuilt)
         }
 
         val file = File(
