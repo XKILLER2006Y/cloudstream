@@ -75,8 +75,10 @@ abstract class AccountManager {
         )
 
         fun updateAccountIds() {
+            val data = mutableMapOf<String, Array<AuthData>>()
             val ids = mutableMapOf<String, Int>()
             for (api in allApis) {
+                data.put(api.idPrefix, accounts(api.idPrefix))
                 ids.put(
                     api.idPrefix,
                     getKey<Int>(
@@ -85,6 +87,9 @@ abstract class AccountManager {
                         NONE_ID
                     ) ?: NONE_ID
                 )
+            }
+            synchronized(cachedAccounts) {
+                cachedAccounts = data
             }
             synchronized(cachedAccountIds) {
                 cachedAccountIds = ids
