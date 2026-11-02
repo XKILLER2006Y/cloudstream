@@ -6,6 +6,9 @@ import android.os.Parcelable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
+import androidx.core.widget.TextViewCompat
+import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewbinding.ViewBinding
 import com.lagradost.cloudstream3.LoadResponse
@@ -126,6 +129,18 @@ open class ParentItemAdapter(
                 nextRight = endFocus,
             )
             homeChildMoreInfo.text = info.name
+            val isLiquid = PreferenceManager.getDefaultSharedPreferences(holder.itemView.context)
+                .getBoolean("ios_liquid_glass_ui_key", true)
+            TextViewCompat.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                homeChildMoreInfo,
+                null,
+                null,
+                ContextCompat.getDrawable(
+                    holder.itemView.context,
+                    if (isLiquid) R.drawable.ic_circle_arrow_forward_glass else R.drawable.ic_baseline_arrow_forward_24
+                ),
+                null
+            )
 
             homeChildRecyclerview.addOnScrollListener(object :
                 RecyclerView.OnScrollListener() {

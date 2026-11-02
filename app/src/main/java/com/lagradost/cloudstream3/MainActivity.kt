@@ -29,8 +29,11 @@ import androidx.annotation.MainThread
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.core.view.get
 import androidx.core.view.isGone
@@ -1312,12 +1315,29 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         }
 
         binding?.apply {
-            fixSystemBarsPadding(
-                navView,
-                heightResId = R.dimen.nav_view_height,
-                padTop = false,
-                overlayCutout = false
-            )
+            val isLiquidGlass = settingsManager.getBoolean("ios_liquid_glass_ui_key", true)
+            if (isLiquidGlass && isLayout(PHONE)) {
+                navView.background = ContextCompat.getDrawable(this@MainActivity, R.drawable.ios_liquid_glass_floating_dock)
+                navView.elevation = 16.toPx.toFloat()
+                ViewCompat.setOnApplyWindowInsetsListener(navView) { view, insets ->
+                    val navBarInset = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                    val marginH = 24.toPx
+                    val marginB = 14.toPx + navBarInset
+                    (view.layoutParams as? ViewGroup.MarginLayoutParams)?.apply {
+                        setMargins(marginH, 0, marginH, marginB)
+                        height = 62.toPx
+                        view.layoutParams = this
+                    }
+                    WindowInsetsCompat.CONSUMED
+                }
+            } else {
+                fixSystemBarsPadding(
+                    navView,
+                    heightResId = R.dimen.nav_view_height,
+                    padTop = false,
+                    overlayCutout = false
+                )
+            }
 
             fixSystemBarsPadding(
                 navRailView,
@@ -1733,9 +1753,12 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
         val rippleColor = ColorStateList.valueOf(getResourceColor(R.attr.colorPrimary, 0.1f))
 
+        val isLiquidGlassNav = settingsManager.getBoolean("ios_liquid_glass_ui_key", true)
         binding?.navView?.apply {
-            itemRippleColor = rippleColor
-            itemActiveIndicatorColor = rippleColor
+            val activeColor = if (isLiquidGlassNav) ColorStateList.valueOf(android.graphics.Color.parseColor("#38FFFFFF")) else rippleColor
+            val itemRipple = if (isLiquidGlassNav) ColorStateList.valueOf(android.graphics.Color.parseColor("#26FFFFFF")) else rippleColor
+            itemRippleColor = itemRipple
+            itemActiveIndicatorColor = activeColor
             setupWithNavController(navController)
             setOnItemSelectedListener { item ->
                 onNavDestinationSelected(

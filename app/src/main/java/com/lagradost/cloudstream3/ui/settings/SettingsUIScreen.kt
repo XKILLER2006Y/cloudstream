@@ -83,6 +83,19 @@ object SettingsUIScreen : SearchableSettings {
             Preference.PreferenceGroup(
                 title = stringResource(R.string.pref_category_looks),
                 preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.ui.iosLiquidGlass,
+                        icon = painterResource(R.drawable.format_paint_24px),
+                        title = stringResource(R.string.ios_liquid_glass_title),
+                        subtitle = stringResource(R.string.ios_liquid_glass_des),
+                        onValueChanged = { newValue ->
+                            settings.ui.iosLiquidGlass.set(newValue)
+                            safe {
+                                activity?.recreate()
+                            }
+                            return@SwitchPreference false
+                        }
+                    ),
                     Preference.PreferenceItem.ListPreference(
                         preference = settings.ui.primaryColor,
                         icon = painterResource(R.drawable.colors_24px),

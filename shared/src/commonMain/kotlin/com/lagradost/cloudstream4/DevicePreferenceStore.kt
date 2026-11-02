@@ -60,6 +60,9 @@ class SecurityPreferences(preferences: PreferenceStore) {
 }
 
 class UIPreferences(preferences: PreferenceStore) {
+    val iosLiquidGlass = preferences.getBoolean(
+        "ios_liquid_glass_ui_key", true
+    )
     val primaryColor = preferences.getString(
         "primary_color_key", "Normal"
     )
