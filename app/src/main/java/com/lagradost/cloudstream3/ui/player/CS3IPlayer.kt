@@ -1156,7 +1156,18 @@ class CS3IPlayer : IPlayer {
                         val activeCompressor = compressor
                         if (activeCompressor == null) {
                             // no nextlib = EXTENSION_RENDERER_MODE_OFF, no compressor = fully default sink
-                            DefaultRenderersFactory(context).apply {
+                            object : DefaultRenderersFactory(context) {
+                                @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+                                override fun buildAudioSink(
+                                    ctx: Context,
+                                    enableFloatOutput: Boolean,
+                                    enableAudioTrackPlaybackParams: Boolean
+                                ) = DefaultAudioSink.Builder(ctx)
+                                    .setEnableFloatOutput(enableFloatOutput)
+                                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
+                                    .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.getCapabilities(ctx))
+                                    .build()
+                            }.apply {
                                 setEnableDecoderFallback(true)
                             }
                         } else {
@@ -1169,6 +1180,7 @@ class CS3IPlayer : IPlayer {
                                 ) = DefaultAudioSink.Builder(ctx)
                                     .setEnableFloatOutput(enableFloatOutput)
                                     .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
+                                    .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.getCapabilities(ctx))
                                     .setAudioProcessors(arrayOf<AudioProcessor>(activeCompressor))
                                     .build()
                             }.apply {
