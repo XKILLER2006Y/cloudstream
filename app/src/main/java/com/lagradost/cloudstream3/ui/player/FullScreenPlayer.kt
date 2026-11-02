@@ -96,11 +96,12 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
 
     protected var androidTVInterfaceOffSeekTime = 10000L
     protected var androidTVInterfaceOnSeekTime = 30000L
-    protected var playBackSpeedEnabled = false
+    protected var playBackSpeedEnabled = true
     protected var playerResizeEnabled = false
     protected var playerRotateEnabled = false
     protected var rotatedManually = false
     private var hideControlsNames = false
+    private var showInfoWhenLocked = true
     protected var subtitleDelay
         set(value) = try {
             player.setSubtitleOffset(value)
@@ -300,9 +301,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
 
         playerBinding?.apply {
 
-            if (isLayout(PHONE)) { // isEnabled also disables the onKeyDown
-                exoProgress.isEnabled = isShowing // Prevent accidental clicks/drags
-            }
+            exoProgress.isEnabled = isProgressBarInteractive()
 
             if (isShowing) {
                 updateUIVisibility()
@@ -639,7 +638,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         binding.speedText.text = "%.2fx".format(speed).replace(".0x", "x")
         // Android crashes if you don't round to an exact step size
         binding.speedBar.value =
-            (speed.coerceIn(0.1f, 2.0f) / binding.speedBar.stepSize).roundToInt()
+            (speed.coerceIn(PlaybackSpeeds.MIN_SPEED, PlaybackSpeeds.MAX_DIALOG_SPEED) / binding.speedBar.stepSize).roundToInt()
                 .toFloat() * binding.speedBar.stepSize
     }
 
@@ -655,10 +654,15 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         updateSpeedDialogBinding(binding)
         for ((view, speed) in arrayOf(
             binding.speed25 to 0.25f,
+            binding.speed50 to 0.5f,
+            binding.speed75 to 0.75f,
             binding.speed100 to 1.0f,
             binding.speed125 to 1.25f,
             binding.speed150 to 1.5f,
+            binding.speed175 to 1.75f,
             binding.speed200 to 2.0f,
+            binding.speed300 to 3.0f,
+            binding.speed400 to 4.0f,
         )) {
             view.setOnClickListener {
                 setPlayBackSpeed(speed)
@@ -667,12 +671,12 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         }
 
         binding.speedMinus.setOnClickListener {
-            setPlayBackSpeed(maxOf((player.getPlaybackSpeed() - 0.1f), 0.1f))
+            setPlayBackSpeed(maxOf(player.getPlaybackSpeed() - 0.1f, PlaybackSpeeds.MIN_SPEED))
             updateSpeedDialogBinding(binding)
         }
 
         binding.speedPlus.setOnClickListener {
-            setPlayBackSpeed(minOf((player.getPlaybackSpeed() + 0.1f), 2.0f))
+            setPlayBackSpeed(minOf(player.getPlaybackSpeed() + 0.1f, PlaybackSpeeds.MAX_DIALOG_SPEED))
             updateSpeedDialogBinding(binding)
         }
 
@@ -1026,9 +1030,15 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         updateLockUI()
     }
 
+    private fun isProgressBarInteractive(): Boolean =
+        !isLocked && (isShowing || !isLayout(PHONE))
+
+    private val keepsInfoWhenLocked: Boolean get() = isLocked && showInfoWhenLocked
+
     private fun updateUIVisibility() {
         val isGone = isLocked || !isShowing
-        var togglePlayerTitleGone = isGone
+        val isInfoGone = if (keepsInfoWhenLocked) !isShowing else isGone
+        var togglePlayerTitleGone = isInfoGone
         context?.let {
             val settingsManager = PreferenceManager.getDefaultSharedPreferences(it)
             val limitTitle = settingsManager.getInt(getString(R.string.prefer_limit_title_key), 0)
@@ -1038,16 +1048,17 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         }
         playerBinding?.apply {
             playerLockHolder.isGone = isGone
-            playerVideoBar.isGone = isGone
+            playerVideoBar.isGone = isInfoGone
+            exoProgress.isEnabled = isProgressBarInteractive()
 
             playerPausePlayHolderHolder.isGone =
                 isGone || currentPlayerStatus == CSPlayerLoading.IsBuffering
-            playerTopHolder.isGone = isGone
+            playerTopHolder.isGone = isInfoGone
             val showPlayerEpisodes = !isGone && isThereEpisodes()
             playerEpisodesButtonRoot.isVisible = showPlayerEpisodes
             playerEpisodesButton.isVisible = showPlayerEpisodes
             playerVideoTitleHolder.isGone = togglePlayerTitleGone || playerVideoTitle.text.isBlank()
-            playerVideoTitleRez.isGone = isGone || playerVideoTitleRez.text.isBlank()
+            playerVideoTitleRez.isGone = isInfoGone || playerVideoTitleRez.text.isBlank()
             playerEpisodeFiller.isGone = isGone
             playerCenterMenu.isGone = isGone
             playerLock.isGone = !isShowing
@@ -1410,7 +1421,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
 
                 playBackSpeedEnabled = settingsManager.getBoolean(
                     ctx.getString(R.string.playback_speed_enabled_key),
-                    false
+                    true
                 )
                 playBackCompressorEnabled = settingsManager.getBoolean(
                     ctx.getString(R.string.compressor_enabled_key),
@@ -1428,6 +1439,10 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 hideControlsNames = settingsManager.getBoolean(
                     ctx.getString(R.string.hide_player_control_names_key),
                     false
+                )
+                showInfoWhenLocked = settingsManager.getBoolean(
+                    ctx.getString(R.string.show_info_when_locked_key),
+                    true
                 )
 
                 val profiles = QualityDataHelper.getProfiles()

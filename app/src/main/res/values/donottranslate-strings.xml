@@ -88,6 +88,7 @@
     <string name="show_episode_text_key">show_episode_text_key</string>
     <string name="hide_player_control_names_key">hide_player_control_names_key</string>
     <string name="preview_seekbar_key">preview_seekbar_key</string>
+    <string name="show_info_when_locked_key">show_info_when_locked_key</string>
     <string name="backup_path_key">backup_path_key</string>
     <string name="backup_dir_key">backup_dir_key</string>
     <string name="confirm_exit_key">confirm_exit_key</string>
@@ -95,6 +96,7 @@
     <string name="manual_update_plugins_key">manual_update_plugins</string>
     <string name="legal_notice_key">legal_notice_key</string>
     <string name="speedup_key">speedup_key</string>
+    <string name="speedup_speed_key">speedup_speed_key</string>
     <string name="anilist_key">anilist_key</string>
     <string name="simkl_key">simkl_key</string>
     <string name="mal_key">mal_key</string>

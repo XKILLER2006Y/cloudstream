@@ -89,10 +89,12 @@ abstract class AccountManager {
                 )
             }
             synchronized(cachedAccounts) {
-                cachedAccounts = data
+                cachedAccounts.clear()
+                cachedAccounts.putAll(data)
             }
             synchronized(cachedAccountIds) {
-                cachedAccountIds = ids
+                cachedAccountIds.clear()
+                cachedAccountIds.putAll(ids)
             }
         }
 

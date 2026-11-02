@@ -142,6 +142,15 @@ object SettingsPlayerScreen : SearchableSettings {
                         subtitle = stringResource(R.string.speedup_summary),
                         icon = painterResource(R.drawable.speedup),
                     ),
+                    Preference.PreferenceItem.ListPreference(
+                        preference = settings.player.tiktokSpeed,
+                        title = stringResource(R.string.speedup_speed_title),
+                        subtitle = stringResource(R.string.speedup_speed_summary) + "\n%s",
+                        icon = painterResource(R.drawable.speedup),
+                        entries = integerArrayResource(R.array.speedup_speed_values).zip(
+                            stringArrayResource(R.array.speedup_speed_names)
+                        ).toMap()
+                    ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = settings.player.autoPlayEnabled,
                         title = stringResource(R.string.autoplay_next_settings),
@@ -299,6 +308,12 @@ object SettingsPlayerScreen : SearchableSettings {
                         preference = settings.player.showMediaInfo,
                         icon = painterResource(R.drawable.movie_info_24px),
                         title = stringResource(R.string.video_info),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.player.showInfoWhenLocked,
+                        title = stringResource(R.string.show_info_when_locked),
+                        subtitle = stringResource(R.string.show_info_when_locked_desc),
+                        icon = painterResource(R.drawable.video_locked),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = settings.player.showResolution,
