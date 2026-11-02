@@ -1151,7 +1151,7 @@ object ExtensionsScreen : Screen {
                             if (!language.isNullOrBlank()) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(4.dp)
+                                    shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
                                         text = getNameNextToFlagEmoji(language) ?: language,
@@ -1163,7 +1163,7 @@ object ExtensionsScreen : Screen {
                             }
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(4.dp)
+                                shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
                                     text = "v${plugin.info.version}",
@@ -1175,14 +1175,14 @@ object ExtensionsScreen : Screen {
                             val health = GhostScanner.getHealth(plugin.info.name)
                             if (health != null) {
                                 val (badgeBg, badgeTextClr, badgeLabel) = when (health.statusTier) {
-                                    ProviderStatusTier.FAST -> Triple(Color(0xFF10B981).copy(alpha = 0.2f), Color(0xFF10B981), "⚡ ${health.latencyMs}ms")
-                                    ProviderStatusTier.MEDIUM -> Triple(Color(0xFFF59E0B).copy(alpha = 0.2f), Color(0xFFF59E0B), "⚡ ${health.latencyMs}ms")
-                                    ProviderStatusTier.SLOW -> Triple(Color(0xFFF97316).copy(alpha = 0.2f), Color(0xFFF97316), "🐢 ${health.latencyMs}ms")
-                                    ProviderStatusTier.DEAD -> Triple(Color(0xFFE11D48).copy(alpha = 0.2f), Color(0xFFE11D48), "✕ Down")
+                                    ProviderStatusTier.FAST -> Triple(Color(0xFF30D158).copy(alpha = 0.22f), Color(0xFF30D158), "⚡ ${health.latencyMs}ms")
+                                    ProviderStatusTier.MEDIUM -> Triple(Color(0xFFFF9F0A).copy(alpha = 0.22f), Color(0xFFFF9F0A), "⚡ ${health.latencyMs}ms")
+                                    ProviderStatusTier.SLOW -> Triple(Color(0xFFFF9F0A).copy(alpha = 0.22f), Color(0xFFFF9F0A), "🐢 ${health.latencyMs}ms")
+                                    ProviderStatusTier.DEAD -> Triple(Color(0xFFFF453A).copy(alpha = 0.22f), Color(0xFFFF453A), "✕ Down")
                                 }
                                 Surface(
                                     color = badgeBg,
-                                    shape = RoundedCornerShape(4.dp)
+                                    shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
                                         text = badgeLabel,
@@ -1197,7 +1197,7 @@ object ExtensionsScreen : Screen {
                             if (sizeBytes != null) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(4.dp)
+                                    shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
                                         text = formatShortFileSize(LocalContext.current, sizeBytes),
@@ -1210,7 +1210,7 @@ object ExtensionsScreen : Screen {
                             if (plugin.info.tvTypes.contains(TvType.NSFW)) {
                                 Surface(
                                     color = colorResource(R.color.adultColor).copy(alpha = 0.2f),
-                                    shape = RoundedCornerShape(4.dp)
+                                    shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
                                         text = "18+",

@@ -665,7 +665,7 @@ class PlayerView @JvmOverloads constructor(
                 callbacks?.nextMirror()
             } else {
                 showToast(
-                    context.getString(R.string.no_links_found_toast) + "\n" + message,
+                    (if ((player.getPosition() ?: 0L) > 500L) context.getString(R.string.render_error) else context.getString(R.string.no_links_found_toast)) + "\n" + message,
                     Toast.LENGTH_LONG
                 )
                 (context as? FragmentActivity)?.popCurrentPage()

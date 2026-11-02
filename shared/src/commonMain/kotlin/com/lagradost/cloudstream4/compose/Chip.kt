@@ -1,12 +1,12 @@
 package com.lagradost.cloudstream4.compose
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.check
 import org.jetbrains.compose.resources.painterResource
@@ -30,15 +32,16 @@ fun WhiteFilterChip(
     var hasFocus by remember { mutableStateOf(false) }
     val canHaveFocus = LocalFocusOutlineDefault.current
     FilterChip(
+        shape = RoundedCornerShape(18.dp),
         border = FilterChipDefaults.filterChipBorder(
             enabled = enabled,
             selected = selected,
             borderColor = if (hasFocus) {
                 MaterialTheme.colorScheme.onBackground
             } else {
-                MaterialTheme.colorScheme.surfaceVariant
+                Color.White.copy(alpha = 0.14f)
             },
-            disabledBorderColor = MaterialTheme.colorScheme.surfaceVariant,
+            disabledBorderColor = Color.White.copy(alpha = 0.05f),
             selectedBorderColor = Color.Transparent,
             disabledSelectedBorderColor = MaterialTheme.colorScheme.surfaceVariant,
         ),

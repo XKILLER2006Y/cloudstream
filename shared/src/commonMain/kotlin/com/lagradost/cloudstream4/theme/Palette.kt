@@ -3,44 +3,44 @@ package com.lagradost.cloudstream4.theme
 import androidx.compose.ui.graphics.Color
 
 enum class CloudStreamPrimaryColor(val color: Color) {
-    NORMAL(Color(0xFFE11D48)),
-    BLUE(Color(0xFF5664B7)),
-    PURPLE(Color(0xFF6200EA)),
-    GREEN(Color(0xFF00BFA5)),
-    GREEN_APPLE(Color(0xFF48E484)),
-    RED(Color(0xFFD50000)),
-    BANANA(Color(0xFFE4D448)),
-    PARTY(Color(0xFFEA596E)),
-    PINK(Color(0xFFFF1493)),
-    CARNATION_PINK(Color(0xFFBD5DA5)),
-    MAROON(Color(0xFF451010)),
-    DARK_GREEN(Color(0xFF004500)),
-    NAVY_BLUE(Color(0xFF000080)),
-    GREY(Color(0xFF515151)),
+    NORMAL(Color(0xFF0A84FF)), // Apple System Blue
+    BLUE(Color(0xFF0A84FF)),
+    PURPLE(Color(0xFFBF5AF2)), // Apple System Purple
+    GREEN(Color(0xFF30D158)), // Apple System Green
+    GREEN_APPLE(Color(0xFF32D74B)),
+    RED(Color(0xFFFF453A)),   // Apple System Red
+    BANANA(Color(0xFFFFD60A)), // Apple System Yellow
+    PARTY(Color(0xFFFF375F)),  // Apple System Pink / Coral
+    PINK(Color(0xFFFF375F)),
+    CARNATION_PINK(Color(0xFFFF2D55)),
+    MAROON(Color(0xFF6B1D28)),
+    DARK_GREEN(Color(0xFF1D5A34)),
+    NAVY_BLUE(Color(0xFF0A4074)),
+    GREY(Color(0xFF636366)),
     WHITE(Color(0xFFFFFFFF)),
     BROWN(Color(0xFF622C00)),
-    ORANGE(Color(0xFFCE8500)),
-    DANDELION_YELLOW(Color(0xFFF5BB00)),
-    COOL_BLUE(Color(0xFF408CAC)),
-    LAVENDER(Color(0xFF6F55AF)),
-    DYNAMIC(Color(0xFF3D50FA)),
-    DYNAMIC_TWO(Color(0xFF3D50FA)),
+    ORANGE(Color(0xFFFF9F0A)), // Apple System Orange
+    DANDELION_YELLOW(Color(0xFFFFD60A)),
+    COOL_BLUE(Color(0xFF64D2FF)), // Apple System Cyan
+    LAVENDER(Color(0xFFBF5AF2)),
+    DYNAMIC(Color(0xFF0A84FF)),
+    DYNAMIC_TWO(Color(0xFF64D2FF)),
 }
 
 
 internal object CloudStreamPalette {
-    // Default dark (AppTheme / Black) - UI/UX Pro Max Cinematic Dark Palette
-    val Primary = Color(0xFFE11D48)
-    val PrimaryDark = Color(0xFFBE123C)
-    val Ongoing = Color(0xFFFB7185)
+    // Apple Liquid Glass Design System - Obsidian Glass & System Blue
+    val Primary = Color(0xFF0A84FF)
+    val PrimaryDark = Color(0xFF0071E3)
+    val Ongoing = Color(0xFF64D2FF)
 
-    val DarkPrimaryGrayBg = Color(0xFF1E293B)
-    val DarkBlackBg = Color(0xFF0F172A)
-    val DarkIconGrayBg = Color(0xFF1E293B)
-    val DarkBoxItemBg = Color(0xFF162032)
-    val DarkText = Color(0xFFF8FAFC)
-    val DarkGrayText = Color(0xFF94A3B8)
-    val DarkIcon = Color(0xFF94A3B8)
+    val DarkPrimaryGrayBg = Color(0xFF10141E) // Frosted Obsidian Glass Container
+    val DarkBlackBg = Color(0xFF07090E)        // Deep Obsidian Space Black Base
+    val DarkIconGrayBg = Color(0xFF151B28)     // Liquid Glass Elevated Element
+    val DarkBoxItemBg = Color(0xFF192233)      // Liquid Glass Card Surface
+    val DarkText = Color(0xFFFFFFFF)           // Crisp High-Contrast Pure White
+    val DarkGrayText = Color(0xFF98A2B3)       // Apple Secondary Label Slate
+    val DarkIcon = Color(0xFF98A2B3)
 
     // Amoled
     val AmoledBlack = Color(0xFF000000)
