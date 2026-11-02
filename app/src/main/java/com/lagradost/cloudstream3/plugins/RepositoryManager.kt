@@ -134,7 +134,8 @@ object RepositoryManager {
 
     /* Convert raw.githubusercontent.com urls to cdn.jsdelivr.net if enabled in settings */
     fun convertRawGitUrl(url: String): String {
-        if (getKey<Boolean>(context!!.getString(R.string.jsdelivr_proxy_key)) != true) return url
+        val ctx = context ?: return url
+        if (getKey<Boolean>(ctx.getString(R.string.jsdelivr_proxy_key)) != true) return url
         val match = GH_REGEX.find(url) ?: return url
         val (user, repo, rest) = match.destructured
         return "https://cdn.jsdelivr.net/gh/$user/$repo@$rest"
@@ -229,7 +230,8 @@ object RepositoryManager {
             // Prevent corrupting the plugin file if the operation fails
             val tempFile = File.createTempFile(file.name, ".tmp", context.cacheDir)
 
-            val body = app.get(convertRawGitUrl(pluginUrl)).okhttpResponse.body
+            val response = app.get(convertRawGitUrl(pluginUrl))
+            val body = response.okhttpResponse.body ?: throw java.io.IOException("Empty body")
 
             body.byteStream().use { body ->
                 tempFile.outputStream().use { fileSteam ->

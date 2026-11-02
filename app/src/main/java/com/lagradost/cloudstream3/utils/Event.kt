@@ -1,5 +1,7 @@
 package com.lagradost.cloudstream3.utils
 
+import com.lagradost.cloudstream3.mvvm.logError
+
 class Event<T> {
     private val observers = mutableSetOf<(T) -> Unit>()
 
@@ -18,9 +20,15 @@ class Event<T> {
     }
 
     operator fun invoke(value: T) {
-        synchronized(observers) {
-            for (observer in observers)
+        val targets = synchronized(observers) {
+            observers.toList()
+        }
+        for (observer in targets) {
+            try {
                 observer(value)
+            } catch (t: Throwable) {
+                logError(t)
+            }
         }
     }
 }
@@ -43,9 +51,15 @@ class EmptyEvent {
     }
 
     operator fun invoke() {
-        synchronized(observers) {
-            for (observer in observers)
+        val targets = synchronized(observers) {
+            observers.toList()
+        }
+        for (observer in targets) {
+            try {
                 observer.run()
+            } catch (t: Throwable) {
+                logError(t)
+            }
         }
     }
 }

@@ -358,7 +358,13 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     } else if (safeURI(str)?.scheme == APP_STRING_PLAYER) {
                         val uri = str.toUri()
                         val name = uri.getQueryParameter("name")
-                        val url = URLDecoder.decode(uri.authority, "UTF-8")
+                        val authority = uri.authority ?: return false
+                        val url = try {
+                            URLDecoder.decode(authority, "UTF-8")
+                        } catch (t: Throwable) {
+                            logError(t)
+                            authority
+                        }
 
                         navigate(
                             R.id.global_to_navigation_player,
@@ -387,12 +393,15 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                         try {
                             val data = str.substringAfter("$APP_STRING_SHARE:")
                             val parts = data.split("?", limit = 2)
-                            loadResult(
-                                String(base64DecodeArray(parts[1]), Charsets.UTF_8),
-                                String(base64DecodeArray(parts[0]), Charsets.UTF_8),
-                                ""
-                            )
-                            return true
+                            if (parts.size >= 2) {
+                                loadResult(
+                                    String(base64DecodeArray(parts[1]), Charsets.UTF_8),
+                                    String(base64DecodeArray(parts[0]), Charsets.UTF_8),
+                                    ""
+                                )
+                                return true
+                            }
+                            return false
                         } catch (e: Exception) {
                             showToast("Invalid Uri", Toast.LENGTH_SHORT)
                             return false
@@ -486,8 +495,8 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         updateTheme(this) // Update if system theme
 
         val navHostFragment =
-            supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment
-        navHostFragment.navController.currentDestination?.let { updateNavBar(it) }
+            supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as? NavHostFragment
+        navHostFragment?.navController?.currentDestination?.let { updateNavBar(it) }
     }
 
     private fun updateNavBar(destination: NavDestination) {

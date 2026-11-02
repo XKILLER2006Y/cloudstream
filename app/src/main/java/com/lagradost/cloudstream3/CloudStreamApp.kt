@@ -31,7 +31,6 @@ import com.lagradost.cloudstream3.utils.DataStore.setKey
 import com.lagradost.cloudstream3.utils.ImageLoader.buildImageLoader
 import kotlinx.coroutines.runBlocking
 import java.io.File
-import java.io.FileNotFoundException
 import java.io.PrintStream
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -52,12 +51,13 @@ class ExceptionHandler(
                 thread.id
             }
 
+            errorFile.parentFile?.mkdirs()
             PrintStream(errorFile).use { ps ->
                 ps.println("Currently loading extension: ${PluginManager.currentlyLoading ?: "none"}")
                 ps.println("Fatal exception on thread ${thread.name} ($threadId)")
                 error.printStackTrace(ps)
             }
-        } catch (_: FileNotFoundException) {
+        } catch (_: Throwable) {
         }
         try {
             onError()
@@ -71,6 +71,7 @@ class CloudStreamApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        context = this
         // If we want to initialize Coil as early as possible, maybe when
         // loading an image or GIF in a splash screen activity.
         // buildImageLoader(applicationContext)

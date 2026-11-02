@@ -122,6 +122,7 @@ object CommonActivity {
     var appliedColor: Int = 0
 
     private var currentToast: Toast? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun showToast(@StringRes message: Int, duration: Int? = null) {
         val act = activity ?: return
@@ -197,11 +198,10 @@ object CommonActivity {
             currentToast = toast
             toast.show()
 
-            val handler = Handler(Looper.getMainLooper())
             val ref = WeakReference(toast)
 
             /* Clean up activity leak */
-            handler.postDelayed({
+            mainHandler.postDelayed({
                 if (ref.get() == currentToast) {
                     currentToast = null
                 }
