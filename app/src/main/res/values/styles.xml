@@ -474,9 +474,9 @@
     </style>
 
     <style name="AppBottomSheetDialogTheme">
-        <item name="android:windowIsFloating">true</item>
-        <!-- To remove the background dim of bottom sheets use android:backgroundDimEnabled -->
-        <!-- <item name="android:backgroundDimEnabled">false</item> -->
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.65</item>
         <item name="android:navigationBarColor">?attr/boxItemBackground</item>
         <item name="android:windowCloseOnTouchOutside">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
@@ -490,7 +490,7 @@
         <item name="behavior_skipCollapsed">true</item>
         <item name="shapeAppearance">@null</item>
         <item name="shapeAppearanceOverlay">@null</item>
-        <item name="backgroundTint">?attr/primaryBlackBackground</item>
+        <item name="backgroundTint">@android:color/transparent</item>
         <item name="android:background">@drawable/rounded_dialog</item>
         <item name="behavior_peekHeight">512dp</item>
     </style>

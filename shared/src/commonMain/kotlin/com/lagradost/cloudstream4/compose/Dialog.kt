@@ -16,6 +16,9 @@ import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +44,10 @@ import com.lagradost.cloudstream4.generated.resources.check
 import com.mihon.material.padding
 import org.jetbrains.compose.resources.painterResource
 
+val LiquidGlassDialogShape: Shape = RoundedCornerShape(24.dp)
+val LiquidGlassDialogBackground: Color = Color(0xF5141924)
+val LiquidGlassDialogBorder: BorderStroke = BorderStroke(1.2.dp, Color(0x33FFFFFF))
+
 @Composable
 fun ActionDialog(
     title: String,
@@ -54,7 +61,9 @@ fun ActionDialog(
     confirm: () -> Unit
 ) {
     AlertDialog(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = LiquidGlassDialogBackground,
+        shape = LiquidGlassDialogShape,
+        modifier = Modifier.border(LiquidGlassDialogBorder, LiquidGlassDialogShape),
         onDismissRequest = dismiss,
         title = {
             if (icon == null) {
@@ -83,8 +92,8 @@ fun ActionDialog(
 @Composable
 fun SingleSelectDialog(
     modifier: Modifier = Modifier,
-    shape: Shape = AlertDialogDefaults.shape,
-    containerColor: Color = MaterialTheme.colorScheme.background,
+    shape: Shape = LiquidGlassDialogShape,
+    containerColor: Color = LiquidGlassDialogBackground,
     iconContentColor: Color = AlertDialogDefaults.iconContentColor,
     tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
     icon: @Composable (() -> Unit)? = null,
@@ -121,8 +130,8 @@ fun SingleSelectDialog(
 @Composable
 fun <T> SingleSelectDialog(
     modifier: Modifier = Modifier,
-    shape: Shape = AlertDialogDefaults.shape,
-    containerColor: Color = MaterialTheme.colorScheme.background,
+    shape: Shape = LiquidGlassDialogShape,
+    containerColor: Color = LiquidGlassDialogBackground,
     iconContentColor: Color = AlertDialogDefaults.iconContentColor,
     tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
     icon: @Composable (() -> Unit)? = null,
@@ -145,7 +154,7 @@ fun <T> SingleSelectDialog(
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier,
+        modifier = modifier.border(LiquidGlassDialogBorder, shape),
         icon = icon,
         shape = shape,
         iconContentColor = iconContentColor,
@@ -335,8 +344,8 @@ fun <T> SingleSelectionItem(
 @Composable
 fun <T> MultiSelectDialog(
     modifier: Modifier = Modifier,
-    shape: Shape = AlertDialogDefaults.shape,
-    containerColor: Color = MaterialTheme.colorScheme.background,
+    shape: Shape = LiquidGlassDialogShape,
+    containerColor: Color = LiquidGlassDialogBackground,
     iconContentColor: Color = AlertDialogDefaults.iconContentColor,
     tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
     icon: @Composable (() -> Unit)? = null,
@@ -366,7 +375,7 @@ fun <T> MultiSelectDialog(
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier,
+        modifier = modifier.border(LiquidGlassDialogBorder, shape),
         icon = icon,
         shape = shape,
         iconContentColor = iconContentColor,

@@ -763,16 +763,26 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         hierarchy.any { it.id == destId }
 
     private var lastNavTime = 0L
-    private fun onNavDestinationSelected(item: MenuItem, navController: NavController): Boolean {
+    private fun onNavDestinationSelected(
+        item: MenuItem,
+        navController: NavController,
+        navHostFragment: NavHostFragment? = null
+    ): Boolean {
         val currentTime = System.currentTimeMillis()
         // safeDebounce: Check if a previous tap happened within the last 400ms
         if (currentTime - lastNavTime < 400) return false
         lastNavTime = currentTime
 
         val destinationId = item.itemId
+        val currentDestinationId = navController.currentDestination?.id
+
+        if (isLayout(PHONE) && currentDestinationId == R.id.navigation_search && destinationId == R.id.navigation_search) {
+            (navHostFragment?.childFragmentManager?.primaryNavigationFragment as? SearchFragment)
+                ?.focusSearchInput()
+        }
 
         // Check if we are already at the selected destination
-        if (navController.currentDestination?.id == destinationId) return false
+        if (currentDestinationId == destinationId) return false
 
         // Make all nav buttons focus on this specific view when nextFocusRightId
         val targetView = when (destinationId) {
@@ -1729,7 +1739,8 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             setOnItemSelectedListener { item ->
                 onNavDestinationSelected(
                     item,
-                    navController
+                    navController,
+                    navHostFragment
                 )
             }
 
@@ -1757,7 +1768,8 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             setOnItemSelectedListener { item ->
                 onNavDestinationSelected(
                     item,
-                    navController
+                    navController,
+                    navHostFragment
                 )
             }
 

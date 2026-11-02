@@ -11,6 +11,20 @@ import java.net.UnknownHostException
  * Resilient DNS wrapper that queries primary DNS (e.g. DoH) and
  * falls back to secondary (e.g. System) if resolution fails or times out.
  */
+/**
+ * Strips IPv6 addresses from any DNS result, returning IPv4-only.
+ * Android TV firmware often has a broken IPv6 stack — looks available but
+ * connections silently fail or hang, causing ExoPlayer errors 2004/2001
+ * while the same stream works fine on mobile over the same Wi-Fi.
+ */
+class IPv4OnlyDns(private val delegate: Dns = Dns.SYSTEM) : Dns {
+    override fun lookup(hostname: String): List<InetAddress> {
+        val addresses = delegate.lookup(hostname)
+        val ipv4Only = addresses.filterIsInstance<java.net.Inet4Address>()
+        return ipv4Only.ifEmpty { addresses }
+    }
+}
+
 class ResilientDns(
     private val primary: Dns,
     private val fallback: Dns = Dns.SYSTEM
@@ -61,7 +75,7 @@ fun OkHttpClient.Builder.addGenericDns(url: String, ips: List<String>): OkHttpCl
             ips.map { InetAddress.getByName(it) }
         )
         .build()
-    return dns(ResilientDns(doh, Dns.SYSTEM))
+    return dns(IPv4OnlyDns(ResilientDns(doh, Dns.SYSTEM)))
 }
 
 fun OkHttpClient.Builder.addSmartAutoDns(): OkHttpClient.Builder {
@@ -73,7 +87,7 @@ fun OkHttpClient.Builder.addSmartAutoDns(): OkHttpClient.Builder {
             listOf("1.1.1.1", "1.0.0.1").map { InetAddress.getByName(it) }
         )
         .build()
-    return dns(AutoFallbackDns(doh))
+    return dns(IPv4OnlyDns(AutoFallbackDns(doh)))
 }
 
 fun OkHttpClient.Builder.addGoogleDns() = (
