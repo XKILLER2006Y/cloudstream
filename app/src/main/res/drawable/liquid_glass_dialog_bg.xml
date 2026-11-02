@@ -1,15 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <!-- Liquid Glass Translucent Obsidian Surface -->
-    <solid android:color="#F2141924" />
-    <!-- Apple Specular Frost Highlight Border -->
-    <stroke
-        android:width="1.2dp"
-        android:color="#40FFFFFF" />
-    <corners
-        android:topLeftRadius="24dp"
-        android:topRightRadius="24dp"
-        android:bottomLeftRadius="24dp"
-        android:bottomRightRadius="24dp" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Ambient Glass Drop Shadow -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
+            <solid android:color="#40000000" />
+        </shape>
+    </item>
+
+    <!-- Deep Optical Glass Body (Translucent with light-refraction angle) -->
+    <item
+        android:left="1dp"
+        android:top="1dp"
+        android:right="1dp"
+        android:bottom="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#EA1E2838"
+                android:centerColor="#DF121722"
+                android:endColor="#EB0A0E16"
+                android:type="linear" />
+            <!-- Specular Rim Gradient Simulation -->
+            <stroke
+                android:width="1.5dp"
+                android:color="#59FFFFFF" />
+        </shape>
+    </item>
+
+    <!-- Top Specular Fresnel Light Shimmer (Apple Glass Glare) -->
+    <item
+        android:left="2dp"
+        android:top="2dp"
+        android:right="2dp"
+        android:bottom="120dp">
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="25dp"
+                android:topRightRadius="25dp"
+                android:bottomLeftRadius="0dp"
+                android:bottomRightRadius="0dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#26FFFFFF"
+                android:endColor="#00FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

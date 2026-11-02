@@ -43,10 +43,21 @@ import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.check
 import com.mihon.material.padding
 import org.jetbrains.compose.resources.painterResource
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 
-val LiquidGlassDialogShape: Shape = RoundedCornerShape(24.dp)
-val LiquidGlassDialogBackground: Color = Color(0xF5141924)
-val LiquidGlassDialogBorder: BorderStroke = BorderStroke(1.2.dp, Color(0x33FFFFFF))
+
+val LiquidGlassDialogShape: Shape = RoundedCornerShape(26.dp)
+val LiquidGlassDialogBackground: Color = Color(0xDE121824)
+val LiquidGlassBorderBrush: Brush = Brush.verticalGradient(
+    listOf(
+        Color(0x99FFFFFF), // Top specular reflection
+        Color(0x38FFFFFF),
+        Color(0x18FFFFFF),
+        Color(0x4DFFFFFF)  // Bottom edge light catch
+    )
+)
+val LiquidGlassDialogBorder: BorderStroke = BorderStroke(1.5.dp, LiquidGlassBorderBrush)
 
 @Composable
 fun ActionDialog(
@@ -63,7 +74,7 @@ fun ActionDialog(
     AlertDialog(
         containerColor = LiquidGlassDialogBackground,
         shape = LiquidGlassDialogShape,
-        modifier = Modifier.border(LiquidGlassDialogBorder, LiquidGlassDialogShape),
+        modifier = Modifier.shadow(24.dp, LiquidGlassDialogShape, spotColor = Color(0x66000000)).border(LiquidGlassDialogBorder, LiquidGlassDialogShape),
         onDismissRequest = dismiss,
         title = {
             if (icon == null) {
@@ -154,7 +165,7 @@ fun <T> SingleSelectDialog(
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier.border(LiquidGlassDialogBorder, shape),
+        modifier = modifier.shadow(24.dp, shape, spotColor = Color(0x66000000)).border(LiquidGlassDialogBorder, shape),
         icon = icon,
         shape = shape,
         iconContentColor = iconContentColor,
@@ -375,7 +386,7 @@ fun <T> MultiSelectDialog(
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier.border(LiquidGlassDialogBorder, shape),
+        modifier = modifier.shadow(24.dp, shape, spotColor = Color(0x66000000)).border(LiquidGlassDialogBorder, shape),
         icon = icon,
         shape = shape,
         iconContentColor = iconContentColor,
