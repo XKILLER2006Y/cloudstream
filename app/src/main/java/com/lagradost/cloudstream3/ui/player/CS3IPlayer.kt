@@ -2,6 +2,8 @@
 
 package com.lagradost.cloudstream3.ui.player
 
+import com.lagradost.cloudstream3.CommonActivity
+
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
@@ -661,6 +663,7 @@ class CS3IPlayer : IPlayer {
     }
 
     override fun release() {
+        AutoFrameRateHelper.resetFrameRate(CommonActivity.activity)
         imageGenerator.release()
         releasePlayer()
     }
@@ -2059,6 +2062,9 @@ class CS3IPlayer : IPlayer {
             format: Format,
             decoderReuseEvaluation: DecoderReuseEvaluation?
         ) {
+            if (format.frameRate > 10.0f) {
+                AutoFrameRateHelper.matchFrameRate(CommonActivity.activity, format.frameRate)
+            }
             event(TracksChangedEvent())
         }
 

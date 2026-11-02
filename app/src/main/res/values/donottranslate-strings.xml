@@ -97,6 +97,7 @@
     <string name="legal_notice_key">legal_notice_key</string>
     <string name="speedup_key">speedup_key</string>
     <string name="speedup_speed_key">speedup_speed_key</string>
+    <string name="match_frame_rate_key">player_match_frame_rate</string>
     <string name="anilist_key">anilist_key</string>
     <string name="simkl_key">simkl_key</string>
     <string name="mal_key">mal_key</string>

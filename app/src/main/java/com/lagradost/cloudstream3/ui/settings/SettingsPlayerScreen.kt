@@ -130,6 +130,12 @@ object SettingsPlayerScreen : SearchableSettings {
                     ),
 
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.player.matchFrameRate,
+                        title = stringResource(R.string.match_frame_rate_title),
+                        subtitle = stringResource(R.string.match_frame_rate_summary),
+                        icon = painterResource(R.drawable.ic_baseline_speed_24),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = settings.player.compressorEnabled,
                         title = stringResource(R.string.compressor_setting),
                         subtitle = stringResource(R.string.compressor_setting_summary),

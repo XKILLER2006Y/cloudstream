@@ -789,6 +789,8 @@
     <string name="speedup_summary">Hold the screen to speed up playback. If already at that speed, it doubles (2x → 4x → 8x)</string>
     <string name="speedup_speed_title">LongPress speed</string>
     <string name="speedup_speed_summary">Playback speed while holding the screen</string>
+    <string name="match_frame_rate_title">Match Content Frame Rate (AFR)</string>
+    <string name="match_frame_rate_summary">Automatically match display refresh rate (24Hz) to eliminate movie judder on Sony Bravia &amp; Android TV</string>
     <string name="edit_profile_image_title">Edit Profile Image</string>
     <string name="edit_profile_image_url">Url</string>
     <string name="edit_profile_image_picker">Image picker</string>

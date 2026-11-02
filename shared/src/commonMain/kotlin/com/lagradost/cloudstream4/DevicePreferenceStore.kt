@@ -171,6 +171,7 @@ class PlayerPreferences(preferences: PreferenceStore) {
     val tiktokEnabled = preferences.getBoolean("speedup_key", true)
     /** Long press speed in percent, 200 = 2x */
     val tiktokSpeed = preferences.getInt("speedup_speed_key", 200)
+    val matchFrameRate = preferences.getBoolean("player_match_frame_rate", true)
     val autoPlayEnabled = preferences.getBoolean("autoplay_next_key", true)
     val startPaused = preferences.getBoolean("start_paused_key", false)
     val skipOpEnabled = preferences.getBoolean("enable_skip_op_from_database", true)
