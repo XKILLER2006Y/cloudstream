@@ -664,10 +664,13 @@ class PlayerView @JvmOverloads constructor(
                 showToast(message, Toast.LENGTH_SHORT)
                 callbacks?.nextMirror()
             } else {
-                showToast(
-                    (if ((player.getPosition() ?: 0L) > 500L) context.getString(R.string.render_error) else context.getString(R.string.no_links_found_toast)) + "\n" + message,
-                    Toast.LENGTH_LONG
-                )
+                val renderPrefix = context.getString(R.string.render_error)
+                val fullMessage = if ((player.getPosition() ?: 0L) > 500L) {
+                    if (message.startsWith(renderPrefix)) message else "$renderPrefix\n$message"
+                } else {
+                    "${context.getString(R.string.no_links_found_toast)}\n$message"
+                }
+                showToast(fullMessage, Toast.LENGTH_LONG)
                 (context as? FragmentActivity)?.popCurrentPage()
             }
         }
@@ -697,6 +700,7 @@ class PlayerView @JvmOverloads constructor(
                     PlaybackException.ERROR_CODE_DECODING_FAILED,
                     PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
                     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK,
                     PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ->
                         showErrorToast("${context.getString(R.string.render_error)}\n$errorName ($code)\n$msg")
 

@@ -49,6 +49,7 @@ object AppUtils {
                 return json.decodeFromString(serializer, value)
             } catch (e: SerializationException) {
                 logError(e)
+            } catch (_: Throwable) {
             }
         }
 
@@ -71,6 +72,7 @@ object AppUtils {
             } catch (e: SerializationException) {
                 logError(e)
             } catch (_: Throwable) {
+            } catch (_: Throwable) {
                 // Pass, the above code will trigger a NoSuchMethodError on stable due to our previously undefined json variable
             }
         }
@@ -92,7 +94,7 @@ object AppUtils {
     inline fun <reified T> tryParseJson(value: String?): T? {
         return try {
             parseJson(value ?: return null)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }

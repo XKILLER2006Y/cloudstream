@@ -42,6 +42,7 @@ object SubtitleUtils {
         display: String,
         cleanDisplay: String
     ): Boolean {
+        if (cleanDisplay.isBlank()) return false
         // Check if the file has a valid subtitle extension
         val hasValidExtension = allowedExtensions.any { name.endsWith(it, ignoreCase = true) }
 

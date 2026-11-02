@@ -64,7 +64,7 @@ data class SubtitleData(
         return fromLanguageToTagIETF(this.languageCode) ?: fromLanguageToTagIETF(this.originalName, halfMatch = true)
     }
 
-    @SerialName("name") val name = "$originalName $nameSuffix"
+    @SerialName("name") val name = if (nameSuffix.isNotBlank()) "$originalName $nameSuffix" else originalName
 
     /**
      * Gets the URL, but tries to fix it if it is malformed.

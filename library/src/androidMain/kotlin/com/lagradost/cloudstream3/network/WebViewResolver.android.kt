@@ -245,6 +245,15 @@ actual class WebViewResolver actual constructor(
                         }
                     }
 
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: RenderProcessGoneDetail?
+                    ): Boolean {
+                        Log.e(TAG, "WebView render process gone: didCrash=${detail?.didCrash()}")
+                        destroyWebView()
+                        return true
+                    }
+
                     @SuppressLint("WebViewClientOnReceivedSslError")
                     override fun onReceivedSslError(
                         view: WebView?,
@@ -302,8 +311,8 @@ fun Response.toWebResourceResponse(): WebResourceResponse {
         val found = typeRegex.find(contentTypeValue)
         val contentType = found?.groupValues?.getOrNull(1)?.ifBlank { null } ?: contentTypeValue
         val charset = found?.groupValues?.getOrNull(2)?.ifBlank { null }
-        WebResourceResponse(contentType, charset, this.body.byteStream())
+        WebResourceResponse(contentType, charset, this.body?.byteStream())
     } else {
-        WebResourceResponse("application/octet-stream", null, this.body.byteStream())
+        WebResourceResponse("application/octet-stream", null, this.body?.byteStream())
     }
 }
