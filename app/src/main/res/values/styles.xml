@@ -765,6 +765,16 @@
 
     <!-- https://github.com/material-components/material-components-android/blob/4e4e8f3388beb7e82a87cb67142aa34444a79740/lib/java/com/google/android/material/navigation/res/values/attrs.xml#L129 -->
     <!-- https://developer.android.com/design/ui/tv/guides/components/navigation-drawer -->
+    <style name="CustomBottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:height">36dp</item>
+        <item name="android:width">54dp</item>
+        <item name="shapeAppearance">@style/PillIndicatorShape</item>
+    </style>
+
+    <style name="PillIndicatorShape">
+        <item name="cornerSize">18dp</item>
+    </style>
+
     <style name="CustomIndicator" parent="Widget.Material3Expressive.NavigationRailView.ActiveIndicator">
         <item name="expandedHeight">48dp</item>
         <item name="expandedWidth">180dp</item>

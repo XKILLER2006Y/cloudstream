@@ -41,7 +41,7 @@
             android:background="@drawable/liquid_glass_nav_bg"
             app:itemIconTint="@color/item_select_color"
             app:itemTextColor="@color/item_select_color"
-            app:itemActiveIndicatorStyle="@style/CustomIndicator"
+            app:itemActiveIndicatorStyle="@style/CustomBottomNavIndicator"
             app:itemRippleColor="#33FFFFFF"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintLeft_toLeftOf="parent"

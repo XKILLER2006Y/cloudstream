@@ -243,12 +243,42 @@ object SettingsFragmentScreen : Screen {
                         account.customImage ?: profileImages.getOrNull(account.defaultImageIndex)
                         ?: profileImages.first()
 
-                    AsyncImage(
-                        contentScale = ContentScale.Crop,
-                        model = image,
-                        modifier = Modifier.circleBorder(50.dp),
-                        contentDescription = null,
-                    )
+                    val appSettings = rememberAppSettings()
+                    val isLiquidGlassUI = appSettings.ui.iosLiquidGlass.get()
+                    if (isLiquidGlassUI) {
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .background(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xFFDC2626),
+                                            Color(0x99DC2626),
+                                            Color(0x33DC2626),
+                                            Color.Transparent
+                                        )
+                                    ),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsyncImage(
+                                contentScale = ContentScale.Crop,
+                                model = image,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .circleBorder(44.dp),
+                                contentDescription = null,
+                            )
+                        }
+                    } else {
+                        AsyncImage(
+                            contentScale = ContentScale.Crop,
+                            model = image,
+                            modifier = Modifier.circleBorder(50.dp),
+                            contentDescription = null,
+                        )
+                    }
                     Spacer(modifier = Modifier.width(MaterialTheme.padding.medium))
                     Column {
                         Text(
