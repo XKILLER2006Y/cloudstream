@@ -119,17 +119,16 @@ class SearchViewModel : ViewModel() {
         _searchSuggestions.postValue(emptyList())
     }
 
-    private val lock: MutableSet<String> = mutableSetOf()
+    private val expandingProviders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     // ExpandableHomepageList because the home adapter is reused in the search fragment
     suspend fun expandAndReturn(name: String): HomeViewModel.ExpandableHomepageList? {
-        if (lock.contains(name)) return null
-        val query = lastQuery ?: return null
-        val repo = repos.find { it.name == name } ?: return null
+        if (!expandingProviders.add(name)) return null
+        try {
+            val query = lastQuery ?: return null
+            val repo = repos.find { it.name == name } ?: return null
 
-        lock += name
-
-        expandableSearches[name]?.let { current ->
+            expandableSearches[name]?.let { current ->
             debugAssert({ !current.hasNext }) {
                 "Expand called when not needed"
             }
@@ -160,14 +159,15 @@ class SearchViewModel : ViewModel() {
             _currentSearch.postValue(expandableSearches)
         }
 
-        lock -= name
-
-        val item = expandableSearches[name] ?: return null
-        return HomeViewModel.ExpandableHomepageList(
-            HomePageList(name, item.list),
-            item.currentPage,
-            item.hasNext
-        )
+            val item = expandableSearches[name] ?: return null
+            return HomeViewModel.ExpandableHomepageList(
+                HomePageList(name, item.list),
+                item.currentPage,
+                item.hasNext
+            )
+        } finally {
+            expandingProviders.remove(name)
+        }
     }
 
     private fun bundleSearch(lists: MutableMap<String, ExpandableSearchList>): ExpandableSearchList {
@@ -177,7 +177,7 @@ class SearchViewModel : ViewModel() {
 
         val list = ArrayList<SearchResponse>()
         val nestedList =
-            lists.map { it.value.list }
+            lists.values.toList().map { it.list }
 
         // I do it this way to move the relevant search results to the top
         var index = 0
