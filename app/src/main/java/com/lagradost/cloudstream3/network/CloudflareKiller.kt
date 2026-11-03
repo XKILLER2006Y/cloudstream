@@ -14,6 +14,7 @@ import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 
 
 @AnyThread
@@ -38,7 +39,7 @@ class CloudflareKiller : Interceptor {
         }
     }
 
-    val savedCookies: MutableMap<String, Map<String, String>> = mutableMapOf()
+    val savedCookies = ConcurrentHashMap<String, Map<String, String>>()
 
     /**
      * Gets the headers with cookies, webview user agent included!

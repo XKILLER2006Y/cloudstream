@@ -21,6 +21,8 @@ import com.lagradost.cloudstream3.mvvm.safe
 import kotlin.math.roundToInt
 
 object PlayerPipHelper {
+    @Volatile
+    var lastFixedAspectRatio: Rational? = null
     /** Is pip (Player in Player) supported, and enabled? */
     fun Context.isPIPPossible() : Boolean {
         return try {
@@ -181,6 +183,7 @@ object PlayerPipHelper {
             aspectRatio?.toFloat()?.coerceIn(mixAspectRatio, maxAspectRatio)?.let {
                 Rational((it * ratioAccuracy).roundToInt(), ratioAccuracy)
             }
+        lastFixedAspectRatio = fixedRational
 
         safe {
             activity.setPictureInPictureParams(

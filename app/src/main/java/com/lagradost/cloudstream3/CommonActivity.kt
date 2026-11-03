@@ -299,7 +299,9 @@ object CommonActivity {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 try {
-                    enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+                    val builder = PictureInPictureParams.Builder()
+                    com.lagradost.cloudstream3.ui.player.PlayerPipHelper.lastFixedAspectRatio?.let { builder.setAspectRatio(it) }
+                    enterPictureInPictureMode(builder.build())
                 } catch (_: Exception) {
                     // Use fallback just in case
                     @Suppress("DEPRECATION")

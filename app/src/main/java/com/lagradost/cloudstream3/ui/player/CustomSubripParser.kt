@@ -155,8 +155,19 @@ class CustomSubripParser : SubtitleParser {
      * no BOM is found.
      */
     private fun detectUtfCharset(data: ParsableByteArray): Charset {
-        val charset = data.readUtfCharsetFromBom()
-        return charset ?: StandardCharsets.UTF_8
+        val bomCharset = data.readUtfCharsetFromBom()
+        if (bomCharset != null) return bomCharset
+
+        return try {
+            val detector = org.mozilla.universalchardet.UniversalDetector()
+            val start = data.position
+            val count = minOf(data.bytesLeft(), 8192)
+            detector.handleData(data.data, start, count)
+            detector.dataEnd()
+            detector.detectedCharset?.let { Charset.forName(it) } ?: StandardCharsets.UTF_8
+        } catch (_: Throwable) {
+            StandardCharsets.UTF_8
+        }
     }
 
     /**

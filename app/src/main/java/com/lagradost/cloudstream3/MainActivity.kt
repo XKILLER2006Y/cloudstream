@@ -2130,6 +2130,8 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                 "https://raw.githubusercontent.com/recloudstream/.github/master/connectivitycheck",
                 timeout = 5
             ).text.trim() == "ok"
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
         } catch (t: Throwable) {
             false
         }

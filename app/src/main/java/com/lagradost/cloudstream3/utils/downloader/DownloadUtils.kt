@@ -19,18 +19,17 @@ import com.lagradost.cloudstream3.utils.downloader.DownloadFileManagement.getFil
 import com.lagradost.cloudstream3.utils.downloader.DownloadFileManagement.getFolder
 import com.lagradost.cloudstream3.utils.txt
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.ConcurrentHashMap
 
 /** Separate object with helper functions for the downloader */
 object DownloadUtils {
     private val cachedBitmaps = ConcurrentHashMap<String, Bitmap>()
-    internal fun Context.getImageBitmapFromUrl(
+    internal suspend fun Context.getImageBitmapFromUrl(
         url: String,
         headers: Map<String, String>? = null
-    ): Bitmap? = safe {
+    ): Bitmap? = try {
         cachedBitmaps[url]?.let {
-            return@safe it
+            return it
         }
 
         val imageLoader = SingletonImageLoader.get(this)
@@ -44,17 +43,18 @@ object DownloadUtils {
             }
             .build()
 
-        val bitmap = runBlocking {
-            val result = imageLoader.execute(request)
-            (result as? SuccessResult)?.image?.asDrawable(applicationContext.resources)
-                ?.toBitmap()
-        }
+        val result = imageLoader.execute(request)
+        val bitmap = (result as? SuccessResult)?.image?.asDrawable(applicationContext.resources)
+            ?.toBitmap()
 
         bitmap?.let {
             cachedBitmaps.putIfAbsent(url, it)
         }
 
-        return@safe bitmap
+        bitmap
+    } catch (e: Exception) {
+        logError(e)
+        null
     }
 
     //calculate the time
