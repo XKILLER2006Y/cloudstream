@@ -173,3 +173,16 @@ The script automatically:
   - Coupled `PlayerPipHelper.lastFixedAspectRatio` into `CommonActivity.enterPIPMode`, ensuring picture-in-picture mode matches exact media aspect ratio without letterboxing.
 - **Collection API Modernization**:
   - Migrated `PlayerGeneratorViewModel` to non-deprecated immutable collections API (`adding()` and `addingAll()`).
+
+### 12. Buffer Optimization, Edge-to-Edge Floating Flow & Updater Protection (Commit `7290dac`)
+- **Upstream Auto-Update Shielding**:
+  - Set default `showAppUpdates` and `autoUpdateEnabled` to `false` across `DevicePreferenceStore` and `InAppUpdater`. Prevents upstream GitHub release tags from prompting to overwrite our custom build with generic stock APKs.
+- **ExoPlayer 4K / High-Bitrate Buffer Tuning**:
+  - Expanded `targetBufferBytes` from 64MB to 128MB (32MB on low-RAM devices).
+  - Increased `maxBuffer` from 60s to 120s and steady-state `minBuffer` to 45s.
+  - Set `backBuffer` to 45s (allowing instantaneous 10–30s rewinds with zero network roundtrips).
+  - Lowered initial start buffer to 1000ms for instantaneous playback start.
+  - Switched `setPrioritizeTimeOverSizeThresholds(false)` so high-bandwidth connections preload up to full 128MB capacity.
+- **Edge-to-Edge Floating Dock Flow**:
+  - Re-anchored `navHostFragment` to `ConstraintLayout.LayoutParams.PARENT_ID` when iOS Liquid Glass is active, letting scrollable content glide seamlessly underneath the translucent floating dock.
+  - Added `clipToPadding="false"` and `paddingBottom="100dp"` to `home_master_recycler`, ensuring the lowest cards scroll completely clear of the floating navigation bar.
