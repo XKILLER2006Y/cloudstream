@@ -221,6 +221,20 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sharedElementEnterTransition = android.transition.TransitionSet().apply {
+            addTransition(android.transition.ChangeBounds())
+            addTransition(android.transition.ChangeTransform())
+            addTransition(android.transition.ChangeImageTransform())
+            duration = 320L
+            interpolator = android.view.animation.DecelerateInterpolator()
+        }
+        sharedElementReturnTransition = android.transition.TransitionSet().apply {
+            addTransition(android.transition.ChangeBounds())
+            addTransition(android.transition.ChangeTransform())
+            addTransition(android.transition.ChangeImageTransform())
+            duration = 280L
+            interpolator = android.view.animation.DecelerateInterpolator()
+        }
         PanelsChildGestureRegionObserver.Provider.get().apply {
             resultBinding?.resultCastItems?.let { register(it) }
         }
@@ -455,6 +469,25 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
         // ===== setup =====
         val storedData = getStoredData() ?: return
+
+        storedData.transitionName?.let { tName ->
+            resultBinding?.resultPosterBackground?.let { pBg ->
+                androidx.core.view.ViewCompat.setTransitionName(pBg, tName)
+            }
+        }
+
+        if (storedData.posterUrl != null || storedData.name.isNotBlank()) {
+            resultBinding?.apply {
+                resultFinishLoading.isVisible = true
+                resultLoading.isVisible = false
+                storedData.posterUrl?.let { pUrl ->
+                    resultPosterBackground.loadImage(pUrl, headers = storedData.posterHeaders)
+                }
+                if (storedData.name.isNotBlank()) {
+                    resultTitle.text = storedData.name
+                }
+            }
+        }
         activity?.window?.decorView?.clearFocus()
         activity?.loadCache()
         context?.updateHasTrailers()
@@ -1055,10 +1088,11 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                     resultErrorText.text = storedData.url.plus("\n") + data.errorString
                 }
 
+                val hasPreData = storedData.posterUrl != null || storedData.name.isNotBlank()
                 binding.resultBookmarkFab.isVisible = data is Resource.Success
-                resultFinishLoading.isVisible = data is Resource.Success
+                resultFinishLoading.isVisible = data is Resource.Success || (data is Resource.Loading && hasPreData)
 
-                resultLoading.isVisible = data is Resource.Loading
+                resultLoading.isVisible = data is Resource.Loading && !hasPreData
 
                 resultLoadingError.isVisible = data is Resource.Failure
                 resultErrorText.isVisible = data is Resource.Failure

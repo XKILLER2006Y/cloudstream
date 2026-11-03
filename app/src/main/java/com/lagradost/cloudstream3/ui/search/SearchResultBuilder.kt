@@ -142,7 +142,7 @@ object SearchResultBuilder {
             clickCallback.invoke(
                 SearchClickCallback(
                     if (card is DataStoreHelper.ResumeWatchingResult) SEARCH_ACTION_PLAY_FILE else SEARCH_ACTION_LOAD,
-                    view ?: return,
+                    cardView,
                     position,
                     card
                 )

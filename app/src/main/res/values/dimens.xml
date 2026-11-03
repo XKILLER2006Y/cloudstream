@@ -14,7 +14,7 @@
     <dimen name="loading_radius">12dp</dimen>
     <dimen name="loading_margin">15dp</dimen>
 
-    <integer name="loading_time">2000</integer>
+    <integer name="loading_time">1200</integer>
 
     <dimen name="storage_radius">4dp</dimen>
     <dimen name="navbar_width">0dp</dimen>

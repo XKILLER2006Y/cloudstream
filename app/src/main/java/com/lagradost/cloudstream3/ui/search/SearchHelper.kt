@@ -18,7 +18,7 @@ object SearchHelper {
         val card = callback.card
         when (callback.action) {
             SEARCH_ACTION_LOAD -> {
-                loadSearchResult(card)
+                loadSearchResult(card, view = callback.view)
             }
 
             SEARCH_ACTION_PLAY_FILE -> {
@@ -45,7 +45,7 @@ object SearchHelper {
                                 )
                             )
                         } else {
-                            loadSearchResult(card, START_ACTION_LOAD_EP, id)
+                            loadSearchResult(card, START_ACTION_LOAD_EP, id, view = callback.view)
                         }
                     }
                 } else {

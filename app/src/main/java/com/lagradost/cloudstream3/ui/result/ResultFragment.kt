@@ -18,6 +18,8 @@ import com.lagradost.cloudstream3.ui.result.EpisodeAdapter.Companion.getPlayerAc
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.getApiDubstatusSettings
+import com.lagradost.cloudstream3.utils.AppUtils.toJson
+import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getVideoWatchState
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getViewPos
@@ -147,6 +149,9 @@ object ResultFragment {
     private const val START_ACTION_BUNDLE = "startAction"
     private const val START_VALUE_BUNDLE = "startValue"
     private const val RESTART_BUNDLE = "restart"
+    const val POSTER_URL_BUNDLE = "posterUrl"
+    const val POSTER_HEADERS_BUNDLE = "posterHeaders"
+    const val TRANSITION_NAME_BUNDLE = "transitionName"
 
     private val logoTitleToggleCache = LruCache<String, Boolean>(100)
 
@@ -157,6 +162,11 @@ object ResultFragment {
             putString(URL_BUNDLE, card.url)
             putString(API_NAME_BUNDLE, card.apiName)
             putString(NAME_BUNDLE, card.name)
+            putString(POSTER_URL_BUNDLE, card.posterUrl)
+            val pHeaders = card.posterHeaders
+            if (!pHeaders.isNullOrEmpty()) {
+                putString(POSTER_HEADERS_BUNDLE, pHeaders.toJson())
+            }
             if (card is DataStoreHelper.ResumeWatchingResult) {
                 if (card.season != null)
                     putInt(SEASON_BUNDLE, card.season)
@@ -244,6 +254,9 @@ object ResultFragment {
         val start: AutoResume?,
         val playerAction: Int,
         val restart: Boolean,
+        val posterUrl: String? = null,
+        val posterHeaders: Map<String, String>? = null,
+        val transitionName: String? = null,
     )
 
     fun bindLogo(
@@ -360,7 +373,11 @@ object ResultFragment {
                 season = resumeSeason
             )
         }
-        return StoredData(url, apiName, name, showFillers, dubStatus, start, playerAction, restart)
+        val posterUrl = arguments?.getString(POSTER_URL_BUNDLE)
+        val posterHeadersJson = arguments?.getString(POSTER_HEADERS_BUNDLE)
+        val posterHeaders = tryParseJson<Map<String, String>>(posterHeadersJson)
+        val transitionName = arguments?.getString(TRANSITION_NAME_BUNDLE)
+        return StoredData(url, apiName, name, showFillers, dubStatus, start, playerAction, restart, posterUrl, posterHeaders, transitionName)
     }
 
     /*private fun reloadViewModel(forceReload: Boolean) {

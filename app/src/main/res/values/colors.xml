@@ -15,7 +15,8 @@
 
     <color name="textColor">#FFFFFF</color> <!-- Crisp Pure White Text -->
     <color name="grayTextColor">#98A2B3</color> <!-- Apple Secondary Label Slate -->
-    <color name="grayShimmer">#222D3E</color>
+    <color name="grayShimmer">#151B28</color> <!-- Cinematic Obsidian Shimmer Surface -->
+    <color name="shimmerHighlight">#28344D</color> <!-- Polished Specular Highlight -->
 
     <color name="searchColorTransparent">#1FFFFFFF</color> <!-- Translucent Glass Sheen -->
     <color name="transparent">#00000000</color>

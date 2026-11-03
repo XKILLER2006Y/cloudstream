@@ -186,3 +186,20 @@ The script automatically:
 - **Edge-to-Edge Floating Dock Flow**:
   - Re-anchored `navHostFragment` to `ConstraintLayout.LayoutParams.PARENT_ID` when iOS Liquid Glass is active, letting scrollable content glide seamlessly underneath the translucent floating dock.
   - Added `clipToPadding="false"` and `paddingBottom="100dp"` to `home_master_recycler`, ensuring the lowest cards scroll completely clear of the floating navigation bar.
+
+### 4. Shared Element Transitions & Obsidian Shimmer Skeleton Suite ($100M UI Architecture)
+- **Zero-Latency Metadata Pre-population**:
+  - `ResultFragment.newInstance`: Serializes `card.posterUrl` and `card.posterHeaders` directly into the navigation Bundle.
+  - `ResultFragmentPhone.onBindingCreated`: Instantly binds the poster image and title name at 0ms from Coil's in-memory bitmap cache before the scraper network coroutines initiate. Eliminates blank screens, white flashes, and layout pops.
+  - `resultFinishLoading` remains visible during initial page fetch if pre-populated data is present; the full-screen `resultLoading` shimmer is superseded by inline episode/meta skeleton placeholders.
+- **Hardware Shared-Element Transition Mechanics**:
+  - `SearchResultBuilder` passes the clicked card's `ImageView` through `SearchClickCallback.view`.
+  - `AppContextUtils.loadSearchResult` attaches dynamic `poster_{url.hashCode()}` transition names and injects `FragmentNavigatorExtras`.
+  - `ResultFragmentPhone`: Registers Android native `TransitionSet` (`ChangeBounds`, `ChangeTransform`, `ChangeImageTransform`) with a 320ms `DecelerateInterpolator` enter curve and 280ms return curve.
+  - `UIHelper.navigate`: Extended with `navigatorExtras: Navigator.Extras? = null` parameter across FragmentActivity navigation calls.
+- **Obsidian Shimmer Skeleton Architecture**:
+  - `CardView` Shimmer Fix: Corrected `android:background` misconfigurations to `app:cardBackgroundColor="@color/grayShimmer"` and `app:cardElevation="0dp"` across all loading layouts (`loading_poster`, `loading_line`, `loading_line_short`, `loading_line_short_center`, `loading_episode`, `loading_poster_dynamic`).
+  - Shimmer Palette: Upgraded `grayShimmer` from harsh blue-gray (`#222D3E`) to cinematic obsidian slate (`#151B28`) with specular highlight (`#28344D`).
+  - Loading Sweep Speed: Optimized `loading_time` from sluggish 2000ms down to a fluid 1200ms sweep.
+- **Cubic-Bezier Navigation Interpolation**:
+  - `enter_anim.xml`, `exit_anim.xml`, `pop_enter.xml`, `pop_exit.xml`: Replaced robotic `linear_interpolator` with `@android:interpolator/fast_out_slow_in` (cubic-bezier 0.4, 0.0, 0.2, 1.0) and refined 0.96 scale boundaries.

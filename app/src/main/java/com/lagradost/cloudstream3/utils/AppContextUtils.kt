@@ -74,6 +74,7 @@ import com.lagradost.cloudstream3.syncproviders.AccountManager.Companion.APP_STR
 import com.lagradost.cloudstream3.syncproviders.providers.Kitsu
 import com.lagradost.cloudstream3.ui.WebviewFragment
 import com.lagradost.cloudstream3.ui.player.SubtitleData
+import androidx.navigation.fragment.FragmentNavigatorExtras
 import com.lagradost.cloudstream3.ui.result.ResultFragment
 import com.lagradost.cloudstream3.ui.settings.Globals
 import com.lagradost.cloudstream3.ui.settings.extensions.PluginsFragment
@@ -769,20 +770,32 @@ object AppContextUtils {
         card: SearchResponse,
         startAction: Int = 0,
         startValue: Int? = null,
+        view: View? = null,
     ) {
-        activity?.loadSearchResult(card, startAction, startValue)
+        activity?.loadSearchResult(card, startAction, startValue, view)
     }
 
     fun Activity?.loadSearchResult(
         card: SearchResponse,
         startAction: Int = 0,
         startValue: Int? = null,
+        view: View? = null,
     ) {
         this?.runOnUiThread {
             // viewModelStore.clear()
+            val bundle = ResultFragment.newInstance(card, startAction, startValue)
+            val extras = if (view != null) {
+                val transitionName = "poster_${card.url.hashCode()}"
+                view.transitionName = transitionName
+                bundle.putString(ResultFragment.TRANSITION_NAME_BUNDLE, transitionName)
+                FragmentNavigatorExtras(view to transitionName)
+            } else null
+
             this.navigate(
                 getResultsId(),
-                ResultFragment.newInstance(card, startAction, startValue)
+                bundle,
+                navOptions = null,
+                navigatorExtras = extras
             )
         }
         //(this as? AppCompatActivity?)?.loadResult(card.url, card.apiName, startAction, startValue)

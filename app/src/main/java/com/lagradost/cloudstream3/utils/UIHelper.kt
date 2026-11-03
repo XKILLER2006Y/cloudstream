@@ -61,6 +61,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation.NavOptions
+import androidx.navigation.Navigator
 import androidx.navigation.fragment.NavHostFragment
 import androidx.palette.graphics.Palette
 import androidx.preference.PreferenceManager
@@ -243,7 +244,8 @@ object UIHelper {
     fun Activity?.navigate(
         navigationId: Int,
         args: Bundle? = null,
-        navOptions: NavOptions? = null // To control nav graph & manage back stack
+        navOptions: NavOptions? = null, // To control nav graph & manage back stack
+        navigatorExtras: Navigator.Extras? = null
     ) {
         val tag = "NavComponent"
         if (this is FragmentActivity) {
@@ -253,7 +255,7 @@ object UIHelper {
                     val navHostFragment =
                         supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as? NavHostFragment
                     Log.i(tag, "Navigating to fragment: $navigationId")
-                    navHostFragment?.navController?.navigate(navigationId, args, navOptions)
+                    navHostFragment?.navController?.navigate(navigationId, args, navOptions, navigatorExtras)
                 }
             } catch (t: Throwable) {
                 logError(t)
