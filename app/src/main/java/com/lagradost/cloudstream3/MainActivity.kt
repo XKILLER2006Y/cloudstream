@@ -1330,7 +1330,17 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     }
                     WindowInsetsCompat.CONSUMED
                 }
+                (navHostFragment.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.apply {
+                    bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                    bottomToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
+                    navHostFragment.layoutParams = this
+                }
             } else {
+                (navHostFragment.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.apply {
+                    bottomToTop = R.id.cast_mini_controller_holder
+                    bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
+                    navHostFragment.layoutParams = this
+                }
                 fixSystemBarsPadding(
                     navView,
                     heightResId = R.dimen.nav_view_height,

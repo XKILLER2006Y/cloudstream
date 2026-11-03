@@ -1292,27 +1292,27 @@ class CS3IPlayer : IPlayer {
                     run {
                         val isLowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
                         val targetBytes = if (cacheSize <= 0) {
-                            if (isLowRam) 16 * 1024 * 1024 else 64 * 1024 * 1024
+                            if (isLowRam) 32 * 1024 * 1024 else 128 * 1024 * 1024
                         } else {
                             if (cacheSize > Int.MAX_VALUE) Int.MAX_VALUE else cacheSize.toInt()
                         }
                         val maxBuffer = if (videoBufferMs <= 0) {
-                            if (isLowRam) 25000 else 60000
+                            if (isLowRam) 30000 else 120000
                         } else {
                             videoBufferMs.toInt()
                         }
-                        val minBuffer = if (isLowRam) minOf(10000, maxBuffer) else minOf(25000, maxBuffer)
-                        val backBuffer = if (isLowRam) 5000 else 30000
+                        val minBuffer = if (isLowRam) minOf(15000, maxBuffer) else minOf(45000, maxBuffer)
+                        val backBuffer = if (isLowRam) 10000 else 45000
 
                         DefaultLoadControl.Builder()
                             .setTargetBufferBytes(targetBytes)
                             .setBackBuffer(backBuffer, true)
-                            .setPrioritizeTimeOverSizeThresholds(true)
+                            .setPrioritizeTimeOverSizeThresholds(false)
                             .setBufferDurationsMs(
                                 minBuffer,
                                 maxBuffer,
-                                1200, // Ultra-responsive initial start: 1.2s buffer
-                                2500  // Resilient rebuffer resume: 2.5s buffer
+                                1000, // Instant start: 1s buffer
+                                2000  // Rapid rebuffer resume: 2s buffer
                             ).build()
                     }
                 )
