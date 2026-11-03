@@ -3,18 +3,18 @@
     <!-- Apple Liquid Glass Palette - System Blue & Obsidian Glass -->
     <color name="colorPrimary">#0A84FF</color>
     <color name="colorPrimarySecond">@color/colorPrimary</color>
-    <color name="colorSearch">#10141E</color> <!-- Frosted Glass Container -->
+    <color name="colorSearch">#1C1C1E</color> <!-- Frosted Glass Container -->
     <color name="colorOngoing">#64D2FF</color> <!-- Apple Electric Sky / Cyan -->
     <color name="colorPrimaryDark">#0071E3</color>
-    <color name="colorAccent">#64D2FF</color> <!-- Apple Neon Cyan -->
+    <color name="colorAccent">#0A84FF</color> <!-- Apple Neon Cyan -->
 
-    <color name="primaryGrayBackground">#10141E</color> <!-- Frosted Obsidian Glass Container -->
-    <color name="primaryBlackBackground">#07090E</color> <!-- Deep Obsidian Space Black Base -->
-    <color name="iconGrayBackground">#151B28</color> <!-- Liquid Glass Elevated Element -->
-    <color name="boxItemBackground">#192233</color> <!-- Liquid Glass Card Surface -->
+    <color name="primaryGrayBackground">#121214</color> <!-- Frosted Obsidian Glass Container -->
+    <color name="primaryBlackBackground">#000000</color> <!-- Deep Obsidian Space Black Base -->
+    <color name="iconGrayBackground">#2C2C2E</color> <!-- Liquid Glass Elevated Element -->
+    <color name="boxItemBackground">#1C1C1E</color> <!-- Liquid Glass Card Surface -->
 
     <color name="textColor">#FFFFFF</color> <!-- Crisp Pure White Text -->
-    <color name="grayTextColor">#98A2B3</color> <!-- Apple Secondary Label Slate -->
+    <color name="grayTextColor">#8E8E93</color> <!-- Apple Secondary Label Slate -->
     <color name="grayShimmer">#151B28</color> <!-- Cinematic Obsidian Shimmer Surface -->
     <color name="shimmerHighlight">#28344D</color> <!-- Polished Specular Highlight -->
 
