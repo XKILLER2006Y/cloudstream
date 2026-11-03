@@ -161,3 +161,15 @@ The script automatically:
 3. Verifies v1, v2, and v3 signature validity.
 4. Copies the output to `C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk`.
 5. Connects via ADB (`127.0.0.1:5555`) and executes a streamed install to your active emulator or phone.
+
+### 11. Concurrency, Universal Subtitle Charset & PiP Engine Hardening (Commit `91f5cd9`)
+- **Suspend-First Notification & Artwork Fetching**:
+  - Re-engineered `DownloadUtils.getImageBitmapFromUrl` to eliminate `runBlocking`. Leverages native non-blocking coroutine dispatching across `DownloadManager`, `SubscriptionWorkManager`, and `GeneratorPlayer`.
+- **Thread-Safe Cookie Persistence**:
+  - Replaced mutable map implementations in `CloudflareKiller` and `DdosGuardKiller` with lock-free `ConcurrentHashMap<String, Map<String, String>>` to eliminate concurrent modification collisions during parallel extractor resolution.
+- **Universal Subtitle Charset Detection**:
+  - Wired `UniversalDetector` fallback into `CustomSubripParser.detectUtfCharset`. Automatically identifies and decodes non-BOM, non-UTF8 subtitles (Arabic Windows-1256, Cyrillic Windows-1251, Hebrew Windows-1255, Japanese Shift-JIS) without corrupt replacement glyphs.
+- **Aspect-Ratio Guided PiP Transitions**:
+  - Coupled `PlayerPipHelper.lastFixedAspectRatio` into `CommonActivity.enterPIPMode`, ensuring picture-in-picture mode matches exact media aspect ratio without letterboxing.
+- **Collection API Modernization**:
+  - Migrated `PlayerGeneratorViewModel` to non-deprecated immutable collections API (`adding()` and `addingAll()`).
