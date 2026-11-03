@@ -203,3 +203,30 @@ The script automatically:
   - Loading Sweep Speed: Optimized `loading_time` from sluggish 2000ms down to a fluid 1200ms sweep.
 - **Cubic-Bezier Navigation Interpolation**:
   - `enter_anim.xml`, `exit_anim.xml`, `pop_enter.xml`, `pop_exit.xml`: Replaced robotic `linear_interpolator` with `@android:interpolator/fast_out_slow_in` (cubic-bezier 0.4, 0.0, 0.2, 1.0) and refined 0.96 scale boundaries.
+
+
+### 13. Official Apple HIG Design System & 44pt Touch Geometry (Commits `74731f6` & `611b6d1`)
+- **Apple Dark Mode Color Tokens**:
+  - `primaryBlackBackground`: `#000000` (Apple Pure OLED Black canvas).
+  - `primaryGrayBackground`: `#121214` (Apple Dark Mode Secondary Canvas).
+  - `boxItemBackground`: `#1C1C1E` (Apple Tertiary Grouped Card Surface).
+  - `iconGrayBackground`: `#2C2C2E` (Apple Quaternary System Fill).
+  - `colorSearch`: `#1C1C1E` (Apple Search Field Grouped Fill).
+  - `grayTextColor`: `#8E8E93` (Official Apple Secondary System Gray Label).
+  - `colorAccent`: `#0A84FF` (Official Apple System Blue).
+- **AmoledMode Elevation Separation**:
+  - Fixed legacy `AmoledMode` where `primaryGrayBackground`, `primaryBlackBackground`, `iconGrayBackground`, and `boxItemBackground` were all set to `@color/black`, collapsing card contrast.
+  - Refactored `AmoledMode` to standard Apple OLED palette: pure `#000000` base, `#121214` secondary canvas, `#1C1C1E` card surfaces, and `#2C2C2E` elevated fills.
+- **Apple 44pt Touch & Pill Geometry**:
+  - `NiceButton`: `44dp` height (Apple 44pt minimum touch standard), `22dp` corner radius (continuous squircle pill), `16dp` horizontal padding.
+  - `WhiteButton`: Solid `#FFFFFF` fill with `#000000` icon and text, 1dp `#33FFFFFF` specular rim (Apple TV+ signature primary action pill).
+  - `BlackButton`: `#1C1C1E` fill with `#FFFFFF` text, 1dp `#26FFFFFF` translucent border (Apple TV+ secondary action pill).
+  - `MultiSelectButton`: `36dp` height, `18dp` corner radius, 1dp `#26FFFFFF` stroke, `?attr/iconGrayBackground` fill.
+  - `SmallBlackButton` / `SmallWhiteButton`: `24dp` height, `12dp` micro-pill radius, 8dp horizontal padding.
+  - `rounded_button_radius`: Set to `22dp` across `dimens.xml`.
+- **Search Capsule & Sidebar Docking**:
+  - `search_background.xml`: Upgraded to Apple Spotlight capsule with `#26787880` translucent fill, 0.8dp `#1AFFFFFF` stroke, and 22dp pill radius.
+  - `fragment_search.xml`: Upgraded search bar and voice button heights to Apple 44dp standard.
+  - `liquid_glass_nav_bg.xml`: Converted navigation sidebar to Apple iPadOS / macOS docked sidebar: flush left edge (`topLeftRadius="0dp"`, `bottomLeftRadius="0dp"`), rounded squircle right edge (`topRightRadius="24dp"`, `bottomRightRadius="24dp"`), `#F20D1117` obsidian tint with 1dp `#26FFFFFF` specular rim.
+- **Episode Thumbnail Squircle**:
+  - `result_episode_large.xml`: Injected `app:cardCornerRadius="10dp"`, `app:cardElevation="0dp"`, and `app:cardBackgroundColor="@color/grayShimmer"` onto inner thumbnail `CardView`, eliminating sharp interior 90-degree corners.
