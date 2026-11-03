@@ -31,6 +31,9 @@
             <androidx.cardview.widget.CardView
                 android:layout_width="126dp"
                 android:layout_height="72dp"
+                app:cardCornerRadius="10dp"
+                app:cardElevation="0dp"
+                app:cardBackgroundColor="@color/grayShimmer"
                 android:foreground="@drawable/outline_drawable">
 
                 <ImageView
