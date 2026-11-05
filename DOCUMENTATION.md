@@ -7,7 +7,7 @@ This document records the comprehensive architectural enhancements, hardware eng
 ## 1. Executive Summary & Verification Matrix
 
 - **Target Engine**: CloudStream v4 Universal (Multiplatform Architecture)
-- **Git Branch**: `master` (41 commits ahead of `origin/master`)
+- **Git Branch**: `master` (Tracked directly against `recloudstream/cloudstream`)
 - **Working Tree**: 100% clean, verified, and signed
 - **Deployable Artifact**: `CloudStream-v4-Universal.apk` (76.1 MB, signed with release and debug keystores)
 - **Target Verification Platforms**:
@@ -26,6 +26,9 @@ This document records the comprehensive architectural enhancements, hardware eng
 | **Display Match (AFR)** | Native refresh rate switching (23.976Hz, 24.0Hz, 50Hz, 60Hz) | Active & Enforced | Android TV |
 | **120Hz LTPO Refresh** | `enforceHighRefreshRate()` bypassing OxygenOS 60Hz throttling | Active & Enforced | OnePlus 11R |
 | **ExoPlayer Buffering** | 128MB high-bitrate target buffer, 120s max buffer, 45s back-buffer | Active & Enforced | 4K & High-Bitrate HLS |
+| **Downloader Feedback** | Granular user toast diagnostics on IO, permission, and source errors | Active & Enforced | Video Downloads |
+| **Source Priority Regex** | Comma-separated regex filtering with custom priority steppers | Active & Enforced | Player Stream Selection |
+| **Cross-Platform Sync** | Automatic bookmark mirroring to AniList/MAL on phone & Android TV | Active & Enforced | Account Sync Engine |
 
 ---
 
@@ -97,7 +100,32 @@ flowchart TD
 
 ---
 
-### 2.3 iOS Liquid Glass Design System & Hardware GPU Blur
+### 2.3 Upstream Gap Backports & Feature Sync (Commit `8480890`)
+
+1. **PR #3301: Cross-Platform Bookmark Sync to Accounts**:
+   - Integrated `syncBookmarks` setting toggle in `SecurityPreferences` (`Settings -> Accounts`).
+   - When a user changes bookmark status on any media, `ResultViewModel2.syncWatchStatus` mirrors the status update to all logged-in tracking accounts (AniList, MyAnimeList, Kitsu, etc.) based on `syncData` mappings.
+   - Crucial for Android TV / leanback layout where dedicated sync buttons do not fit on-screen.
+
+2. **PR #3261: Downloader Failure Diagnostics & Safe Deletion**:
+   - In [DownloadManager.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/utils/downloader/DownloadManager.kt), added user-facing toasts for IO failures (`R.string.error_file_io_toast`), network disconnects (`R.string.error_file_unknown_toast`), and invalid input links (`R.string.error_file_invalid_toast`).
+   - In [DownloadObjects.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/utils/downloader/DownloadObjects.kt), wrapped `file.delete()` in `runCatching` to prevent unhandled OS file system exceptions when cleaning up corrupted downloads.
+
+3. **PR #3279: Source Priority Regex Engine**:
+   - Added `SourceRegex` and `SourceRegexPriority` profile settings in [QualityDataHelper.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/player/source_priority/QualityDataHelper.kt).
+   - In [PlayerGeneratorViewModel.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/player/PlayerGeneratorViewModel.kt), user-defined comma-separated regex patterns boost matching stream providers by `regexPriority * 1000`, letting power users prioritize preferred CDNs (e.g. `gdrive, streamtape`) over slow hosts.
+   - Embedded interactive regex input field with `+` and `-` priority stepper directly inside [SourcePriorityDialog.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/player/source_priority/SourcePriorityDialog.kt).
+
+4. **PR #3287: Hardware Image Failure Recovery**:
+   - Integrated [HardwareImageFailure.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/utils/HardwareImageFailure.kt) and [ImageCompatibilityInterceptor.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/utils/ImageCompatibilityInterceptor.kt) into Coil's image loading pipeline.
+   - Automatically catches graphic buffer allocation crashes on low-RAM devices and retries image loading via software ARGB_8888 decoding.
+
+5. **PR #3288: APIRepository Observer Lifecycle Leak Fix**:
+   - Resolved global observer leakage where creating APIRepository instances accumulated listener callbacks in `afterPluginsLoadedEvent`. Observer registration moved to companion object lifecycle.
+
+---
+
+### 2.4 iOS Liquid Glass Design System & Hardware GPU Blur
 
 | Component | Implementation File | Architecture & Technical Cut |
 |---|---|---|
@@ -113,7 +141,7 @@ flowchart TD
 
 ---
 
-### 2.4 Hardware Playback Engine & Display Optimization
+### 2.5 Hardware Playback Engine & Display Optimization
 
 ```mermaid
 flowchart TD
@@ -156,7 +184,7 @@ flowchart TD
 
 ---
 
-### 2.5 Buffer Optimization, Edge-to-Edge Floating Flow & Updater Protection (Commit `7290dac`)
+### 2.6 Buffer Optimization, Edge-to-Edge Floating Flow & Updater Protection (Commit `7290dac`)
 
 1. **Upstream Auto-Update Shielding**:
    - Set default `showAppUpdates` and `autoUpdateEnabled` to `false` across `DevicePreferenceStore` and `InAppUpdater`. Prevents upstream GitHub release tags from prompting to overwrite our custom build with generic stock APKs.
@@ -174,7 +202,7 @@ flowchart TD
 
 ---
 
-### 2.6 Concurrency, Universal Subtitle Charset & PiP Engine Hardening (Commit `91f5cd9`)
+### 2.7 Concurrency, Universal Subtitle Charset & PiP Engine Hardening (Commit `91f5cd9`)
 
 1. **Suspend-First Notification & Artwork Fetching**:
    - Re-engineered `DownloadUtils.getImageBitmapFromUrl` to eliminate `runBlocking`. Leverages native non-blocking coroutine dispatching across `DownloadManager`, `SubscriptionWorkManager`, and `GeneratorPlayer`.
@@ -193,30 +221,12 @@ flowchart TD
 
 ---
 
-### 2.7 Upstream PR Backports & Stability Fixes
-
-| PR / Issue | Scope | Implementation Details |
-|---|---|---|
-| **PR #3127** | Subtitle Grouping | Groups duplicate subtitle tracks by language and source with provider badges, eliminating cluttered track selection menus. |
-| **PR #3107** | Vidmoly Extractor | Resolved extractor regex mismatch and token extraction failures for Vidmoly video streams. |
-| **PR #2760** | Logo Toggle | Added preference to hide or show provider logo on video posters. |
-| **PR #2546** | TV Search Autofocus | Automatically focuses search input field when navigating to Search screen on Android TV. |
-| **Issue #3296** | TV Update Focus | Fixes D-pad focus loss when navigating update notifications on Android TV remotes. |
-| **PR #3207** | Granular Player Speeds | Expanded playback speed options (0.25x up to 3.0x with 0.05x increments). |
-| **PR #3297** | Lock Playback Progress | Locks player progress bar during playback to prevent accidental scrubber jumps. |
-| **PR #3251** | Account Profile Sync | Synchronizes watch history and settings across profile switches without tracker memory leaks (#3235). |
-| **PR #3257** | DNS-over-HTTPS (DoH) | Embedded Cloudflare (`1.1.1.1`) and Quad9 (`9.9.9.9`) DoH resolver fallback to bypass ISP DNS blocking. |
-| **Ghost Scanner Engine** | Provider Latency | Integrated latency and health scanner displaying real-time response times (`⚡ 42ms`, `🐢 850ms`, `✕ Down`) next to plugins. |
-| **Smart AniSkip** | Auto-Binge Pipeline | Automatic intro/outro skipping with customizable auto-skip countdown and timestamp cache. |
-| **Extensions Management** | Batch Actions | Added "Download All" button and multi-select delete with select-all toggle for installed repositories and plugins. |
-| **Beginner Tutorial** | App Walkthrough | Integrated interactive guide dialog ([AppTutorialDialogFragment.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/tutorial/AppTutorialDialogFragment.kt)) explaining extensions, repos, and controls. |
-| **Default Repository** | Preconfigured Repo | Preconfigured 864 Phisher repository (`https://raw.githubusercontent.com/...`) on first launch. |
-
----
-
-## 3. Git Commit History (Current Master Branch — 41 Commits)
+## 3. Git Commit History (Current Master Branch)
 
 ```
+8480890 feat(upstream): backport PR #3301 (bookmark sync to accounts), PR #3261 (downloader failure toasts), and PR #3279 (source regex priority)
+2c9a48e merge(upstream): incorporate origin/master including PR #3004, PR #3288, PR #3300, and Weblate updates
+405912b docs: restructure technical architecture, verification matrix, and 41-commit log
 70b3802 docs: document Apple HIG design tokens, button geometry, and thumbnail squircle
 611b6d1 feat(ui): refine AmoledMode hierarchy, capsule pill geometry, and episode thumbnail squircle
 74731f6 feat(ui): implement official Apple HIG design system tokens, 44pt pill button hierarchy, and docked sidebar
@@ -267,7 +277,7 @@ e8120dd fix(core): sanitize double-slash url joining and modernize api30 toast r
 ### 4.1 Prerequisites
 - **JDK**: OpenJDK 17 or 21 (`JAVA_HOME` pointing to valid 64-bit JDK)
 - **Android SDK**: Build-Tools 35.0.0, Platform API 35
-- **Node.js / Python**: Used by signing and deployment automation
+- **Python**: Used by signing automation
 - **ADB**: Android Debug Bridge installed in system PATH or BlueStacks HD-Adb
 
 ### 4.2 Build & Signing Commands
