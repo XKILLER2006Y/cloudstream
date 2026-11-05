@@ -350,3 +350,30 @@ Full interactive UI, navigation, network streaming, and player test execution pe
 ### H. Library & Downloads
 - **Library Tracker**: Watching, Completed, On-Hold, Dropped, Plan to Watch, Favorites, Subscribed.
 - **Download Management**: Storage breakdown (Used: 14 GB, App: 0 B, Free: 121 GB), queue manager, local file player, and raw network stream URL player.
+
+---
+
+## 7. Setup Wizard Layout Collision & Transparent Fragment Bleeding Fix (Commit `69bdf7d`)
+
+### 7.1 Defect Analysis & Root Cause Identification
+- **Defect Symptom**: During first-time onboarding / Setup Wizard navigation, multiple fragments rendered simultaneously on screen. Country flag emojis from `SetupFragmentLanguage` overlapped the extension cards from `SetupFragmentExtensions`, floating checkmarks appeared over text, and action buttons (`Next`, `Previous`, `Skip`) clashed directly against list items in the bottom right corner.
+- **Root Cause 1: Missing Opaque Background**: All setup layouts (`fragment_setup_language.xml`, `fragment_setup_extensions.xml`, `fragment_setup_media.xml`, `fragment_setup_layout.xml`, `fragment_setup_provider_languages.xml`) had NO `android:background` defined on their root `LinearLayout`. In Android Navigation Component transitions, previous destinations remain visible underneath new fragments if root views are transparent.
+- **Root Cause 2: Negative Top Margin Hack**: All setup layouts used `android:layout_marginTop="-60dp"` on `apply_btt_holder` over `match_parent` list containers. On modern high-DPI and landscape layouts, this caused the action bar to draw directly on top of items.
+- **Root Cause 3: Recursive Forward Navigation on Back Button**: In `SetupFragmentExtensions.kt`, `prevBtt.setOnClickListener` invoked `findNavController().navigate(R.id.navigation_setup_language)` instead of popping the navigation backstack, stacking duplicate fragment instances onto the backstack.
+
+### 7.2 Resolution Architecture
+1. **Opaque Theme-Aware Background**: Added `android:background="?attr/primaryBlackBackground"` along with `android:clickable="true"` and `android:focusable="true"` on the root container of each setup fragment to block underlying view drawing and touch pass-through.
+2. **Proportional Vertical Weighting**: Replaced hardcoded heights and negative margins with standard clean flex layout:
+   - Root: `LinearLayout (vertical, match_parent)`
+   - Header: `wrap_content` (Top pinned title and description)
+   - Content List: `layout_height="0dp"`, `layout_weight="1"` (Expands dynamically to fill viewport)
+   - Bottom Action Bar: `layout_height="wrap_content"`, `android:padding="16dp"` (Cleanly anchored below list)
+3. **Clean Backstack Popping**: Corrected `SetupFragmentExtensions.kt` to call:
+   ``kotlin
+   prevBtt?.setOnClickListener {
+       if (!findNavController().popBackStack()) {
+           findNavController().navigate(R.id.navigation_setup_language)
+       }
+   }
+   ``
+4. **Live Verification**: Rebuilt release binary, signed with debug keystore, installed to BlueStacks `emulator-5554`, executed clean onboarding flow through Language, Extensions, Media, Layout, and Main Application. Zero visual collisions or bleeding detected.
