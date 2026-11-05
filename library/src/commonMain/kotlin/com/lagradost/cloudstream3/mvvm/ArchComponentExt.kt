@@ -217,6 +217,8 @@ suspend fun <T> safeApiCall(
     return apiCall.ioWork { work ->
         try {
             Resource.Success(work.invoke())
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (throwable: Throwable) {
             logError(throwable)
             throwAbleToResource(throwable)

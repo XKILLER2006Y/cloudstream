@@ -94,11 +94,15 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
 
         val settings = AppSettings(this)
         val skipAccountSelection = settings.security.skipAccountSelection.get()
+        val hasBiometricsEnabled = isLayout(PHONE) &&
+            settings.security.biometrics.get() &&
+            deviceHasPasswordPinLock(this)
 
-        /** Don't show account selection if there is only one account that exists */
+        /** Don't show account selection if there is only one account that exists and biometrics is not required */
         if (
             !isFromMainActivity &&
             !isEditingFromMainActivity &&
+            !hasBiometricsEnabled &&
             (skipAccountSelection || initialState.accounts.data.size == 1)
         ) {
             /** We must have an account without a pin */
@@ -172,6 +176,19 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
 
     override fun onAuthenticationSuccess() {
         Log.i(BiometricAuthenticator.TAG, "Authentication successful in AccountSelectActivity")
+        val settings = AppSettings(this)
+        val skipAccountSelection = settings.security.skipAccountSelection.get()
+        val accounts = DataStoreHelper.getAccounts(this)
+        if (skipAccountSelection || accounts.size == 1) {
+            val currentAccount = DataStoreHelper.getCurrentAccount() ?: accounts.firstOrNull()
+            if (currentAccount != null && currentAccount.lockPin == null) {
+                DataStoreHelper.setAccount(
+                    currentAccount,
+                    showToast = accounts.size > 1
+                )
+                navigateToMainActivity()
+            }
+        }
     }
 
     override fun onAuthenticationError() {

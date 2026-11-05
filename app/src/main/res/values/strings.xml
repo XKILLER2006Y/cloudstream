@@ -177,7 +177,7 @@
         overlay
     </string>
     <string name="extra_brightness_settings">Extra brightness</string>
-    <string name="extra_brightness_settings_des">Enable brightness filter when 100% display brightness is exceeded</string>
+    <string name="extra_brightness_settings_des" formatted="false">Enable brightness filter when 100% display brightness is exceeded</string>
     <string name="extra_brightness_key">extra_brightness_enabled</string>
     <string name="episode_sync_settings">Update watch progress</string>
     <string name="episode_sync_settings_des">Automatically sync your current episode progress</string>
@@ -601,7 +601,7 @@
     <string name="auto_binge_desc">Auto-play next episode with a countdown when credits roll</string>
     <string name="auto_binge_key">auto_binge_countdown_key</string>
     <string name="next_episode_prebuffer_title">Next-Episode Stream Warmup</string>
-    <string name="next_episode_prebuffer_desc">Silently resolves and warms the stream cache for the next episode at 85% completion for 0ms delay.</string>
+    <string name="next_episode_prebuffer_desc" formatted="false">Silently resolves and warms the stream cache for the next episode at 85% completion for 0ms delay.</string>
     <string name="next_episode_prebuffer_key">next_episode_prebuffer_warmup_key</string>
     <string name="ghost_scanner_title">Ghost Scanner</string>
     <string name="ghost_scan_all">Scan Provider Latency &amp; Health</string>
@@ -768,8 +768,8 @@
     <string name="torrent_not_accepted">Restart app and accept Stream Torrent pop-up to proceed.</string>
     <string name="software_decoding">Software decoding</string>
     <string name="software_decoding_desc">Software decoding enables the player to play video files not supported by your device, but may cause laggy or unstable playback on high resolution.</string>
-    <string name="volume_exceeded_100">Volume has exceeded 100%</string>
-    <string name="slide_up_again_to_exceed_100">Slide up again to go beyond 100%</string>
+    <string name="volume_exceeded_100" formatted="false">Volume has exceeded 100%</string>
+    <string name="slide_up_again_to_exceed_100" formatted="false">Slide up again to go beyond 100%</string>
     <string name="update_plugins">Update Plugins</string>
     <!--Manual Update Button-->
     <string name="update_plugins_manually">Update plugins manually</string>

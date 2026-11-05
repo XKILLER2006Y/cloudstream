@@ -128,19 +128,30 @@ object APIHolder {
         return this.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
     }
 
-    var apis: AtomicList<MainAPI> = atomicListOf()
+    val apis: AtomicMutableList<MainAPI> = atomicListOf()
+    @Volatile
     var apiMap: Map<String, Int>? = null
 
     fun addPluginMapping(plugin: MainAPI) {
         apis.withLock {
-            apis = apis + plugin
+            if (!apis.contains(plugin)) {
+                apis.add(plugin)
+            }
         }
         initMap(true)
     }
 
     fun removePluginMapping(plugin: MainAPI) {
         apis.withLock {
-            apis = apis.filter { it != plugin }
+            apis.remove(plugin)
+        }
+        initMap(true)
+    }
+
+    fun setApis(newApis: Collection<MainAPI>) {
+        apis.withLock {
+            apis.clear()
+            apis.addAll(newApis)
         }
         initMap(true)
     }

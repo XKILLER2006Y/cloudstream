@@ -542,6 +542,7 @@ object VideoDownloadManager {
         private var lastDownloadedBytes: Long = 0,
         private val createNotificationCallback: (CreateNotificationMetadata) -> Unit,
 
+        @Volatile
         private var internalType: DownloadType = DownloadType.IsPending,
         val isHLS : Boolean,
         // how many segments that we have downloaded
@@ -683,6 +684,7 @@ object VideoDownloadManager {
             const val UPDATE_RATE_MS: Long = 1000L
         }
 
+        @Synchronized
         @JvmName("DownloadMetaDataNotify")
         private fun notify() {
             // max 10 sec between notifications, min 0.1s, this is to stop div by zero
@@ -1125,11 +1127,14 @@ object VideoDownloadManager {
                     val callback: (suspend CoroutineScope.(LazyStreamDownloadResponse) -> Unit) =
                         callback@{ response ->
                             if (!isActive) return@callback
+                            // wait until not paused outside the lock to prevent deadlock
+                            while (metadata.type == DownloadType.IsPaused) {
+                                if (!isActive) return@callback
+                                delay(100)
+                            }
                             fileMutex.withLock {
-                                // wait until not paused
-                                while (metadata.type == DownloadType.IsPaused) delay(100)
                                 // if stopped then throw
-                                if (metadata.type == DownloadType.IsStopped || metadata.type == DownloadType.IsFailed) {
+                                if (metadata.type == DownloadType.IsStopped || metadata.type == DownloadType.IsFailed || !isActive) {
                                     this.cancel()
                                     return@callback
                                 }
@@ -1405,10 +1410,13 @@ object VideoDownloadManager {
                             return@launch
                         }
 
+                        // user pause outside the lock to prevent deadlock
+                        while (metadata.type == DownloadType.IsPaused) {
+                            if (!isActive) return@launch
+                            delay(100)
+                        }
                         fileMutex.withLock {
                             try {
-                                // user pause
-                                while (metadata.type == DownloadType.IsPaused) delay(100)
                                 // if stopped then break to delete
                                 if (metadata.type == DownloadType.IsStopped || metadata.type == DownloadType.IsFailed || !isActive) return@launch
 
@@ -1571,6 +1579,8 @@ object VideoDownloadManager {
 
                 else -> throw IllegalArgumentException("Unsupported download type")
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Throwable) {
             return DOWNLOAD_FAILED
         } finally {
@@ -1844,11 +1854,16 @@ object VideoDownloadManager {
                         break
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                isCancelled = true
+                throw e
             } catch (e: Exception) {
                 isFailed = true
                 logError(e)
             } finally {
-                isFailed = !isCompleted
+                if (!isCancelled) {
+                    isFailed = !isCompleted
+                }
                 _currentDownloads.update { downloads ->
                     downloads - id
                 }

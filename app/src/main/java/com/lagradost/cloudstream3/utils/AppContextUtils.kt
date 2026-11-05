@@ -553,15 +553,30 @@ object AppContextUtils {
                 url,
                 repo.description
             )
-            RepositoryManager.addRepository(data)
             main {
-                showToast(
-                    getString(R.string.player_loaded_subtitles, repo.name),
-                    Toast.LENGTH_LONG
-                )
+                AlertDialog.Builder(this@loadRepository).apply {
+                    setTitle(data.name)
+                    setMessage(R.string.download_all_plugins_from_repo)
+                    setPositiveButton(R.string.add_repository) { _, _ ->
+                        ioSafe {
+                            RepositoryManager.addRepository(data)
+                            main {
+                                showToast(
+                                    getString(R.string.player_loaded_subtitles, repo.name),
+                                    Toast.LENGTH_LONG
+                                )
+                            }
+                            afterRepositoryLoadedEvent.invoke(true)
+                            navigate(
+                                R.id.global_to_navigation_settings_plugins,
+                                PluginsFragment.newInstance(data)
+                            )
+                        }
+                    }
+                    setNegativeButton(R.string.dismiss, null)
+                    show().setDefaultFocus()
+                }
             }
-            afterRepositoryLoadedEvent.invoke(true)
-            addRepositoryDialog(data)
         }
     }
 

@@ -863,9 +863,9 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                             }
                         }
                         // it.hashCode() is not enough to make sure they are distinct
-                        apis = allProviders.distinctBy {
+                        APIHolder.setApis(allProviders.distinctBy {
                             it.lang + it.name + it.mainUrl + it::class.qualifiedName
-                        }
+                        })
                         APIHolder.apiMap = null
                     } catch (e: Exception) {
                         logError(e)
@@ -1725,7 +1725,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         ioSafe {
             initAll()
             // No duplicates (which can happen by registerMainAPI)
-            apis = allProviders.distinctBy { it }
+            APIHolder.setApis(allProviders.distinctBy { it })
         }
 
         //  val navView: BottomNavigationView = findViewById(R.id.nav_view)

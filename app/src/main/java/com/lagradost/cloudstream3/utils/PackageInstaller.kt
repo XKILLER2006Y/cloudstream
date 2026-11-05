@@ -102,8 +102,8 @@ class ApkInstaller(private val service: PackageInstallerService) {
 
                     while (bytesRead >= 0) {
                         outputStream.write(buffer, 0, bytesRead)
-                        bytesRead = inputStream.read(buffer)
                         installProgress.invoke(bytesRead)
+                        bytesRead = inputStream.read(buffer)
                     }
 
                     session.fsync(outputStream)

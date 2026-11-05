@@ -36,17 +36,20 @@ class DownloaderTestImpl private constructor(builder: OkHttpClient.Builder) : Do
             }
         }
         val response = client.newCall(requestBuilder.build()).execute()
-        if (response.code == 429) {
+        try {
+            if (response.code == 429) {
+                throw ReCaptchaException("reCaptcha Challenge requested", url)
+            }
+            val body = response.body
+            val responseBodyToReturn: String = body.string()
+            val latestUrl = response.request.url.toString()
+            return Response(
+                response.code, response.message, response.headers.toMultimap(),
+                responseBodyToReturn, latestUrl
+            )
+        } finally {
             response.close()
-            throw ReCaptchaException("reCaptcha Challenge requested", url)
         }
-        val body = response.body
-        val responseBodyToReturn: String = body.string()
-        val latestUrl = response.request.url.toString()
-        return Response(
-            response.code, response.message, response.headers.toMultimap(),
-            responseBodyToReturn, latestUrl
-        )
     }
 
     companion object {

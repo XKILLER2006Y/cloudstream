@@ -49,8 +49,12 @@ object SubtitleUtils {
         // We can't have the exact same file as a subtitle
         val isNotDisplayName = !name.equals(display, ignoreCase = true)
 
-        // Check if the file name starts with a cleaned version of the display name
-        val startsWithCleanDisplay = cleanDisplayName(name).startsWith(cleanDisplay, ignoreCase = true)
+        // Check if the file name matches cleanDisplay exactly or starts with it followed by non-alphanumeric separator (e.g. .en, _en, -)
+        val cleanName = cleanDisplayName(name)
+        val startsWithCleanDisplay = cleanName.equals(cleanDisplay, ignoreCase = true) ||
+            (cleanName.startsWith(cleanDisplay, ignoreCase = true) &&
+             cleanName.length > cleanDisplay.length &&
+             !cleanName[cleanDisplay.length].isLetterOrDigit())
 
         return hasValidExtension && isNotDisplayName && startsWithCleanDisplay
     }

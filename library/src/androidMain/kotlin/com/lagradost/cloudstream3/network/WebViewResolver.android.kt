@@ -249,18 +249,21 @@ actual class WebViewResolver actual constructor(
                         view: WebView?,
                         detail: RenderProcessGoneDetail?
                     ): Boolean {
-                        Log.e(TAG, "WebView render process gone: didCrash=${detail?.didCrash()}")
+                        val didCrash = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                            detail?.didCrash()
+                        } else null
+                        Log.e(TAG, "WebView render process gone: didCrash=$didCrash")
                         destroyWebView()
                         return true
                     }
 
-                    @SuppressLint("WebViewClientOnReceivedSslError")
                     override fun onReceivedSslError(
                         view: WebView?,
                         handler: SslErrorHandler?,
                         error: SslError?
                     ) {
-                        handler?.proceed() // Ignore ssl issues
+                        Log.e(TAG, "SSL certificate validation error in WebView: $error")
+                        handler?.cancel()
                     }
                 }
                 webView?.loadUrl(url, headers.toMap())

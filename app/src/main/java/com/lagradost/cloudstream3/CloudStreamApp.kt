@@ -78,9 +78,17 @@ class CloudStreamApp : Application(), SingletonImageLoader.Factory {
 
         val ctx = this
         ExceptionHandler(filesDir.resolve("last_error")) {
-            val launchIntent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-            launchIntent?.component?.let { comp ->
-                ctx.startActivity(Intent.makeRestartActivityTask(comp))
+            val lastCrashFile = ctx.filesDir.resolve("last_crash_timestamp")
+            val now = System.currentTimeMillis()
+            val prevTime = try { lastCrashFile.readText().trim().toLongOrNull() ?: 0L } catch (_: Exception) { 0L }
+            val isCrashLoop = (now - prevTime) < 5000L
+            try { lastCrashFile.writeText(now.toString()) } catch (_: Exception) {}
+
+            if (!isCrashLoop) {
+                val launchIntent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+                launchIntent?.component?.let { comp ->
+                    ctx.startActivity(Intent.makeRestartActivityTask(comp))
+                }
             }
         }.also {
             exceptionHandler = it

@@ -567,3 +567,46 @@ During a deep forensic audit evaluating real-world usage patterns (rapid tab swi
   - `ArchComponentExtTest`: 1 / 1 Passed
   - **Total**: **604 Passed, 0 Failed, 0 Errors**.
 - Production binary rebuilt, 4-byte aligned, signed (v1, v2, v3), and verified at `C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk` (76,160,028 bytes).
+
+## 14. Comprehensive Codebase Audit & Deep Remediation (Teamwork Multi-Agent Verification)
+
+### 14.1 Master Audit Overview (`ISSUES.md`)
+An exhaustive multi-perspective audit covering 51 verified codebase defects across three dedicated tracks:
+1. **Security & Client Robustness**: 17 vulnerabilities (Global SSL bypass, WebView certificate override, drive-by repo injection, writable DEX loading, single-account biometric bypass).
+2. **Core Logic & Concurrency**: 24 architectural/lifecycle defects (StateFlow CAS loop side-effects, coroutine cancellation swallowing, mutex delay deadlocks, subtitle prefix deletion, exported receiver leak).
+3. **Build Tooling & CI/CD**: 10 pipeline defects (Non-existent GitHub Actions versions, Metaspace OOM, unescaped string formatting).
+
+Certified via a 3-stage independent verification gate (`reviewer_1`, `reviewer_2`, `auditor_1`) and official Victory Auditor confirmation.
+
+### 14.2 Remediations Executed
+1. **[ISSUE-SEC-01] Global SSL & Hostname Verification Bypass**: Removed static `HttpsURLConnection.setDefaultSSLSocketFactory` and `HttpsURLConnection.setDefaultHostnameVerifier` mutators from `CS3IPlayer.kt`. Permanently purged `SSLTrustManager.kt`.
+2. **[ISSUE-SEC-02] WebView SSL Certificate Bypass**: Replaced `handler?.proceed()` with `handler?.cancel()` and error logging in `WebViewResolver.android.kt`.
+3. **[ISSUE-SEC-03] Drive-By Remote Plugin Repository Injection**: Eliminated immediate invocation of `RepositoryManager.addRepository(data)` in `AppContextUtils.kt:loadRepository`. Explicit user confirmation dialog with positive action required before any repository is persisted.
+4. **[ISSUE-SEC-04] Insecure Dynamic DEX Loading (Android 14+ Writable Dex Defense)**: Modified `PluginManager.kt:loadPlugin` to copy external `.cs3` plugins into private internal app storage (`noBackupFilesDir/secure_plugins`), enforce `setReadOnly()`, and load via `PathClassLoader`, preventing `SecurityException` and TOCTOU tampering.
+5. **[ISSUE-SEC-06] Single-Account Biometric Bypass**: Added check for active biometrics and device screen lock in `AccountSelectActivity2.kt` startup guard, stopping unauthorized immediate bypass to `MainActivity`.
+6. **[ISSUE-COR-01] DownloadQueueService CAS Loop Side-Effects**: Extracted `popQueue()` and `startDownload()` outside the `MutableStateFlow.update` CAS retry block, eliminating accidental duplicate download triggers. Bound service queue work to lifecycle-managed `queueJob` with explicit cancellation on `onDestroy()`.
+7. **[ISSUE-COR-02] Coroutine Cancellation Swallowed into Failure**: Added explicit `CancellationException` rethrowing across `DownloadManager.kt:downloadSingleEpisode` and `EpisodeDownloadInstance`, halting unwanted mirror hopping and preventing subtitle deletions on user pause/cancel.
+8. **[ISSUE-COR-03] Mutex Delay Deadlock**: Moved `while (metadata.type == DownloadType.IsPaused) delay(100)` loops outside `fileMutex.withLock` in `DownloadManager.kt`, preventing worker thread starvation and playback lockups.
+9. **[ISSUE-COR-04] DownloadMetaData Race Conditions**: Marked `internalType` `@Volatile` and synchronized `notify()` in `DownloadManager.kt`.
+10. **[ISSUE-COR-05] Subtitle Prefix Collision Deletion**: Updated `SubtitleUtils.kt:isMatchingSubtitle` to verify that matches to `cleanDisplay` are either exact or followed by non-alphanumeric punctuation (`.`, `_`, `-`), protecting adjacent episodes (e.g. Episode 10 vs Episode 1) from deletion.
+11. **[ISSUE-COR-06] APIHolder Mutual Exclusion**: Replaced mutable `var apis: AtomicList` reassignment with stable `val apis: AtomicMutableList` in `MainAPI.kt` and `MainActivity.kt`.
+12. **[ISSUE-COR-07] Exported PiP BroadcastReceiver Leak & Crash**: Hardened `onReceive` in `PlayerView.kt` with bounds-safe enum mapping (`CSPlayerEvent.entries.getOrNull`) and unregistration on `release()` and `onDetachedFromWindow()`.
+13. **[ISSUE-COR-08 & ISSUE-COR-15] ActivityResultLauncher Memory Leaks**: Bound `MainActivity.activityResultLauncher` in `CommonActivity.kt` and `restoreFileSelector` in `BackupUtils.kt` to `DefaultLifecycleObserver.onDestroy` cleanup.
+14. **[ISSUE-COR-09] VideoDownloadService Non-Terminating Service**: Added `stopSelf(startId)` calls upon command execution in `VideoDownloadService.kt`.
+15. **[ISSUE-COR-10] BackupWorkManager Premature Completion**: Suspended `BackupWorkManager.doWork()` on `BackupUtils.backup(context)?.join()`, guaranteeing disk sync completes before worker termination.
+16. **[ISSUE-COR-13] CancellationException in safeApiCall**: Ensured `safeApiCall` rethrows `CancellationException` in `ArchComponentExt.kt`.
+17. **[ISSUE-COR-16] Synchronous Cache Wipes**: Removed blocking `deleteRecursively()` from `CS3IPlayer.kt:getCronetEngine`.
+18. **[ISSUE-COR-20 & ISSUE-COR-21] OkHttp Response Leaks**: Added `response.close()` on 403 handling in `DdosGuardKiller.kt` and `try ... finally { response.close() }` in `DownloaderTestImpl.kt`.
+19. **[ISSUE-COR-23] PackageInstaller EOF Byte Reporting**: Fixed `PackageInstaller.kt` progress callback ordering to avoid emitting `-1` EOF bytes.
+20. **[ISSUE-COR-24] Infinite Crash-Restart Loop**: Added timestamp guard in `CloudStreamApp.kt:ExceptionHandler` to disable auto-restart if a crash occurs within 5 seconds of the previous crash.
+21. **[ISSUE-BLD-01] Gradle Metaspace Exhaustion**: Increased JVM memory in `gradle.properties` (`-Xmx4096m -XX:MaxMetaspaceSize=1024m`).
+22. **[ISSUE-BLD-02] Android Lint NewApi Guard**: Added `Build.VERSION.SDK_INT >= Build.VERSION_CODES.O` guard in `WebViewResolver.android.kt`.
+23. **[ISSUE-BLD-03] Android Lint StringFormatInvalid**: Added `formatted="false"` to percent-bearing description strings in `strings.xml`.
+24. **[ISSUE-BLD-04] GitHub Actions Versions**: Replaced non-existent action tags (`checkout@v6`, `setup-java@v5`, `setup-gradle@v5`, `upload-artifact@v7`, `github-script@v9`) across all 6 workflow YAML files with valid stable releases (`v4` and `v7`).
+25. **[ISSUE-BLD-07] Dokka Project Syntax**: Cleaned trailing colons in `docs/build.gradle.kts`.
+26. **[ISSUE-BLD-09] Locales Automation Resilience**: Added exception handling to `requests.get` in `.github/locales.py`.
+
+### 14.3 Full Test & Binary Verification
+- **Unit Test Suite**: `:library:jvmTest` and `:app:testPrereleaseDebugUnitTest` completed with **604 passed, 0 failed, 0 errors**.
+- **Release Compilation**: `:app:assemblePrereleaseRelease` completed cleanly in 3m 59s.
+- **Universal Package**: Signed and zipaligned at `C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk` (75,910,756 bytes, v1/v2/v3 verified).

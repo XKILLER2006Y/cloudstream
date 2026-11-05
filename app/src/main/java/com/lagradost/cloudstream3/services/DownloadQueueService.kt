@@ -46,6 +46,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class DownloadQueueService : Service() {
+    private var queueJob: kotlinx.coroutines.Job? = null
     companion object {
         const val TAG = "DownloadQueueService"
         const val DOWNLOAD_QUEUE_CHANNEL_ID = "cloudstream3.download.queue"
@@ -164,7 +165,7 @@ class DownloadQueueService : Service() {
 
         downloadEvent += downloadEventListener
 
-        val queueJob = ioSafe {
+        queueJob = ioSafe {
             // Ensure this is up to date to prevent race conditions with MainActivity launches
             setLastError(context)
             // Early return, to prevent waiting for plugins in safe mode
@@ -223,13 +224,11 @@ class DownloadQueueService : Service() {
 
                     // Cant start multiple downloads at once. If this is rerun it may start too many downloads.
                     if (newDownloads > 0) {
-                        _downloadInstances.update { instances ->
-                            val downloadInstance = DownloadQueueManager.popQueue(context)
-                            if (downloadInstance != null) {
-                                downloadInstance.startDownload()
+                        val downloadInstance = DownloadQueueManager.popQueue(context)
+                        if (downloadInstance != null) {
+                            downloadInstance.startDownload()
+                            _downloadInstances.update { instances ->
                                 instances + downloadInstance
-                            } else {
-                                instances
                             }
                         }
                     }
@@ -248,7 +247,7 @@ class DownloadQueueService : Service() {
         }
 
         // Stop self regardless of job outcome
-        queueJob.invokeOnCompletion { throwable ->
+        queueJob?.invokeOnCompletion { throwable ->
             if (throwable != null) {
                 logError(throwable)
             }
@@ -260,6 +259,8 @@ class DownloadQueueService : Service() {
 
     override fun onDestroy() {
         Log.d(TAG, "Download queue service stopped.")
+        queueJob?.cancel()
+        queueJob = null
         downloadEvent -= downloadEventListener
         isRunning = false
         super.onDestroy()

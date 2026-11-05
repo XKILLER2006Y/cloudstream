@@ -257,6 +257,11 @@ object BackupUtils {
 
     fun FragmentActivity.setUpBackup() {
         try {
+            this.lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+                override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                    restoreFileSelector = null
+                }
+            })
             restoreFileSelector =
                 registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
                     if (uri == null) return@registerForActivityResult

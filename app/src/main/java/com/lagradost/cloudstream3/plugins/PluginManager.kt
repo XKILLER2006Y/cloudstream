@@ -597,18 +597,34 @@ object PluginManager {
         Log.i(TAG, "Loading plugin: $data")
 
         return try {
-            // In case of Android 14+ then
+            // On Android 14+ (API 34), dynamic code loading requires the file to be in
+            // app-private internal storage and marked read-only to avoid SecurityException.
+            val secureFile: File = if (!file.absolutePath.startsWith(context.filesDir.absolutePath) &&
+                !file.absolutePath.startsWith(context.noBackupFilesDir.absolutePath)) {
+                val targetDir = File(context.noBackupFilesDir, "secure_plugins").apply { mkdirs() }
+                val destFile = File(targetDir, file.name)
+                try {
+                    file.copyTo(destFile, overwrite = true)
+                    destFile
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to copy plugin to secure internal storage: ${file.name}")
+                    file
+                }
+            } else {
+                file
+            }
+
             try {
                 // Set the file as read-only and log if it fails
-                if (!file.setReadOnly()) {
-                    Log.e(TAG, "Failed to set read-only on plugin file: ${file.name}")
+                if (!secureFile.setReadOnly()) {
+                    Log.e(TAG, "Failed to set read-only on plugin file: ${secureFile.name}")
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to set dex as read-only")
                 logError(t)
             }
 
-            val loader = PathClassLoader(filePath, context.classLoader)
+            val loader = PathClassLoader(secureFile.absolutePath, context.classLoader)
             var manifest: BasePlugin.Manifest
             loader.getResourceAsStream("manifest.json").use { stream ->
                 if (stream == null) {

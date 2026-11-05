@@ -11,7 +11,13 @@ XML_NAME = "app/src/main/res/values-b+"
 ISO_MAP_URL = "https://raw.githubusercontent.com/haliaeetus/iso-639/master/data/iso_639-1.min.json"
 INDENT = " "*4
 
-iso_map = requests.get(ISO_MAP_URL, timeout=300).json()
+try:
+    resp = requests.get(ISO_MAP_URL, timeout=30)
+    resp.raise_for_status()
+    iso_map = resp.json()
+except Exception as e:
+    print(f"Warning: Failed to fetch online iso_map: {e}")
+    iso_map = {}
 
 # Load settings file
 src = open(SETTINGS_PATH, "r", encoding='utf-8').read()

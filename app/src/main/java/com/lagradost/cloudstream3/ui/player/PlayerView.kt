@@ -490,6 +490,18 @@ class PlayerView @JvmOverloads constructor(
         autoHideHandler.removeCallbacksAndMessages(null)
 
         keepScreenOn(false)
+        pipReceiver?.let {
+            safe { (context as? android.app.Activity)?.unregisterReceiver(it) }
+            pipReceiver = null
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        pipReceiver?.let {
+            safe { (context as? android.app.Activity)?.unregisterReceiver(it) }
+            pipReceiver = null
+        }
     }
 
     fun onPictureInPictureModeChanged(
@@ -504,10 +516,9 @@ class PlayerView @JvmOverloads constructor(
                 pipReceiver = object : BroadcastReceiver() {
                     override fun onReceive(context: Context, intent: Intent) {
                         if (ACTION_MEDIA_CONTROL != intent.action) return
-                        player.handleEvent(
-                            CSPlayerEvent.entries[intent.getIntExtra(EXTRA_CONTROL_TYPE, 0)],
-                            source = PlayerEventSource.UI
-                        )
+                        val index = intent.getIntExtra(EXTRA_CONTROL_TYPE, -1)
+                        val event = CSPlayerEvent.entries.getOrNull(index) ?: return
+                        player.handleEvent(event, source = PlayerEventSource.UI)
                     }
                 }
                 val filter = IntentFilter().apply { addAction(ACTION_MEDIA_CONTROL) }
@@ -527,6 +538,7 @@ class PlayerView @JvmOverloads constructor(
                 pipReceiver?.let {
                     // Prevents java.lang.IllegalArgumentException: Receiver not registered
                     safe { activity?.unregisterReceiver(it) }
+                    pipReceiver = null
                 }
                 activity?.hideSystemUI()
                 hideKeyboard(this)

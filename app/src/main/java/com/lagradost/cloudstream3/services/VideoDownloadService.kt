@@ -26,15 +26,24 @@ class VideoDownloadService : Service() {
                     "resume" -> VideoDownloadManager.DownloadActionType.Resume
                     "pause" -> VideoDownloadManager.DownloadActionType.Pause
                     "stop" -> VideoDownloadManager.DownloadActionType.Stop
-                    else -> return START_NOT_STICKY
+                    else -> {
+                        stopSelf(startId)
+                        return START_NOT_STICKY
+                    }
                 }
 
                 downloadScope.launch {
-                    VideoDownloadManager.downloadEvent.invoke(Pair(id, state))
+                    try {
+                        VideoDownloadManager.downloadEvent.invoke(Pair(id, state))
+                    } finally {
+                        stopSelf(startId)
+                    }
                 }
+                return START_NOT_STICKY
             }
         }
 
+        stopSelf(startId)
         return START_NOT_STICKY
     }
 
