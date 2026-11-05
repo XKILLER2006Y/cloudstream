@@ -792,23 +792,22 @@ class AniListApi : SyncAPI() {
                 """
             } else {
                 // Only declare and pass the optional variables that have a value,
-                // AniList rejects the mutation if an undeclared variable is used.
-                val varDecls = buildList {
-                    add("${'$'}id: Int = $id")
-                    add("${'$'}status: MediaListStatus = ${aniListStatusString[maxOf(0, type.value)]}")
-                    if (score != null) add("${'$'}scoreRaw: Int = ${score.toInt(100)}")
-                    if (progress != null) add("${'$'}progress: Int = $progress")
-                }.joinToString(", ")
-
-                val args = buildList {
-                    add("mediaId: ${'$'}id")
-                    add("status: ${'$'}status")
-                    if (score != null) add("scoreRaw: ${'$'}scoreRaw")
-                    if (progress != null) add("progress: ${'$'}progress")
-                }.joinToString(", ")
-
-                """mutation ($varDecls) {
-                    SaveMediaListEntry ($args) {
+                // AniList rejects the whole mutation if an undeclared variable is used
+                val variables = mutableListOf(
+                    "${'$'}id: Int = $id",
+                    "${'$'}status: MediaListStatus = ${aniListStatusString[maxOf(0, type.value)]}",
+                )
+                val arguments = mutableListOf("mediaId: ${'$'}id", "status: ${'$'}status")
+                if (score != null) {
+                    variables += "${'$'}scoreRaw: Int = ${score.toInt(100)}"
+                    arguments += "scoreRaw: ${'$'}scoreRaw"
+                }
+                if (progress != null) {
+                    variables += "${'$'}progress: Int = $progress"
+                    arguments += "progress: ${'$'}progress"
+                }
+                """mutation (${variables.joinToString()}) {
+                    SaveMediaListEntry (${arguments.joinToString()}) {
                         id
                         status
                         progress
@@ -821,6 +820,7 @@ class AniListApi : SyncAPI() {
         if (data.isNullOrBlank()) return false
         val errors = tryParseJson<GraphQLErrorRoot>(data)?.errors
         if (!errors.isNullOrEmpty()) {
+            logError(ErrorLoadingException("AniList: ${errors.joinToString { it.message.toString() }}"))
             return false
         }
         return true
