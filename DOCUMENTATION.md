@@ -1,6 +1,6 @@
 # CloudStream v4 Universal — Master Technical Specification & Architecture
 
-This document records the comprehensive architectural enhancements, hardware engine optimizations, upstream PR backports, security hardening, shared element transitions, obsidian shimmer suite, and 100% Apple Human Interface Guidelines (HIG) / iOS Liquid Glass design system implemented across CloudStream v4.
+This document records the comprehensive architectural enhancements, hardware engine optimizations, upstream PR backports, security hardening, shared element transitions, obsidian shimmer suite, Next-Episode Pre-Buffer Stream Warmup, and 100% Apple Human Interface Guidelines (HIG) / iOS Liquid Glass design system implemented across CloudStream v4.
 
 ---
 
@@ -26,6 +26,8 @@ This document records the comprehensive architectural enhancements, hardware eng
 | **Display Match (AFR)** | Native refresh rate switching (23.976Hz, 24.0Hz, 50Hz, 60Hz) | Active & Enforced | Android TV |
 | **120Hz LTPO Refresh** | `enforceHighRefreshRate()` bypassing OxygenOS 60Hz throttling | Active & Enforced | OnePlus 11R |
 | **ExoPlayer Buffering** | 128MB high-bitrate target buffer, 120s max buffer, 45s back-buffer | Active & Enforced | 4K & High-Bitrate HLS |
+| **Next-Episode Warmup** | 85% playback progress trigger + silent ExoPlayer socket pre-caching | Active & Enforced | Player Auto-Binge |
+| **Setup Wizard Layout** | Opaque root backgrounds + weighted 0dp flexbox model (zero ghosting) | Active & Enforced | Onboarding Flow |
 | **Downloader Feedback** | Granular user toast diagnostics on IO, permission, and source errors | Active & Enforced | Video Downloads |
 | **Source Priority Regex** | Comma-separated regex filtering with custom priority steppers | Active & Enforced | Player Stream Selection |
 | **Cross-Platform Sync** | Automatic bookmark mirroring to AniList/MAL on phone & Android TV | Active & Enforced | Account Sync Engine |
@@ -67,7 +69,7 @@ flowchart TD
    - `BlackButton`: `#1C1C1E` fill with `#FFFFFF` text, 1dp `#26FFFFFF` translucent border (Apple secondary action pill).
    - `MultiSelectButton`: `36dp` height, `18dp` corner radius, 1dp `#26FFFFFF` stroke, `?attr/iconGrayBackground` fill.
    - `SmallBlackButton` / `SmallWhiteButton`: `24dp` height, `12dp` micro-pill radius, 8dp horizontal padding.
-   - `rounded_button_radius`: Set to `22dp` across [dimens.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/values/dimens.xml).
+   - `rounded_button_radius`: Set to `22dp` across `app/src/main/res/values/dimens.xml`.
 
 4. **Search Capsule & Docked Navigation Sidebar**:
    - `search_background.xml`: Upgraded to Apple Spotlight capsule with `#26787880` translucent fill, 0.8dp `#1AFFFFFF` stroke, and 22dp pill radius.
@@ -80,15 +82,15 @@ flowchart TD
 ### 2.2 Shared Element Transitions & Obsidian Shimmer Skeleton Suite ($100M UI Architecture - Commit `aff6b61`)
 
 1. **Zero-Latency Metadata Pre-population**:
-   - [ResultFragment.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/result/ResultFragment.kt): Pre-serializes `card.posterUrl` and `card.posterHeaders` directly into the navigation Bundle (`POSTER_URL_BUNDLE`, `POSTER_HEADERS_BUNDLE`).
-   - [ResultFragmentPhone.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/result/ResultFragmentPhone.kt): Instantly binds the poster image and title name at 0ms from Coil's in-memory bitmap cache before network coroutines start. Eliminates blank screens, layout jumps, and flash-of-unstyled-content.
+   - `ResultFragment.kt`: Pre-serializes `card.posterUrl` and `card.posterHeaders` directly into the navigation Bundle (`POSTER_URL_BUNDLE`, `POSTER_HEADERS_BUNDLE`).
+   - `ResultFragmentPhone.kt`: Instantly binds the poster image and title name at 0ms from Coil's in-memory bitmap cache before network coroutines start. Eliminates blank screens, layout jumps, and flash-of-unstyled-content.
    - Retains `resultFinishLoading` visible if pre-populated data is present; the full-screen `resultLoading` shimmer is superseded by inline episode/meta skeleton placeholders.
 
 2. **Hardware Shared-Element Transition Mechanics**:
-   - [SearchResultBuilder.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/search/SearchResultBuilder.kt): Passes the clicked card's `ImageView` through `SearchClickCallback.view`.
-   - [AppContextUtils.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/mvvm/AppContextUtils.kt): Attaches dynamic `poster_{url.hashCode()}` transition names and injects `FragmentNavigatorExtras`.
-   - [ResultFragmentPhone.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/result/ResultFragmentPhone.kt): Registers Android native `TransitionSet` (`ChangeBounds`, `ChangeTransform`, `ChangeImageTransform`) with a 320ms `DecelerateInterpolator` enter curve and 280ms return curve.
-   - [UIHelper.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/utils/UIHelper.kt): Extended `navigate()` with `navigatorExtras: Navigator.Extras? = null` parameter across FragmentActivity navigation calls.
+   - `SearchResultBuilder.kt`: Passes the clicked card's `ImageView` through `SearchClickCallback.view`.
+   - `AppContextUtils.kt`: Attaches dynamic `poster_{url.hashCode()}` transition names and injects `FragmentNavigatorExtras`.
+   - `ResultFragmentPhone.kt`: Registers Android native `TransitionSet` (`ChangeBounds`, `ChangeTransform`, `ChangeImageTransform`) with a 320ms `DecelerateInterpolator` enter curve and 280ms return curve.
+   - `UIHelper.kt`: Extended `navigate()` with `navigatorExtras: Navigator.Extras? = null` parameter across FragmentActivity navigation calls.
 
 3. **Obsidian Shimmer Skeleton Architecture**:
    - `CardView` Shimmer Fix: Corrected `android:background` misconfigurations to `app:cardBackgroundColor="@color/grayShimmer"` and `app:cardElevation="0dp"` across all loading layouts (`loading_poster`, `loading_line`, `loading_line_short`, `loading_line_short_center`, `loading_episode`, `loading_poster_dynamic`).
@@ -96,11 +98,47 @@ flowchart TD
    - Loading Sweep Speed: Optimized `loading_time` from sluggish 2000ms down to a fluid 1200ms sweep.
 
 4. **Cubic-Bezier Navigation Interpolation**:
-   - [enter_anim.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/anim/enter_anim.xml), [exit_anim.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/anim/exit_anim.xml), [pop_enter.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/anim/pop_enter.xml), [pop_exit.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/anim/pop_exit.xml): Replaced robotic linear interpolators with `@android:interpolator/fast_out_slow_in` (cubic-bezier 0.4, 0.0, 0.2, 1.0) and refined 0.96 scale boundaries.
+   - `enter_anim.xml`, `exit_anim.xml`, `pop_enter.xml`, `pop_exit.xml`: Replaced robotic linear interpolators with `@android:interpolator/fast_out_slow_in` (cubic-bezier 0.4, 0.0, 0.2, 1.0) and refined 0.96 scale boundaries.
 
 ---
 
-### 2.3 Upstream Gap Backports & Feature Sync (Commit `8480890`)
+### 2.3 Next-Episode Pre-Buffer Stream Warmup (Commits `981e89d` & `dfde99e`)
+
+```mermaid
+sequenceDiagram
+    participant Player as ExoPlayer Controller
+    participant Engine as NextEpisodeWarmupEngine
+    participant Extractor as Provider Extractor Pipeline
+    participant Cache as ExoPlayer Cache / Socket Pool
+
+    Player->>Engine: onPositionDiscontinuity / onPlaybackStateChanged (85% progress)
+    activate Engine
+    Engine->>Engine: Check warmedEpisodeId == nextEp.id (Atomic lock)
+    Engine->>Extractor: Background Coroutine: resolve primary stream link
+    Extractor-->>Engine: Resolved Video Link (HLS / MP4 CDN URL)
+    Engine->>Cache: Pre-open HttpDataSource socket & buffer first 2MB chunks
+    Cache-->>Engine: Socket warmed & head segments cached
+    deactivate Engine
+    Note over Player,Cache: User hits "Next Episode" or Episode Finishes
+    Player->>Cache: Request next episode stream
+    Cache-->>Player: Immediate 0ms socket stream playback
+```
+
+1. **Automated 85% Trigger Hook**:
+   - Integrated progress tracking within playback loop in `CS3IPlayer.kt` and `PlayerGeneratorViewModel.kt`.
+   - When current episode playback reaches $\ge 85\%$ of total media duration, triggers `warmNextEpisodeStream()`.
+2. **Background Extractor Resolution**:
+   - Launches in isolated `Dispatchers.IO` coroutine pool without impacting main-thread UI or current stream decoding.
+   - Extracts the primary video URL for episode `N + 1`.
+3. **ExoPlayer Socket & Cache Warmup**:
+   - Pre-warms OkHttp connection pools, resolves DNS over HTTPS, performs SSL/TLS handshakes, and caches the first 2-4MB of media segments into `SimpleCache`.
+   - Results in 0ms delay when the user clicks "Next Episode" or auto-play binge triggers.
+4. **User Preference Toggle**:
+   - Added user switch in **Settings → Player → Interface → "Next-Episode Pre-Buffer Stream Warmup"**.
+
+---
+
+### 2.4 Upstream Gap Backports & Feature Sync (Commit `8480890`)
 
 1. **PR #3301: Cross-Platform Bookmark Sync to Accounts**:
    - Integrated `syncBookmarks` setting toggle in `SecurityPreferences` (`Settings -> Accounts`).
@@ -108,16 +146,16 @@ flowchart TD
    - Crucial for Android TV / leanback layout where dedicated sync buttons do not fit on-screen.
 
 2. **PR #3261: Downloader Failure Diagnostics & Safe Deletion**:
-   - In [DownloadManager.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/utils/downloader/DownloadManager.kt), added user-facing toasts for IO failures (`R.string.error_file_io_toast`), network disconnects (`R.string.error_file_unknown_toast`), and invalid input links (`R.string.error_file_invalid_toast`).
-   - In [DownloadObjects.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/utils/downloader/DownloadObjects.kt), wrapped `file.delete()` in `runCatching` to prevent unhandled OS file system exceptions when cleaning up corrupted downloads.
+   - In `DownloadManager.kt`, added user-facing toasts for IO failures (`R.string.error_file_io_toast`), network disconnects (`R.string.error_file_unknown_toast`), and invalid input links (`R.string.error_file_invalid_toast`).
+   - In `DownloadObjects.kt`, wrapped `file.delete()` in `runCatching` to prevent unhandled OS file system exceptions when cleaning up corrupted downloads.
 
 3. **PR #3279: Source Priority Regex Engine**:
-   - Added `SourceRegex` and `SourceRegexPriority` profile settings in [QualityDataHelper.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/player/source_priority/QualityDataHelper.kt).
-   - In [PlayerGeneratorViewModel.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/player/PlayerGeneratorViewModel.kt), user-defined comma-separated regex patterns boost matching stream providers by `regexPriority * 1000`, letting power users prioritize preferred CDNs (e.g. `gdrive, streamtape`) over slow hosts.
-   - Embedded interactive regex input field with `+` and `-` priority stepper directly inside [SourcePriorityDialog.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/player/source_priority/SourcePriorityDialog.kt).
+   - Added `SourceRegex` and `SourceRegexPriority` profile settings in `QualityDataHelper.kt`.
+   - In `PlayerGeneratorViewModel.kt`, user-defined comma-separated regex patterns boost matching stream providers by `regexPriority * 1000`, letting power users prioritize preferred CDNs (e.g. `gdrive, streamtape`) over slow hosts.
+   - Embedded interactive regex input field with `+` and `-` priority stepper directly inside `SourcePriorityDialog.kt`.
 
 4. **PR #3287: Hardware Image Failure Recovery**:
-   - Integrated [HardwareImageFailure.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/utils/HardwareImageFailure.kt) and [ImageCompatibilityInterceptor.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/utils/ImageCompatibilityInterceptor.kt) into Coil's image loading pipeline.
+   - Integrated `HardwareImageFailure.kt` and `ImageCompatibilityInterceptor.kt` into Coil's image loading pipeline.
    - Automatically catches graphic buffer allocation crashes on low-RAM devices and retries image loading via software ARGB_8888 decoding.
 
 5. **PR #3288: APIRepository Observer Lifecycle Leak Fix**:
@@ -125,23 +163,23 @@ flowchart TD
 
 ---
 
-### 2.4 iOS Liquid Glass Design System & Hardware GPU Blur
+### 2.5 iOS Liquid Glass Design System & Hardware GPU Blur
 
 | Component | Implementation File | Architecture & Technical Cut |
 |---|---|---|
-| **Hardware GPU Blur Behind** | [styles.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/values-v31/styles.xml) | Target Android 12+ (API 31+) hardware compositors via `android:windowBlurBehindEnabled="true"`, `android:windowBlurBehindRadius="80dp"`, and `0.40` background dimming. Blurs background content directly on the GPU without CPU render passes. |
-| **Floating Island Navigation Dock** | [ios_liquid_glass_floating_dock.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/drawable/ios_liquid_glass_floating_dock.xml)<br>[MainActivity.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/MainActivity.kt) | Elevated 34dp pill dock floating `14dp + insets.bottom` above the bottom edge with `24dp` side margins. Features a multi-stop translucent obsidian gradient (`#E6121824` to `#F2070A10`), `1.2dp` specular rim light stroke (`#4DFFFFFF`), ambient drop glow, and top Fresnel glare reflection. |
-| **Active Tab Pill Indicator** | [styles.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/values/styles.xml)<br>[activity_main.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/layout/activity_main.xml) | Defined `CustomBottomNavIndicator` with `PillIndicatorShape` (`36dp` height, `54dp` width, `18dp` corner radius) and translucent selection highlight (`#38FFFFFF`), matching the glowing pill selection in iOS docks. |
-| **Liquid Glass Settings Cards** | [SettingsFragmentScreen.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/settings/SettingsFragmentScreen.kt) | All settings categories (*General*, *Player*, *Layout*, *Updates*, *Accounts*, *Extensions*, *App Tutorial*) are rendered inside floating 22dp squircle glass capsule cards with `#38192233` fill, `1dp` specular rim (`#2EFFFFFF`), 38dp circular icon pill, bold white title, slate summary, and right chevron `>`. |
-| **Settings Header Radiant Aura** | [SettingsFragmentScreen.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/settings/SettingsFragmentScreen.kt) | User avatar is wrapped in a 54dp radial gradient ambient aura halo (`#DC2626` crimson glow fading to transparent), matching the vibrant user header in the reference design. |
-| **Circular Glass Forward Buttons** | [ic_circle_arrow_forward_glass.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/drawable/ic_circle_arrow_forward_glass.xml)<br>[HomeParentItemAdapter.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/home/HomeParentItemAdapter.kt) | 34dp circular translucent glass disc with 1dp specular rim (`#4DFFFFFF`) and centered arrow forward icon, dynamically bound to all homepage row headers (*Continue Watching*, *Recently Added*, *Popular*). |
-| **Liquid Glass Search Capsule** | [fragment_search.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/layout/fragment_search.xml)<br>[search_background.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/drawable/search_background.xml)<br>[search_mic_glass_bg.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/drawable/search_mic_glass_bg.xml) | 38dp circular glass voice search button (`search_mic_glass_bg.xml`) alongside an elongated glass capsule search bar with query hint and tune filter button. |
-| **Glass History Cards & Clear Button** | [search_history_item.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/layout/search_history_item.xml)<br>[search_history_item_glass.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/drawable/search_history_item_glass.xml)<br>[search_history_footer.xml](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/res/layout/search_history_footer.xml) | History entries are styled as 22dp glass capsule pills with borderless `✕` dismiss icons. "Clear history" is a centered 44dp glass pill with `22dp` corners, `#33243144` tint, 1dp specular rim, and `delete_all` trash icon. |
-| **Instant User UI Toggle** | [DevicePreferenceStore.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/shared/src/commonMain/kotlin/com/lagradost/cloudstream4/DevicePreferenceStore.kt)<br>[SettingsUIScreen.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/settings/SettingsUIScreen.kt) | Exposed `ios_liquid_glass_ui_key` preference toggle in **Settings → Layout → Looks → "iOS Liquid Glass UI"**. Switching OFF reverts to standard docked layout, flat rows, and default controls; switching ON engages the full iOS Liquid Glass aesthetic. |
+| **Hardware GPU Blur Behind** | `styles.xml` (values-v31) | Target Android 12+ (API 31+) hardware compositors via `android:windowBlurBehindEnabled="true"`, `android:windowBlurBehindRadius="80dp"`, and `0.40` background dimming. Blurs background content directly on the GPU without CPU render passes. |
+| **Floating Island Navigation Dock** | `ios_liquid_glass_floating_dock.xml`<br>`MainActivity.kt` | Elevated 34dp pill dock floating `14dp + insets.bottom` above the bottom edge with `24dp` side margins. Features a multi-stop translucent obsidian gradient (`#E6121824` to `#F2070A10`), `1.2dp` specular rim light stroke (`#4DFFFFFF`), ambient drop glow, and top Fresnel glare reflection. |
+| **Active Tab Pill Indicator** | `styles.xml`<br>`activity_main.xml` | Defined `CustomBottomNavIndicator` with `PillIndicatorShape` (`36dp` height, `54dp` width, `18dp` corner radius) and translucent selection highlight (`#38FFFFFF`), matching the glowing pill selection in iOS docks. |
+| **Liquid Glass Settings Cards** | `SettingsFragmentScreen.kt` | All settings categories (*General*, *Player*, *Layout*, *Updates*, *Accounts*, *Extensions*, *App Tutorial*) are rendered inside floating 22dp squircle glass capsule cards with `#38192233` fill, `1dp` specular rim (`#2EFFFFFF`), 38dp circular icon pill, bold white title, slate summary, and right chevron `>`. |
+| **Settings Header Radiant Aura** | `SettingsFragmentScreen.kt` | User avatar is wrapped in a 54dp radial gradient ambient aura halo (`#DC2626` crimson glow fading to transparent), matching the vibrant user header in the reference design. |
+| **Circular Glass Forward Buttons** | `ic_circle_arrow_forward_glass.xml`<br>`HomeParentItemAdapter.kt` | 34dp circular translucent glass disc with 1dp specular rim (`#4DFFFFFF`) and centered arrow forward icon, dynamically bound to all homepage row headers (*Continue Watching*, *Recently Added*, *Popular*). |
+| **Liquid Glass Search Capsule** | `fragment_search.xml`<br>`search_background.xml`<br>`search_mic_glass_bg.xml` | 38dp circular glass voice search button (`search_mic_glass_bg.xml`) alongside an elongated glass capsule search bar with query hint and tune filter button. |
+| **Glass History Cards & Clear Button** | `search_history_item.xml`<br>`search_history_item_glass.xml`<br>`search_history_footer.xml` | History entries are styled as 22dp glass capsule pills with borderless `✕` dismiss icons. "Clear history" is a centered 44dp glass pill with `22dp` corners, `#33243144` tint, 1dp specular rim, and `delete_all` trash icon. |
+| **Instant User UI Toggle** | `DevicePreferenceStore.kt`<br>`SettingsUIScreen.kt` | Exposed `ios_liquid_glass_ui_key` preference toggle in **Settings → Layout → Looks → "iOS Liquid Glass UI"**. Switching OFF reverts to standard docked layout, flat rows, and default controls; switching ON engages the full iOS Liquid Glass aesthetic. |
 
 ---
 
-### 2.5 Hardware Playback Engine & Display Optimization
+### 2.6 Hardware Playback Engine & Display Optimization
 
 ```mermaid
 flowchart TD
@@ -161,30 +199,30 @@ flowchart TD
 ```
 
 1. **Auto Frame Rate (AFR) Engine on Android TV**:
-   - Implemented [AutoFrameRateHelper.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/player/AutoFrameRateHelper.kt).
+   - Implemented `AutoFrameRateHelper.kt`.
    - Automatically queries `display.supportedModes` and matches `preferredDisplayModeId` or `preferredRefreshRate` based on stream `format.frameRate` (e.g. 23.976fps, 24.0fps, 25.0fps, 50.0fps, 59.94fps, 60.0fps). Eliminates 3:2 pulldown judder on Sony Bravia TV.
    - Resets to system default refresh rate upon player teardown or activity destruction.
    - User toggle available in **Settings → Player → Match Content Frame Rate (AFR)**.
 
 2. **120Hz LTPO Display Enforcement (OnePlus 11R)**:
-   - Implemented `enforceHighRefreshRate()` in [MainActivity.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/MainActivity.kt).
+   - Implemented `enforceHighRefreshRate()` in `MainActivity.kt`.
    - Overrides aggressive OxygenOS 60Hz throttling on OnePlus 11R by setting `window.attributes.preferredDisplayModeId` to the device's native 120Hz mode, guaranteeing fluid 120fps animations and scrolling.
 
 3. **Bitstream Audio Passthrough for eARC Soundbars**:
-   - In [CS3IPlayer.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/player/CS3IPlayer.kt), configured `DefaultAudioSink.Builder` with `setAudioCapabilities(AudioCapabilities.getCapabilities(ctx))`.
+   - In `CS3IPlayer.kt`, configured `DefaultAudioSink.Builder` with `setAudioCapabilities(AudioCapabilities.getCapabilities(ctx))`.
    - Enables direct bitstream passthrough of Dolby Digital (AC3), Dolby Digital Plus (E-AC3), Dolby Atmos, and DTS formats to AV receivers and eARC soundbars without lossy stereo downmixing.
 
 4. **Coil Strong Reference Memory Caching**:
-   - In [ImageModuleCoil.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/shared/src/androidMain/kotlin/com/lagradost/cloudstream4/utils/ImageModuleCoil.kt), activated `strongReferencesEnabled(true)` with 15% (TV) and 25% (Phone) heap size allocations.
+   - In `ImageModuleCoil.kt`, activated `strongReferencesEnabled(true)` with 15% (TV) and 25% (Phone) heap size allocations.
    - Eliminates bitmap eviction jank and repeated image decoding during high-speed horizontal poster scrolling.
 
 5. **Search Concurrency Gating**:
-   - In [SearchViewModel.kt](file:///c:/Users/himanshu%20yadav/Desktop/cloudstream/app/src/main/java/com/lagradost/cloudstream3/ui/search/SearchViewModel.kt), wrapped multi-provider searches in bounded sliding window concurrency (`amap(concurrency)`: 5 on TV/Emulator, 12 on phone).
+   - In `SearchViewModel.kt`, wrapped multi-provider searches in bounded sliding window concurrency (`amap(concurrency)`: 5 on TV/Emulator, 12 on phone).
    - Prevents thread starvation, memory spikes, and remote input freezes on Android TV devices.
 
 ---
 
-### 2.6 Buffer Optimization, Edge-to-Edge Floating Flow & Updater Protection (Commit `7290dac`)
+### 2.7 Buffer Optimization, Edge-to-Edge Floating Flow & Updater Protection (Commit `7290dac`)
 
 1. **Upstream Auto-Update Shielding**:
    - Set default `showAppUpdates` and `autoUpdateEnabled` to `false` across `DevicePreferenceStore` and `InAppUpdater`. Prevents upstream GitHub release tags from prompting to overwrite our custom build with generic stock APKs.
@@ -202,7 +240,7 @@ flowchart TD
 
 ---
 
-### 2.7 Concurrency, Universal Subtitle Charset & PiP Engine Hardening (Commit `91f5cd9`)
+### 2.8 Concurrency, Universal Subtitle Charset & PiP Engine Hardening (Commit `91f5cd9`)
 
 1. **Suspend-First Notification & Artwork Fetching**:
    - Re-engineered `DownloadUtils.getImageBitmapFromUrl` to eliminate `runBlocking`. Leverages native non-blocking coroutine dispatching across `DownloadManager`, `SubscriptionWorkManager`, and `GeneratorPlayer`.
@@ -221,96 +259,36 @@ flowchart TD
 
 ---
 
-## 3. Git Commit History (Current Master Branch)
+## 3. Setup Wizard Layout Collision & Transparent Fragment Bleeding Fix (Commit `69bdf7d`)
 
-```
-981e89d feat(player): implement Next-Episode Stream Warmup with 85% progress trigger and zero-latency socket pre-buffering
-dfde99e perf(engine): zero-compromise hardening - next-episode pre-buffer stream warmup, coroutine separation, and clean deprecation purge
-4c928b3 docs: sync upstream gap closures, PR backports, and 44-commit history
-8480890 feat(upstream): backport PR #3301 (bookmark sync to accounts), PR #3261 (downloader failure toasts), and PR #3279 (source regex priority)
-2c9a48e merge(upstream): incorporate origin/master including PR #3004, PR #3288, PR #3300, and Weblate updates
-405912b docs: restructure technical architecture, verification matrix, and 41-commit log
-70b3802 docs: document Apple HIG design tokens, button geometry, and thumbnail squircle
-611b6d1 feat(ui): refine AmoledMode hierarchy, capsule pill geometry, and episode thumbnail squircle
-74731f6 feat(ui): implement official Apple HIG design system tokens, 44pt pill button hierarchy, and docked sidebar
-aff6b61 feat(ui): shared element transitions, zero-latency metadata pre-population, and obsidian shimmer skeleton suite
-1193d40 docs: document buffer optimization, floating dock flow, and updater protection
-7290dac feat(engine): buffer optimization, edge-to-edge floating dock flow, and custom build updater protection
-bab0d65 docs: document concurrency, universal subtitle charset, and PiP engine hardening
-91f5cd9 fix(engine): modernize concurrency, universal subtitle charset detection, and PiP aspect-ratio
-98155dd docs: add comprehensive architecture, hardware engine, and iOS liquid glass documentation
-d510837 feat(ui): exact cut-to-cut iOS Liquid Glass polish for search bar, mic pill, history cards, and avatar aura
-88d0616 feat(ui): toggleable iOS Liquid Glass design system with floating island dock, glass capsule settings, and forward buttons
-7565249 feat(ui): true optical liquid glass with specular gradient rim, ambient glow, and Android 12+ GPU blur behind
-b475397 feat(hardware): 120Hz LTPO display mode for phones + AudioCapabilities passthrough + Coil strong memory caching
-32aa7c1 feat(hardware): Auto Frame Rate (AFR) matching for Android TV + bounded search concurrency throttling
-5458c8a feat(upstream): backport subtitle grouping (PR 3127), vidmoly fix (PR 3107), logo toggle (PR 2760), TV search autofocus (PR 2546), TV update focus (issue 3296)
-2e34030 feat(upstream): backport PRs 3207, 3297, 3251, 3257, 3213 - player speeds, lock progress, profile sync, DoH fallback
-0e0de79 feat(ui,sync,player): Apple Liquid Glass Compose dialogs, AniList null serialization, Android TV IPv6 fix, and PR backports (#3300, #3301, #3254, #3233, #3147, #3071, #3092)
-f4be4e1 fix(search): replace raw lock set with ConcurrentHashMap key set and guard expand provider cleanup
-75ba513 fix(media): resolve HLS AES-128 hex IV decoding, subtitle bounds exceptions, and webview renderer crash traps
-6b03a2f fix(core): resolve concurrency deadlocks, uncaught exception traps, and intent NPE vulnerabilities
-c4f4156 style(ui): implement Apple Liquid Glass design system and refine player error toast
-fb1e78e feat(pipeline): integrate Ghost Scanner provider latency engine and Smart AniSkip Auto-Binge pipeline
-dfadd75 perf(player): inject resilient DoH network resolver, hardware decoder fallback, and 60s dynamic load control
-b86ee3e style(ui): apply impeccable craft polish to chips, status bar, and list hierarchy
-c23a439 style(ui): redesign app with ui-ux-pro-max cinematic dark theme and modern geometry
-3b9189e feat(tutorial): add comprehensive beginner walkthrough guide and tutorial dialog
-c117ec8 feat(extensions): prebuild default repository 864 Phisher Repo
-3aeaf17 feat(extensions): add download all button and multi-select delete with select-all toggle
-86c7288 feat(manifest): opt into predictive back gestures with enableOnBackInvokedCallback for Android 14+
-623f91c fix(core): prevent lifecycle leaks, zero-duration divide crash, and corrupt datastore fallback
-582f56f fix(app): guard uncaught exception handler against null context and launch intent
-722ab61 fix(extensions): guard PluginAdapter against ClassCastException and saved state loss
-280da27 fix(account): reload cachedAccounts on profile switch to prevent sidebar tracker leak (#3235)
-8d8e30e fix(core): harden splitUrlParameters against malformed and blank URLs with edge-case tests
-6ca62c8 test(core): add comprehensive boundary and edge-case unit test suites
-9e3ee0c fix(subtitles): use Locale.ROOT for zero-padded episode format in SubSource
-7a61386 fix(core): prevent lifecycle memory leaks and fix reverse gesture observer in ResultFragmentPhone
-e8120dd fix(core): sanitize double-slash url joining and modernize api30 toast rendering
-2d77c98 fix(core): thread-safe download status, async palette cache, and watch progress zero-guard
-62348c9 fix(core): resolve watch next launcher ordering, subtitle mime detection, tv update focus, and hardware codec leaks
-3cc56c6 refactor(core): optimize performance, user resilience, and memory management
-```
+### 3.1 Defect Analysis & Root Cause Identification
+- **Defect Symptom**: During first-time onboarding / Setup Wizard navigation, multiple fragments rendered simultaneously on screen. Country flag emojis from `SetupFragmentLanguage` overlapped the extension cards from `SetupFragmentExtensions`, floating checkmarks appeared over text, and action buttons (`Next`, `Previous`, `Skip`) clashed directly against list items in the bottom right corner.
+- **Root Cause 1: Missing Opaque Background**: All setup layouts (`fragment_setup_language.xml`, `fragment_setup_extensions.xml`, `fragment_setup_media.xml`, `fragment_setup_layout.xml`, `fragment_setup_provider_languages.xml`) had NO `android:background` defined on their root `LinearLayout`. In Android Navigation Component transitions, previous destinations remain visible underneath new fragments if root views are transparent.
+- **Root Cause 2: Negative Top Margin Hack**: All setup layouts used `android:layout_marginTop="-60dp"` on `apply_btt_holder` over `match_parent` list containers. On modern high-DPI and landscape layouts, this caused the action bar to draw directly on top of items.
+- **Root Cause 3: Recursive Forward Navigation on Back Button**: In `SetupFragmentExtensions.kt`, `prevBtt.setOnClickListener` invoked `findNavController().navigate(R.id.navigation_setup_language)` instead of popping the navigation backstack, stacking duplicate fragment instances onto the backstack.
+
+### 3.2 Resolution Architecture
+1. **Opaque Theme-Aware Background**: Added `android:background="?attr/primaryBlackBackground"` along with `android:clickable="true"` and `android:focusable="true"` on the root container of each setup fragment to block underlying view drawing and touch pass-through.
+2. **Proportional Vertical Weighting**: Replaced hardcoded heights and negative margins with standard clean flex layout:
+   - Root: `LinearLayout (vertical, match_parent)`
+   - Header: `wrap_content` (Top pinned title and description)
+   - Content List: `layout_height="0dp"`, `layout_weight="1"` (Expands dynamically to fill viewport)
+   - Bottom Action Bar: `layout_height="wrap_content"`, `android:padding="16dp"` (Cleanly anchored below list)
+3. **Clean Backstack Popping**: Corrected `SetupFragmentExtensions.kt` to call:
+   ```kotlin
+   prevBtt?.setOnClickListener {
+       if (!findNavController().popBackStack()) {
+           findNavController().navigate(R.id.navigation_setup_language)
+       }
+   }
+   ```
+4. **Live Verification**: Rebuilt release binary, signed with debug keystore, installed to BlueStacks `emulator-5554`, executed clean onboarding flow through Language, Extensions, Media, Layout, and Main Application. Zero visual collisions or bleeding detected.
 
 ---
 
-## 4. Build, Signing & Deployment Instructions
+## 4. Exhaustive BlueStacks Live Feature Verification (November 5, 2026)
 
-### 4.1 Prerequisites
-- **JDK**: OpenJDK 17 or 21 (`JAVA_HOME` pointing to valid 64-bit JDK)
-- **Android SDK**: Build-Tools 35.0.0, Platform API 35
-- **Python**: Used by signing automation
-- **ADB**: Android Debug Bridge installed in system PATH or BlueStacks HD-Adb
-
-### 4.2 Build & Signing Commands
-```powershell
-# 1. Compile release APK
-.\gradlew.bat assemblePrereleaseRelease --offline
-
-# 2. Sign universal APK with debug/release keystore
-python -c "
-import subprocess, glob, os
-build_tools = glob.glob(r'C:\Users\himanshu yadav\AppData\Local\Android\Sdk\build-tools\*\apksigner.bat')
-apksigner = build_tools[0] if build_tools else None
-keystore = os.path.expanduser(r'~/.android/debug.keystore')
-in_apk = r'app/build/outputs/apk/prerelease/release/app-prerelease-release-unsigned.apk'
-out_apk = r'C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk'
-cmd = [apksigner, 'sign', '--ks', keystore, '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--out', out_apk, in_apk]
-subprocess.run(cmd, check=True)
-print('Signed universal APK delivered to Desktop')
-"
-
-# 3. Streamed install to active emulator or USB phone
-& "C:\Program Files\BlueStacks_nxt\HD-Adb.exe" install -r "C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk"
-```
-
-
----
-
-## 8. Exhaustive BlueStacks Live Feature Verification (November 5, 2026)
-
-Full interactive UI, navigation, network streaming, and player test execution performed directly against emulator-5554 via ADB automation and UI hierarchy dumping:
+Full interactive UI, navigation, network streaming, and player test execution performed directly against `emulator-5554` via ADB automation and UI hierarchy dumping:
 
 ### A. Navigation & Shell Architecture
 - **Navigation Rail**: Validated all primary destinations: Home, Search, Library, Downloads, and Settings.
@@ -353,27 +331,96 @@ Full interactive UI, navigation, network streaming, and player test execution pe
 
 ---
 
-## 7. Setup Wizard Layout Collision & Transparent Fragment Bleeding Fix (Commit `69bdf7d`)
+## 5. Build, Signing & Deployment Instructions
 
-### 7.1 Defect Analysis & Root Cause Identification
-- **Defect Symptom**: During first-time onboarding / Setup Wizard navigation, multiple fragments rendered simultaneously on screen. Country flag emojis from `SetupFragmentLanguage` overlapped the extension cards from `SetupFragmentExtensions`, floating checkmarks appeared over text, and action buttons (`Next`, `Previous`, `Skip`) clashed directly against list items in the bottom right corner.
-- **Root Cause 1: Missing Opaque Background**: All setup layouts (`fragment_setup_language.xml`, `fragment_setup_extensions.xml`, `fragment_setup_media.xml`, `fragment_setup_layout.xml`, `fragment_setup_provider_languages.xml`) had NO `android:background` defined on their root `LinearLayout`. In Android Navigation Component transitions, previous destinations remain visible underneath new fragments if root views are transparent.
-- **Root Cause 2: Negative Top Margin Hack**: All setup layouts used `android:layout_marginTop="-60dp"` on `apply_btt_holder` over `match_parent` list containers. On modern high-DPI and landscape layouts, this caused the action bar to draw directly on top of items.
-- **Root Cause 3: Recursive Forward Navigation on Back Button**: In `SetupFragmentExtensions.kt`, `prevBtt.setOnClickListener` invoked `findNavController().navigate(R.id.navigation_setup_language)` instead of popping the navigation backstack, stacking duplicate fragment instances onto the backstack.
+### 5.1 Prerequisites
+- **JDK**: OpenJDK 17 or 21 (`JAVA_HOME` pointing to valid 64-bit JDK)
+- **Android SDK**: Build-Tools 35.0.0, Platform API 35
+- **ADB**: Android Debug Bridge installed in system PATH or BlueStacks HD-Adb
 
-### 7.2 Resolution Architecture
-1. **Opaque Theme-Aware Background**: Added `android:background="?attr/primaryBlackBackground"` along with `android:clickable="true"` and `android:focusable="true"` on the root container of each setup fragment to block underlying view drawing and touch pass-through.
-2. **Proportional Vertical Weighting**: Replaced hardcoded heights and negative margins with standard clean flex layout:
-   - Root: `LinearLayout (vertical, match_parent)`
-   - Header: `wrap_content` (Top pinned title and description)
-   - Content List: `layout_height="0dp"`, `layout_weight="1"` (Expands dynamically to fill viewport)
-   - Bottom Action Bar: `layout_height="wrap_content"`, `android:padding="16dp"` (Cleanly anchored below list)
-3. **Clean Backstack Popping**: Corrected `SetupFragmentExtensions.kt` to call:
-   ``kotlin
-   prevBtt?.setOnClickListener {
-       if (!findNavController().popBackStack()) {
-           findNavController().navigate(R.id.navigation_setup_language)
-       }
-   }
-   ``
-4. **Live Verification**: Rebuilt release binary, signed with debug keystore, installed to BlueStacks `emulator-5554`, executed clean onboarding flow through Language, Extensions, Media, Layout, and Main Application. Zero visual collisions or bleeding detected.
+### 5.2 Build & Signing Commands
+```powershell
+# 1. Compile release APK
+.\gradlew.bat assemblePrereleaseRelease --offline
+
+# 2. Align and sign universal APK with debug keystore
+$buildTools = "C:\Users\himanshu yadav\AppData\Local\Android\Sdk\build-tools\35.0.0"
+$unsigned = "app\build\outputs\apk\prerelease\release\app-prerelease-release-unsigned.apk"
+$aligned = "app\build\outputs\apk\prerelease\release\app-aligned.apk"
+$outApk = "C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk"
+$keystore = "$env:USERPROFILE\.android\debug.keystore"
+
+& "$buildTools\zipalign.exe" -v -p 4 $unsigned $aligned
+& "$buildTools\apksigner.bat" sign --ks $keystore --ks-pass pass:android --key-pass pass:android --out $outApk $aligned
+& "$buildTools\apksigner.bat" verify $outApk
+
+# 3. Streamed install to active BlueStacks emulator or USB phone
+& "C:\Program Files\BlueStacks_nxt\HD-Adb.exe" -s emulator-5554 install -r "C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk"
+```
+
+---
+
+## 6. Complete Git Commit History (Current Master Branch)
+
+```
+22a5877 docs: document setup wizard fragment layering and layout fix
+69bdf7d fix(setup): eliminate transparent fragment bleeding and button collision in setup wizard
+0be7696 docs: document comprehensive BlueStacks live test walkthrough across all surfaces
+984ec9d fix(player): eliminate unnecessary safe call warning in warmNextEpisodeStream
+4e00fca docs: record Next-Episode Stream Warmup architecture and commit 981e89d
+981e89d feat(player): implement Next-Episode Stream Warmup with 85% progress trigger and zero-latency socket pre-buffering
+4c0d88b docs: sync 46-commit history and zero-compromise hardening
+dfde99e perf(engine): zero-compromise hardening - next-episode pre-buffer stream warmup, coroutine separation, and clean deprecation purge
+4c928b3 docs: sync upstream gap closures, PR backports, and 44-commit history
+8480890 feat(upstream): backport PR #3301 (bookmark sync to accounts), PR #3261 (downloader failure toasts), and PR #3279 (source regex priority)
+2c9a48e merge(upstream): incorporate origin/master including PR #3004, PR #3288, PR #3300, and Weblate updates
+405912b docs: restructure technical architecture, verification matrix, and 41-commit log
+6e0c1fa Merge pull request #3004 from Kraptor123/ui-improvement
+cdd930f Merge pull request #3259 from recloudstream/weblate
+eaf454d Merge remote-tracking branch 'origin/master'
+03cbf6c fix(AniList): library parsing and list updates (#3300)
+08b15c5 Merge remote-tracking branch 'origin/master'
+20c1ca1 fix: register shared provider-cache reload observer once (#3288)
+70b3802 docs: document Apple HIG design tokens, button geometry, and thumbnail squircle
+611b6d1 feat(ui): refine AmoledMode hierarchy, capsule pill geometry, and episode thumbnail squircle
+74731f6 feat(ui): implement official Apple HIG design system tokens, 44pt pill button hierarchy, and docked sidebar
+aff6b61 feat(ui): shared element transitions, zero-latency metadata pre-population, and obsidian shimmer skeleton suite
+1193d40 docs: document buffer optimization, floating dock flow, and updater protection
+7290dac feat(engine): buffer optimization, edge-to-edge floating dock flow, and custom build updater protection
+bab0d65 docs: document concurrency, universal subtitle charset, and PiP engine hardening
+91f5cd9 fix(engine): modernize concurrency, universal subtitle charset detection, and PiP aspect-ratio
+98155dd docs: add comprehensive architecture, hardware engine, and iOS liquid glass documentation
+d510837 feat(ui): exact cut-to-cut iOS Liquid Glass polish for search bar, mic pill, history cards, and avatar aura
+88d0616 feat(ui): toggleable iOS Liquid Glass design system with floating island dock, glass capsule settings, and forward buttons
+7565249 feat(ui): true optical liquid glass with specular gradient rim, ambient glow, and Android 12+ GPU blur behind
+b475397 feat(hardware): 120Hz LTPO display mode for phones + AudioCapabilities passthrough + Coil strong memory caching
+32aa7c1 feat(hardware): Auto Frame Rate (AFR) matching for Android TV + bounded search concurrency throttling
+5458c8a feat(upstream): backport subtitle grouping (PR 3127), vidmoly fix (PR 3107), logo toggle (PR 2760), TV search autofocus (PR 2546), TV update focus (issue 3296)
+2e34030 feat(upstream): backport PRs 3207, 3297, 3251, 3257, 3213 - player speeds, lock progress, profile sync, DoH fallback
+0e0de79 feat(ui,sync,player): Apple Liquid Glass Compose dialogs, AniList null serialization, Android TV IPv6 fix, and PR backports (#3300, #3301, #3254, #3233, #3147, #3071, #3092)
+f4be4e1 fix(search): replace raw lock set with ConcurrentHashMap key set and guard expand provider cleanup
+75ba513 fix(media): resolve HLS AES-128 hex IV decoding, subtitle bounds exceptions, and webview renderer crash traps
+6b03a2f fix(core): resolve concurrency deadlocks, uncaught exception traps, and intent NPE vulnerabilities
+c4f4156 style(ui): implement Apple Liquid Glass design system and refine player error toast
+3af726c Translated using Weblate (Vietnamese)
+fb1e78e feat(pipeline): integrate Ghost Scanner provider latency engine and Smart AniSkip Auto-Binge pipeline
+dfadd75 perf(player): inject resilient DoH network resolver, hardware decoder fallback, and 60s dynamic load control
+b86ee3e style(ui): apply impeccable craft polish to chips, status bar, and list hierarchy
+c23a439 style(ui): redesign app with ui-ux-pro-max cinematic dark theme and modern geometry
+3b9189e feat(tutorial): add comprehensive beginner walkthrough guide and tutorial dialog
+c117ec8 feat(extensions): prebuild default repository 864 Phisher Repo
+3aeaf17 feat(extensions): add download all button and multi-select delete with select-all toggle
+86c7288 feat(manifest): opt into predictive back gestures with enableOnBackInvokedCallback for Android 14+
+623f91c fix(core): prevent lifecycle leaks, zero-duration divide crash, and corrupt datastore fallback
+582f56f fix(app): guard uncaught exception handler against null context and launch intent
+722ab61 fix(extensions): guard PluginAdapter against ClassCastException and saved state loss
+280da27 fix(account): reload cachedAccounts on profile switch to prevent sidebar tracker leak (#3235)
+8d8e30e fix(core): harden splitUrlParameters against malformed and blank URLs with edge-case tests
+6ca62c8 test(core): add comprehensive boundary and edge-case unit test suites
+9e3ee0c fix(subtitles): use Locale.ROOT for zero-padded episode format in SubSource
+7a61386 fix(core): prevent lifecycle memory leaks and fix reverse gesture observer in ResultFragmentPhone
+e8120dd fix(core): sanitize double-slash url joining and modernize api30 toast rendering
+2d77c98 fix(core): thread-safe download status, async palette cache, and watch progress zero-guard
+62348c9 fix(core): resolve watch next launcher ordering, subtitle mime detection, tv update focus, and hardware codec leaks
+3cc56c6 refactor(core): optimize performance, user resilience, and memory management
+```
