@@ -188,6 +188,12 @@ object SettingsPlayerScreen : SearchableSettings {
                         icon = painterResource(R.drawable.ic_baseline_skip_next_24),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.player.nextEpisodePreBuffer,
+                        title = stringResource(R.string.next_episode_prebuffer_title),
+                        subtitle = stringResource(R.string.next_episode_prebuffer_desc),
+                        icon = painterResource(R.drawable.skip_next_24px),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = settings.player.autoRotateEnabled,
                         title = stringResource(R.string.auto_rotate_video),
                         subtitle = stringResource(R.string.auto_rotate_video_desc),

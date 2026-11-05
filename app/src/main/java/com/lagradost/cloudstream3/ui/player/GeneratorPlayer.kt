@@ -1875,7 +1875,12 @@ class GeneratorPlayer : FullScreenPlayer() {
 
         }
 
-        if (percentage >= PRELOAD_NEXT_EPISODE_PERCENTAGE && !hasPreloadedNextEpisode && viewModel.hasNextEpisode() == true) {
+        val prebufferEnabled = context?.let { ctx ->
+            PreferenceManager.getDefaultSharedPreferences(ctx)
+                .getBoolean("next_episode_prebuffer_warmup_key", true)
+        } ?: true
+
+        if (prebufferEnabled && percentage >= 85L && !hasPreloadedNextEpisode && viewModel.hasNextEpisode() == true) {
             hasPreloadedNextEpisode = true
             viewModel.preLoadNextLinks()
         }

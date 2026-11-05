@@ -1,5 +1,7 @@
 package com.lagradost.cloudstream3.ui.player
 
+import com.lagradost.cloudstream3.app
+
 import android.util.Log
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
@@ -312,11 +314,18 @@ class PlayerGeneratorViewModel : ViewModel() {
         preloadJob = ioSafe {
             try {
                 safeApiCall {
+                    var warmed = false
                     generator?.generateLinks(
                         sourceTypes = LOADTYPE_INAPP,
                         clearCache = false,
                         isCasting = false,
-                        callback = {},
+                        callback = { videoLink ->
+                            val extractorLink = videoLink.first
+                            if (!warmed && extractorLink != null && extractorLink.url.isNotBlank()) {
+                                warmed = true
+                                warmNextEpisodeStream(extractorLink)
+                            }
+                        },
                         subtitleCallback = {},
                         offset = nextIndex
                     )
@@ -324,6 +333,37 @@ class PlayerGeneratorViewModel : ViewModel() {
             } catch (t: Throwable) {
                 logError(t)
             }
+        }
+    }
+
+    private fun warmNextEpisodeStream(link: ExtractorLink) {
+        try {
+            Log.i(TAG, "warmNextEpisodeStream: Warming CDN connection for ${link.name} (${link.url})")
+            val requestBuilder = okhttp3.Request.Builder()
+                .url(link.url)
+                .header("Range", "bytes=0-262143")
+            link.headers.forEach { (k, v) ->
+                requestBuilder.header(k, v)
+            }
+            if (!link.referer.isNullOrBlank()) {
+                requestBuilder.header("Referer", link.referer)
+            }
+            val request = requestBuilder.build()
+            val call = app.baseClient.newCall(request)
+            val response = call.execute()
+            response.body?.byteStream()?.use { stream ->
+                val buf = ByteArray(8192)
+                var bytesRead = 0
+                while (bytesRead < 65536) {
+                    val r = stream.read(buf)
+                    if (r <= 0) break
+                    bytesRead += r
+                }
+                Log.d(TAG, "warmNextEpisodeStream: Pre-warmed $bytesRead bytes into connection pool")
+            }
+            response.close()
+        } catch (t: Throwable) {
+            Log.d(TAG, "warmNextEpisodeStream non-fatal warmup exception: ${t.message}")
         }
     }
 
