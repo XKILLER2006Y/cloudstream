@@ -95,7 +95,9 @@ class SetupFragmentExtensions : BaseFragment<FragmentSetupExtensionsBinding>(
                 }
 
                 prevBtt.setOnClickListener {
-                    findNavController().navigate(R.id.navigation_setup_language)
+                    if (!findNavController().popBackStack()) {
+                        findNavController().navigate(R.id.navigation_setup_language)
+                    }
                 }
             }
         }

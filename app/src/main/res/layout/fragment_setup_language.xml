@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="match_parent"
     android:id="@+id/setup_root"
+    android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="?attr/primaryBlackBackground"
+    android:clickable="true"
+    android:focusable="true"
     android:orientation="vertical">
 
     <LinearLayout
@@ -21,6 +24,7 @@
             android:layout_height="wrap_content"
             android:layout_margin="20dp"
             android:gravity="center"
+            android:textColor="?attr/textColor"
             android:text="@string/app_language"
             android:textSize="18sp" />
     </LinearLayout>
@@ -28,9 +32,8 @@
     <ListView
         android:id="@+id/listview1"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_rowWeight="1"
-        android:layout_marginBottom="60dp"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:nextFocusLeft="@id/skip_btt"
         android:nextFocusRight="@id/next_btt"
         android:paddingTop="10dp"
@@ -40,10 +43,10 @@
     <LinearLayout
         android:id="@+id/apply_btt_holder"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:layout_gravity="bottom"
-        android:layout_marginTop="-60dp"
-        android:gravity="bottom|end"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:gravity="center_vertical|end"
         android:orientation="horizontal">
 
         <com.google.android.material.button.MaterialButton
@@ -58,11 +61,11 @@
             style="@style/BlackButton"
             android:layout_width="wrap_content"
             android:layout_gravity="center_vertical|end"
+            android:layout_marginStart="8dp"
             android:text="@string/skip_setup">
 
             <requestFocus />
         </com.google.android.material.button.MaterialButton>
     </LinearLayout>
-
 
 </LinearLayout>
