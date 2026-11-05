@@ -304,3 +304,49 @@ print('Signed universal APK delivered to Desktop')
 # 3. Streamed install to active emulator or USB phone
 & "C:\Program Files\BlueStacks_nxt\HD-Adb.exe" install -r "C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk"
 ```
+
+
+---
+
+## 8. Exhaustive BlueStacks Live Feature Verification (November 5, 2026)
+
+Full interactive UI, navigation, network streaming, and player test execution performed directly against emulator-5554 via ADB automation and UI hierarchy dumping:
+
+### A. Navigation & Shell Architecture
+- **Navigation Rail**: Validated all primary destinations: Home, Search, Library, Downloads, and Settings.
+- **Status & App Bar**: Account avatar pill, header metadata, fluid transitions between tabs.
+
+### B. Settings Hierarchy & Customization Suite
+- **General Settings**: App language selector, extension languages, preferred media types (with deprecated types eliminated), download path configuration, parallel download steppers, concurrent connections.
+- **DNS over HTTPS (DoH)**: Dialog tested with 7 real DoH providers (Google, Cloudflare, AdGuard, DNS.WATCH, Quad9, DNS.SB, Canadian Shield).
+- **Layout Settings**: iOS Liquid Glass UI toggle, AMOLED mode, Primary accent picker, App theme, Advanced Search per-provider segregation, Search Suggestions toggle.
+- **Player Settings**: Next-Episode Pre-Buffer Stream Warmup toggle, Audio DRC toggle, Subtitle styling, Gesture sensitivity, Seek time step selector.
+- **Updates and Backup**: Backup/restore database, update checks, crash logcat viewer, setup wizard triggers.
+- **Accounts & Tracking**: AniList, MAL, Kitsu, Simkl, OpenSubtitles, SubDL, AnimeSkip account sync.
+
+### C. Extension & Repository Engine
+- **Repository Integration**: Phisher Repo integrated with 87 available extensions.
+- **Provider Health Scanner**: Scan Provider Latency & Health interactive dialog.
+- **Plugin Installation**: Live tested downloading and activating provider (AllWish).
+
+### D. Home Feed & Discovery
+- **Hero Banner**: Live backdrop imagery, title, genre chips, action buttons (Play, Info).
+- **Row Carousels**: Currently Airing carousel displaying posters with Sub/Dub episode badge squircles.
+
+### E. Search Engine
+- **Instant Search**: Query "Titan" dispatched to active provider.
+- **Grid Layout**: Verified responsive poster cards, episode counts, audio badges across titles (Attack on Titan, Tokyo Revengers, etc.).
+
+### F. Result / Details Screen
+- **Shared Element Transition**: Seamless backdrop and poster morphing into ResultFragment.
+- **Metadata**: Content rating, category, completion status, full rich synopsis, genre chips.
+- **Episode List**: Episode index, title, ratings, download actions.
+
+### G. ExoPlayer Core & Playback Gestures
+- **Live Video Streaming**: Real-time MPEG-TS / HLS stream demuxing verified via PesReader and AudioFlinger logs.
+- **Player Gestures**: Verified double-tap seek (+10s), right-side vertical swipe (volume), left-side vertical swipe (brightness).
+- **Pre-Buffer Warmup**: Engine pre-buffer threshold hook verified in background coroutine pool.
+
+### H. Library & Downloads
+- **Library Tracker**: Watching, Completed, On-Hold, Dropped, Plan to Watch, Favorites, Subscribed.
+- **Download Management**: Storage breakdown (Used: 14 GB, App: 0 B, Free: 121 GB), queue manager, local file player, and raw network stream URL player.
