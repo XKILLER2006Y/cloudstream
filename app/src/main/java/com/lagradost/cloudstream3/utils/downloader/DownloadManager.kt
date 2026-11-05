@@ -1248,13 +1248,15 @@ object VideoDownloadManager {
             metadata.type = DownloadType.IsDone
             return@withContext DOWNLOAD_SUCCESS
         } catch (e: IOException) {
-            // some sort of IO error, this should not happened
+            // some sort of IO error, this usually happens when storage access is revoked
             // we just rethrow it
+            main { showToast(R.string.error_file_io_toast) }
             logError(e)
             throw e
         } catch (t: Throwable) {
             // some sort of network error, will error
             logError(t)
+            main { showToast(R.string.error_file_unknown_toast) }
             // note that when failing we don't want to delete the file,
             // only user interaction has that power
             metadata.type = DownloadType.IsFailed
@@ -1832,6 +1834,9 @@ object VideoDownloadManager {
                         isCompleted = true
                         break
                     } else if (!connectionResult.tryNext || index >= item.links.lastIndex) {
+                        if (connectionResult == DOWNLOAD_INVALID_INPUT) {
+                            main { showToast(R.string.error_file_invalid_toast) }
+                        }
                         isFailed = true
                         break
                     }

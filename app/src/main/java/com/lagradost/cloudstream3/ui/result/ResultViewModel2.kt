@@ -821,6 +821,8 @@ class ResultViewModel2 : ViewModel() {
      */
     private fun syncWatchStatus(syncData: Map<String, String>?, status: WatchType) = ioSafe {
         if (syncData.isNullOrEmpty()) return@ioSafe
+        val ctx = context ?: return@ioSafe
+        if (!com.lagradost.cloudstream4.AppSettings(ctx).security.syncBookmarks.get()) return@ioSafe
         // WatchType.NONE and SyncWatchType.NONE have different internal ids
         val syncStatus = if (status == WatchType.NONE) SyncWatchType.NONE
         else SyncWatchType.fromInternalId(status.internalId)

@@ -29,6 +29,59 @@ class SourcePriorityDialog(
         setContentView(binding.root)
         fixSystemBarsPadding(binding.root)
 
+        val ctx = binding.root.context
+        val regexInput = com.google.android.material.textfield.TextInputEditText(ctx).apply {
+            hint = ctx.getString(R.string.source_regex_hint)
+            setText(QualityDataHelper.getProfileSetting(profile.id, ProfileSettings.SourceRegex))
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            textSize = 14f
+            maxLines = 1
+            isSingleLine = true
+            isFocusable = true
+        }
+        val priorityText = android.widget.TextView(ctx).apply {
+            text = QualityDataHelper.getProfileSetting(profile.id, ProfileSettings.SourceRegexPriority).toString()
+            gravity = android.view.Gravity.CENTER
+            minWidth = (36 * ctx.resources.displayMetrics.density).toInt()
+            textSize = 14f
+            setTextColor(ctx.getColor(R.color.white))
+        }
+        val minusBtn = android.widget.ImageView(ctx).apply {
+            setImageResource(com.lagradost.cloudstream3.R.drawable.ic_baseline_remove_24)
+            background = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless)).getDrawable(0)
+            setPadding(8, 8, 8, 8)
+            isFocusable = true
+            setOnClickListener {
+                val v = (priorityText.text.toString().toIntOrNull() ?: 0) - 1
+                priorityText.text = v.coerceAtLeast(0).toString()
+            }
+        }
+        val plusBtn = android.widget.ImageView(ctx).apply {
+            setImageResource(com.lagradost.cloudstream3.R.drawable.ic_baseline_add_24)
+            background = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless)).getDrawable(0)
+            setPadding(8, 8, 8, 8)
+            isFocusable = true
+            setOnClickListener {
+                val v = (priorityText.text.toString().toIntOrNull() ?: 0) + 1
+                priorityText.text = v.toString()
+            }
+        }
+        val regexRow = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(
+                (12 * ctx.resources.displayMetrics.density).toInt(),
+                (8 * ctx.resources.displayMetrics.density).toInt(),
+                (12 * ctx.resources.displayMetrics.density).toInt(),
+                (4 * ctx.resources.displayMetrics.density).toInt()
+            )
+            addView(regexInput)
+            addView(minusBtn)
+            addView(priorityText)
+            addView(plusBtn)
+        }
+        binding.sortSourcesHolder.addView(regexRow, 1)
+
         binding.apply {
             profileTextEditable.setText(
                 QualityDataHelper.getProfileName(profile.id).asString(context)
@@ -77,6 +130,17 @@ class SourcePriorityDialog(
 
                 qualityAdapter?.submitList(qualities.sortedBy { -it.priority })
                 sourcesAdapter?.submitList(sources.sortedBy { -it.priority })
+
+                val pattern = regexInput.text.toString().trim()
+                if (pattern.isNotEmpty()) {
+                    val joined = pattern.split(",").map { it.trim() }.filter { it.isNotEmpty() }.joinToString("|")
+                    if (runCatching { Regex(joined, RegexOption.IGNORE_CASE) }.isFailure) {
+                        android.widget.Toast.makeText(ctx, ctx.getString(R.string.source_regex_invalid), android.widget.Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                }
+                QualityDataHelper.setProfileSetting(profile.id, ProfileSettings.SourceRegex, pattern)
+                QualityDataHelper.setProfileSetting(profile.id, ProfileSettings.SourceRegexPriority, priorityText.text.toString().toIntOrNull() ?: 0)
 
                 val savedProfileName = profileTextEditable.text.toString()
                 if (savedProfileName.isBlank()) {
