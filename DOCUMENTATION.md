@@ -424,3 +424,34 @@ e8120dd fix(core): sanitize double-slash url joining and modernize api30 toast r
 62348c9 fix(core): resolve watch next launcher ordering, subtitle mime detection, tv update focus, and hardware codec leaks
 3cc56c6 refactor(core): optimize performance, user resilience, and memory management
 ```
+
+
+---
+
+## 9. Full Audit Remediation: Security, Concurrency & Crash Hardening (Commit `c710dc5`)
+
+Following a comprehensive 112,387 LOC audit across all 530 source files (`AUDIT.md`), all 17 identified P1 defect vectors and high-risk P2 vectors were systematically remediated:
+
+### 9.1 Transport & Network Security
+1. **HLS & Downloader TLS Verification (SEC-001 & SEC-002)**: Removed `verify = false` from `M3u8Helper.kt` (lines 139, 240, 291, 351) and `DownloadManager.kt` (lines 822, 899, 927). Enabled strict certificate chain validation across all video segments, AES decryption keys, and media streams.
+2. **Provider Health Scanner TLS (SEC-003)**: Set `verify = true` in `GhostScanner.kt:64` to prevent MITM manipulation of provider rankings and latency metrics.
+3. **RCE Elimination in WebviewFragment (SEC-004)**: Completely stripped `RepoApi` and `addJavascriptInterface(RepoApi(activity), "RepoApi")`. Web pages loaded in the WebView can no longer invoke arbitrary repository installations or execute remote code in-process.
+4. **FileProvider External Root Lock (SEC-006)**: Replaced `<external-path name="external" path="." />` in `provider_paths.xml` with isolated `<external-path name="downloads" path="Download" />` and `<external-path name="movies" path="Movies" />` boundaries, eliminating arbitrary external storage leakage.
+5. **App Data Backup Lockdown (SEC-007)**: Set `android:allowBackup="false"` in `AndroidManifest.xml`, preventing extraction of stored tokens and auth keys via local ADB or cloud backup services.
+
+### 9.2 Coroutine Concurrency & Structured Cancellation
+1. **Uncaught CancellationException Propagation (CON-002 & CON-005)**: Hardened `safe`, `safeAsync`, and `launchSafe` in `ArchComponentExt.kt` along with `ioWorkSafe` in `Coroutines.kt` and `pingProvider` in `GhostScanner.kt` to rethrow `CancellationException` before generic error logging. Cancelled coroutines now terminate promptly when ViewModels and Fragments detach.
+2. **Data Race Elimination in Provider Scanner (CON-004)**: Migrated `var completed = 0` in `GhostScanner.scanAll` to `AtomicInteger(0)`. Progress notifications are dispatched safely on the main thread via `withContext(Dispatchers.Main)`.
+3. **Supervisor Scopes for Background Coroutines (CON-001)**: Injected `SupervisorJob()` into `CoroutineScope(Dispatchers.Main + SupervisorJob())` and `CoroutineScope(workerDispatcher + SupervisorJob())` in `Coroutines.kt`. Child exceptions no longer cancel entire shared dispatcher contexts.
+
+### 9.3 Scraper & API Crash Traps
+1. **MAL OAuth Token Refresh Hardening (CRS-012)**: Replaced raw non-null assertions (`payload!!`, `sanitizer["state"]!!`, `sanitizer["code"]!!`, `urlToId` `!!`, `allTitles[id]!!`) with defensive null-checks in `MALApi.kt`. Guarded against missing refresh tokens on subsequent OAuth refreshes.
+2. **Regex Group Parsing & Unshortener Crash Protection (CRS-010, LOG-014, LOG-015, LOG-016)**: Updated `UnshortenUrl.kt` to extract `.groupValues[1]` instead of entire `.value` strings. Replaced `"non trovato"` URL return with safe fallback, guarded `selectFirst("a")`, and fixed `unshortenUprot` URL capture.
+3. **String Bounds Checking in Videa Extractor (CRS-009)**: Added length and index boundary checks to `generateTokens` in `Videa.kt`, preventing `StringIndexOutOfBoundsException` on mutated tokens.
+4. **PercentageCropImageView Fallbacks (CRS-011)**: Replaced `mCropYCenterOffsetPct!!` with `mCropYCenterOffsetPct ?: 0f` to prevent crashes when XML attributes are omitted.
+5. **Evoload & Userload Scraper Guards (CRS-002 & CRS-003)**: Replaced fragile indexed splits with `contains()`, `firstOrNull()`, and `substringBefore/After` in `Evolaod.kt` and `Userload.kt`.
+
+### 9.4 Lifecycle & Battery Optimization
+1. **120Hz LTPO Display Mode Restoration (LOG-001)**: Wired `restoreDefaultRefreshRate()` into `MainActivity.onPause()` to reset `preferredDisplayModeId = 0` and `preferredRefreshRate = 0f` when backgrounded, preserving battery life across the device.
+2. **Signed Token Log Sanitization (LOG-002)**: Stripped sensitive signed tokens and query strings from `warmNextEpisodeStream` log output in `PlayerGeneratorViewModel.kt`.
+3. **Player Generator Eviction (LOG-005)**: Added UUID cleanup in `GeneratorPlayer.onDestroy()` to remove detached `VideoGenerator` instances from companion memory maps upon playback exit.
