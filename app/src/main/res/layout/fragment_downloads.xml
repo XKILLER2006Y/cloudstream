@@ -356,7 +356,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginBottom="50dp"
+        android:layout_marginBottom="@dimen/fab_margin_bottom"
         android:orientation="vertical">
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -375,6 +375,7 @@
         <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
             android:id="@+id/download_stream_button"
             style="@style/ExtendedFloatingActionButton"
+            android:layout_marginBottom="0dp"
             android:contentDescription="@string/stream"
             android:text="@string/stream"
             android:textColor="?attr/textColor"

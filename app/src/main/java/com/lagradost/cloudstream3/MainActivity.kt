@@ -1330,7 +1330,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                         height = 62.toPx
                         view.layoutParams = this
                     }
-                    WindowInsetsCompat.CONSUMED
+                    insets
                 }
                 (navHostFragment.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.apply {
                     bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
