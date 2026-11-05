@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Elevated Active Navigation Capsule - Ambient Shadow -->
+    <item
+        android:left="1dp"
+        android:right="1dp"
+        android:top="2dp"
+        android:bottom="0dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <solid android:color="#40000000" />
+        </shape>
+    </item>
+
+    <!-- Translucent Smoked Glass Core Surface -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#33FFFFFF"
+                android:centerColor="#14FFFFFF"
+                android:endColor="#05FFFFFF"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="#47FFFFFF" />
+        </shape>
+    </item>
+
+    <!-- Top Rim Specular Highlight Catch -->
+    <item
+        android:left="4dp"
+        android:right="4dp"
+        android:top="1dp"
+        android:bottom="20dp">
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="20dp"
+                android:topRightRadius="20dp"
+                android:bottomLeftRadius="0dp"
+                android:bottomRightRadius="0dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#66FFFFFF"
+                android:endColor="#00FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>
