@@ -624,8 +624,8 @@ Certified via a 3-stage independent verification gate (`reviewer_1`, `reviewer_2
 
 ### 15.2 UI & Navigation Verification
 1. **Apple Liquid Glass Navigation Dock**:
-   - Verified floating glass navigation dock rendered at bounds `[36,1686][1044,1779]`.
-   - Verified 5 tab destinations: `Home` (`[36,1686][238,1779]`), `Search` (`[238,1686][440,1779]`), `Library` (`[440,1686][642,1779]`), `Downloads` (`[642,1686][843,1779]`), `Settings` (`[843,1686][1044,1779]`).
+   - Verified floating glass navigation dock rendered at bounds `[48,1768][1032,1892]`.
+   - Verified 5 tab destinations: `Home` (`[48,1768][245,1892]`), `Search` (`[245,1768][441,1892]`), `Library` (`[441,1768][638,1892]`), `Downloads` (`[638,1768][836,1892]`), `Settings` (`[836,1768][1032,1892]`).
    - Verified glass translucency, specular border highlights, active pill indicator, and touch feedback.
 2. **Onboarding & Setup Flow**:
    - Successfully traversed setup wizard screens (`SetupFragmentExtensions` and `SetupFragmentMedia`).
@@ -634,15 +634,25 @@ Certified via a 3-stage independent verification gate (`reviewer_1`, `reviewer_2
    - Zero unhandled exceptions or ANRs logged across live execution session.
    - 5-second rapid crash guard operational in `CloudStreamApp.kt:ExceptionHandler`.
 
+### 15.3 Smart UI Overlap Remediation & Dock Clearance (Commit `5645ee3`)
+- **Root Cause**: When `navHostFragment` was expanded to `bottomToBottom = PARENT_ID` for edge-to-edge content scrolling behind the floating glass dock, all fixed-bottom buttons (FABs, action stacks, bottom app bars) pinned to screen bottom (`16dp` margin) were colliding with and obscuring the bottom navigation dock icons.
+- **Architectural Fixes**:
+  1. **Floating Action Button Style (`ExtendedFloatingActionButton`)**: Configured `android:layout_marginBottom="@dimen/fab_margin_bottom"` (96dp in portrait, 16dp in landscape via `values-land/dimens.xml`), creating an intentional 40px (20dp) vertical breathing gap above the floating dock. Verified `home_api_fab` bounds changed from `[876,1692][1056,1776]` (direct overlap on Settings) to `[808,1616][1048,1728]` (floats gracefully above the dock).
+  2. **Search Fragment**: Added `paddingBottom="100dp"` and `clipToPadding="false"` across `search_autofit_results`, `search_master_recycler`, and `search_history_recycler`, ensuring all results scroll fully into view above the dock.
+  3. **Library Fragment**: Adjusted ViewPager2 `paddingBottom="100dp"` and reset container `marginBottom="0dp"`, enabling `sort_fab` and `library_random` to float at 96dp without double-padding.
+  4. **Downloads Fragment**: Updated action stack LinearLayout `marginBottom="@dimen/fab_margin_bottom"` (96dp) and reset button `marginBottom="0dp"`.
+  5. **Extensions Fragment**: Added `@dimen/bottom_bar_dock_margin` (76dp) to `plugin_storage_appbar` and adjusted recycler `layout_marginBottom="160dp"` so storage metrics and the "Add Repository" button sit cleanly above the dock.
+  6. **WindowInsets Dispatch**: Changed `MainActivity.kt` insets listener from `WindowInsetsCompat.CONSUMED` to `insets`, preventing child fragments and dialogs from having system insets suppressed.
+
 ---
 
 ## 16. Final Deployment Sign-Off Matrix
 
 | Deliverable | Location | Status | Checksum / Size |
 |---|---|---|---|
-| **Signed Universal Release APK** | `C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk` | **VERIFIED & SIGNED** | `76,163,879 bytes` (v1/v2/v3 signatures active) |
+| **Signed Universal Release APK** | `C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk` | **VERIFIED & SIGNED** | `76,155,687 bytes` (v1/v2/v3 signatures active) |
 | **Comprehensive Master Audit Report** | `ISSUES.md` | **VERIFIED & CERTIFIED** | 51 issues cataloged, 28 core issues remediated |
-| **Complete Technical Specification** | `DOCUMENTATION.md` | **FINALIZED** | Complete multiplatform & architecture record |
+| **Complete Technical Specification** | `DOCUMENTATION.md` | **FINALIZED** | Complete multiplatform spec, Apple Liquid Glass architecture, BlueStacks 5 sign-off |
 | **Automated Unit Test Suite** | `:library:jvmTest` + `:app:testPrereleaseDebugUnitTest` | **100% PASS** | 604 tests passed, 0 failed, 0 errors |
-| **Live Emulator Execution** | BlueStacks 5 (`127.0.0.1:5555`) | **VERIFIED** | Live rendering, navigation dock, zero crashes |
+| **Live Emulator Execution** | BlueStacks 5 (`127.0.0.1:5555`) | **VERIFIED** | Live rendering, zero overlap, navigation dock, zero crashes |
 
