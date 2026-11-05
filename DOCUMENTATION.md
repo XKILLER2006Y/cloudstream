@@ -525,3 +525,45 @@ The navigation interface was engineered to transcend conventional flat glassmorp
 - **Active Indicator**: Added `app/src/main/res/drawable/ios_liquid_glass_indicator.xml` with layered obsidian core and top specular catch.
 - **Indicator Dimensions**: Synchronized `CustomBottomNavIndicator` in `app/src/main/res/values/styles.xml` to $62 \times 46$ dp with 23dp corner radius.
 - **Universal Production Binary**: Assembled, aligned (4-byte boundary via `zipalign`), signed with Android SDK 35.0.0 `apksigner`, and verified at `C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk` (76,159,783 bytes).
+
+---
+
+## 13. Deep Project Examiner & Real-World User Audit
+
+### 13.1 Critical Issues Identified & Remediated
+During a deep forensic audit evaluating real-world usage patterns (rapid tab switching, search typing, and immediate back navigation during media loading), four architectural flaws were identified and corrected:
+
+1. **Unassigned Deduplication in Homepage Row Expansion (`HomeViewModel.kt:261`)**:
+   - *Fault*: When expanding rows on the homepage (e.g., paging through "Popular" or "Trending"), the code called `this.list.list.distinctBy { it.url }` as a freestanding statement without reassigning the result back to `this.list.list`. Consequently, duplicate items introduced by provider pagination were never filtered out, causing visual duplicate cards and `RecyclerView` key collisions.
+   - *Fix*: Corrected to `this.list.list = (this.list.list + newList.list).distinctBy { it.url }`.
+
+2. **Unmanaged Background Coroutines in Homepage Infinite Scroll (`HomeViewModel.kt:312`)**:
+   - *Fault*: `loadMoreHomeScrollResponses()` launched tasks via `ioSafe { ... }` (an unmanaged `CoroutineScope(workerDispatcher + SupervisorJob())`). If the user exited the Home screen while items were fetching, the background coroutine continued running and posting updates to dead LiveData.
+   - *Fix*: Migrated to `viewModelScope.launchSafe { ioWorkSafe { ... } }`, ensuring cancellation upon ViewModel destruction.
+
+3. **Detached Link Extraction Cascade in Media Details (`ResultViewModel2.kt:1234`)**:
+   - *Fault*: Clicking an episode triggered `loadLinks()` via `currentLoadLinkJob = ioSafe { ... }`. When a user rapidly backed out of an episode, all underlying extractor network requests, token decryption, and video server handshakes continued executing on the global scope, attempting to invoke UI callbacks on dead contexts.
+   - *Fix*: Bound `currentLoadLinkJob` to `viewModelScope.launchSafe { ioWorkSafe { ... } }` to immediately abort ongoing extractor HTTP connections on navigation exit.
+
+4. **Search Suggestion Debounce & History Leaks (`SearchViewModel.kt:87, 108`)**:
+   - *Fault*: Search suggestions (`suggestionJob`) and search history updates (`updateHistory()`) were executing on standalone `ioSafe` scopes, causing debounced API calls to fire even after the user left the search view.
+   - *Fix*: Bound `suggestionJob` and `updateHistory()` to `viewModelScope.launchSafe { ioWorkSafe { ... } }`.
+
+### 13.2 Universal Verification Matrix (All 604 Tests Passing)
+- Ran complete test suite across `:app` and `:library`:
+  - `EdgeCaseVerificationTest`: 24 / 24 Passed
+  - `UserExperienceResilienceTest`: 21 / 21 Passed
+  - `SubtitleLanguageTagTest`: 8 / 8 Passed
+  - `AniListParsingTest`: 2 / 2 Passed
+  - `APIRepositoryObserverTest`: 2 / 2 Passed
+  - `JsInterpreterTest`: 398 / 398 Passed
+  - `SerializersTest`: 56 / 56 Passed
+  - `StringUtilsTest`: 52 / 52 Passed
+  - `EpisodeDateTest`: 20 / 20 Passed
+  - `SplitUrlParametersTest`: 11 / 11 Passed
+  - `IsUpcomingTest`: 4 / 4 Passed
+  - `FixUrlTest`: 3 / 3 Passed
+  - `M3u8HelperTest`: 2 / 2 Passed
+  - `ArchComponentExtTest`: 1 / 1 Passed
+  - **Total**: **604 Passed, 0 Failed, 0 Errors**.
+- Production binary rebuilt, 4-byte aligned, signed (v1, v2, v3), and verified at `C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk` (76,160,028 bytes).

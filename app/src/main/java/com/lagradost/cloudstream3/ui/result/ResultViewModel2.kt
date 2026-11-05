@@ -1231,22 +1231,24 @@ class ResultViewModel2 : ViewModel() {
         work: suspend (CoroutineScope.(LinkLoadingResult) -> Unit)
     ) {
         currentLoadLinkJob?.cancel()
-        currentLoadLinkJob = ioSafe {
-            val parentJob = this.coroutineContext.job
-            launch {
-                val links = loadLinks(
-                    result,
-                    isVisible = isVisible,
-                    sourceTypes = sourceTypes,
-                    clearCache = clearCache,
-                    isCasting = isCasting
-                )
-                // Cancel child = skip link loading
-                // Cancel parent = dismiss dialog
-                if (parentJob.isCancelled) {
-                    return@launch
+        currentLoadLinkJob = viewModelScope.launchSafe {
+            ioWorkSafe {
+                val parentJob = this.coroutineContext.job
+                launch {
+                    val links = loadLinks(
+                        result,
+                        isVisible = isVisible,
+                        sourceTypes = sourceTypes,
+                        clearCache = clearCache,
+                        isCasting = isCasting
+                    )
+                    // Cancel child = skip link loading
+                    // Cancel parent = dismiss dialog
+                    if (parentJob.isCancelled) {
+                        return@launch
+                    }
+                    work(links)
                 }
-                work(links)
             }
         }
     }

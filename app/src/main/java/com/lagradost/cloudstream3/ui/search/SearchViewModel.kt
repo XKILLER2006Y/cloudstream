@@ -19,6 +19,7 @@ import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.ui.home.HomeViewModel
 import com.lagradost.cloudstream3.network.GhostScanner
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
+import com.lagradost.cloudstream3.utils.Coroutines.ioWorkSafe
 import com.lagradost.cloudstream3.utils.DataStoreHelper.currentAccount
 import com.lagradost.cloudstream3.ui.settings.Globals
 import kotlinx.coroutines.Dispatchers
@@ -84,11 +85,13 @@ class SearchViewModel : ViewModel() {
         onGoingSearch = search(query, providersActive, ignoreSettings, isQuickSearch)
     }
 
-    fun updateHistory() = ioSafe {
-        val items = getKeys("$currentAccount/$SEARCH_HISTORY_KEY")?.mapNotNull {
-            getKey<SearchHistoryItem>(it)
-        }?.sortedByDescending { it.searchedAt } ?: emptyList()
-        _currentHistory.postValue(items)
+    fun updateHistory() = viewModelScope.launchSafe {
+        ioWorkSafe {
+            val items = getKeys("$currentAccount/$SEARCH_HISTORY_KEY")?.mapNotNull {
+                getKey<SearchHistoryItem>(it)
+            }?.sortedByDescending { it.searchedAt } ?: emptyList()
+            _currentHistory.postValue(items)
+        }
     }
 
     /**
@@ -105,9 +108,9 @@ class SearchViewModel : ViewModel() {
             return
         }
         
-        suggestionJob = ioSafe {
+        suggestionJob = viewModelScope.launchSafe {
             delay(300) // Debounce
-            val suggestions = SearchSuggestionApi.getSuggestions(query)
+            val suggestions = ioWorkSafe { SearchSuggestionApi.getSuggestions(query) } ?: emptyList()
             _searchSuggestions.postValue(suggestions)
         }
     }
