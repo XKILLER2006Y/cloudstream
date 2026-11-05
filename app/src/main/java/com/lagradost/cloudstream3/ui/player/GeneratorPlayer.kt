@@ -534,8 +534,11 @@ class GeneratorPlayer : FullScreenPlayer() {
         //  setEpisodes(viewModel.getAllMeta() ?: emptyList())
         setPlayerDimen(null)
         setTitle()
-        if (!sameEpisode)
+        if (!sameEpisode) {
             hasRequestedStamps = false
+            hasAutoBingeFiredForEpisode = false
+            hasPreloadedNextEpisode = false
+        }
 
         loadExtractorJob(link.first)
         // load player
@@ -1740,6 +1743,9 @@ class GeneratorPlayer : FullScreenPlayer() {
     override fun nextEpisode() {
         if (viewModel.hasNextEpisode() == true) {
             isNextEpisode = true
+            hasAutoBingeFiredForEpisode = false
+            hasPreloadedNextEpisode = false
+            cancelBingeCountdown()
             rememberEpisodePlaybackSelection()
             releasePlayer()
             viewModel.loadLinksNext()
@@ -1749,6 +1755,9 @@ class GeneratorPlayer : FullScreenPlayer() {
     override fun prevEpisode() {
         if (viewModel.hasPrevEpisode() == true) {
             isNextEpisode = true
+            hasAutoBingeFiredForEpisode = false
+            hasPreloadedNextEpisode = false
+            cancelBingeCountdown()
             rememberEpisodePlaybackSelection()
             releasePlayer()
             viewModel.loadLinksPrev()
@@ -1866,7 +1875,8 @@ class GeneratorPlayer : FullScreenPlayer() {
 
         }
 
-        if (percentage >= PRELOAD_NEXT_EPISODE_PERCENTAGE) {
+        if (percentage >= PRELOAD_NEXT_EPISODE_PERCENTAGE && !hasPreloadedNextEpisode && viewModel.hasNextEpisode() == true) {
+            hasPreloadedNextEpisode = true
             viewModel.preLoadNextLinks()
         }
     }
@@ -2229,6 +2239,7 @@ class GeneratorPlayer : FullScreenPlayer() {
     private var bingeCountdownRunnable: Runnable? = null
     private var bingeCountdownSeconds: Int = 0
     private var hasAutoBingeFiredForEpisode: Boolean = false
+    private var hasPreloadedNextEpisode: Boolean = false
 
     private fun cancelBingeCountdown() {
         val btn = playerBinding?.skipChapterButton

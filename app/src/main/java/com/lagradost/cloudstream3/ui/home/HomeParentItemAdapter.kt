@@ -131,8 +131,7 @@ open class ParentItemAdapter(
             homeChildMoreInfo.text = info.name
             val isLiquid = PreferenceManager.getDefaultSharedPreferences(holder.itemView.context)
                 .getBoolean("ios_liquid_glass_ui_key", true)
-            TextViewCompat.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                homeChildMoreInfo,
+            homeChildMoreInfo.setCompoundDrawablesRelativeWithIntrinsicBounds(
                 null,
                 null,
                 ContextCompat.getDrawable(

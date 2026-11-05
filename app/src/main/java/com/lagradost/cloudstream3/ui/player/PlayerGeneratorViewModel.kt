@@ -300,35 +300,29 @@ class PlayerGeneratorViewModel : ViewModel() {
         return generator?.hasPrev(episodeIndex)
     }
 
+    private var preloadJob: Job? = null
+
     fun preLoadNextLinks() {
-        val id = generator?.getId(episodeIndex)
-        // Do not preload if already loading
-        if (id == currentLoadingEpisodeId) return
+        val nextIndex = episodeIndex + 1
+        if (generator?.hasNext(episodeIndex) != true) return
+        val nextId = generator?.getId(nextIndex)
 
-        Log.i(TAG, "preLoadNextLinks")
-        currentJob?.cancel()
-        currentLoadingEpisodeId = id
-
-        currentJob = viewModelScope.launch {
+        Log.i(TAG, "preLoadNextLinks for index=$nextIndex id=$nextId")
+        preloadJob?.cancel()
+        preloadJob = ioSafe {
             try {
-                if (generator?.hasCache == true && generator?.hasNext(episodeIndex) == true) {
-                    safeApiCall {
-                        generator?.generateLinks(
-                            sourceTypes = LOADTYPE_INAPP,
-                            clearCache = false,
-                            isCasting = false,
-                            callback = {},
-                            subtitleCallback = {},
-                            offset = episodeIndex + 1
-                        )
-                    }
+                safeApiCall {
+                    generator?.generateLinks(
+                        sourceTypes = LOADTYPE_INAPP,
+                        clearCache = false,
+                        isCasting = false,
+                        callback = {},
+                        subtitleCallback = {},
+                        offset = nextIndex
+                    )
                 }
             } catch (t: Throwable) {
                 logError(t)
-            } finally {
-                if (currentLoadingEpisodeId == id) {
-                    currentLoadingEpisodeId = null
-                }
             }
         }
     }

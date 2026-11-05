@@ -304,7 +304,7 @@ object RepositoryManager {
             val tempFile = File.createTempFile(file.name, ".tmp", context.cacheDir)
 
             val response = app.get(convertRawGitUrl(pluginUrl))
-            val body = response.okhttpResponse.body ?: throw java.io.IOException("Empty body")
+            val body = response.okhttpResponse.body
 
             body.byteStream().use { body ->
                 tempFile.outputStream().use { fileSteam ->
