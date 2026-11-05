@@ -351,7 +351,7 @@ class PlayerGeneratorViewModel : ViewModel() {
             val request = requestBuilder.build()
             val call = app.baseClient.newCall(request)
             val response = call.execute()
-            response.body?.byteStream()?.use { stream ->
+            response.body.byteStream().use { stream ->
                 val buf = ByteArray(8192)
                 var bytesRead = 0
                 while (bytesRead < 65536) {
