@@ -1793,6 +1793,10 @@ class GeneratorPlayer : FullScreenPlayer() {
         timestampHideRunnable = null
         ResultFragment.updateUI()
         currentVerifyLink?.cancel()
+        val uuid = arguments?.getString("uuid")
+        if (uuid != null) {
+            generators.remove(uuid)
+        }
         super.onDestroy()
     }
 

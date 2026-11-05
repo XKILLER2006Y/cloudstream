@@ -35,7 +35,9 @@ open class Userload : ExtractorApi() {
 
     private suspend fun decodeVideoJs(text: String): List<String> {
         text.replace("""\s+|/\*.*?\*/""".toRegex(), "")
-        val data = text.split("""+(ﾟДﾟ)[ﾟoﾟ]""")[1]
+        val marker = """+(ﾟДﾟ)[ﾟoﾟ]"""
+        if (!text.contains(marker)) return emptyList()
+        val data = text.split(marker).getOrNull(1) ?: return emptyList()
         val chars = data.split("""+ (ﾟДﾟ)[ﾟεﾟ]+""").drop(1)
         val newchars = chars.map { char ->
             char.replace("(oﾟｰﾟo)", "u")

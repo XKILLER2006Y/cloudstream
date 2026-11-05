@@ -17,7 +17,7 @@ object Coroutines {
     @AnyThread
     fun <T> T.main(@MainThread work: suspend ((T) -> Unit)): Job {
         val value = this
-        return CoroutineScope(Dispatchers.Main).launchSafe {
+        return CoroutineScope(Dispatchers.Main + SupervisorJob()).launchSafe {
             work(value)
         }
     }
@@ -25,7 +25,7 @@ object Coroutines {
     @AnyThread
     fun <T> T.ioSafe(@WorkerThread work: suspend (CoroutineScope.(T) -> Unit)): Job {
         val value = this
-        return CoroutineScope(workerDispatcher).launchSafe {
+        return CoroutineScope(workerDispatcher + SupervisorJob()).launchSafe {
             work(value)
         }
     }
@@ -36,6 +36,8 @@ object Coroutines {
         return withContext(workerDispatcher) {
             try {
                 work(value)
+            } catch (c: CancellationException) {
+                throw c
             } catch (e: Exception) {
                 logError(e)
                 null

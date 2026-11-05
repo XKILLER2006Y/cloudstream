@@ -655,6 +655,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
     override fun onResume() {
         super.onResume()
+        enforceHighRefreshRate()
         afterPluginsLoadedEvent += onAllPluginsLoadedCallback
         setActivityInstance(this)
         try {
@@ -668,6 +669,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
     override fun onPause() {
         super.onPause()
+        restoreDefaultRefreshRate()
         afterPluginsLoadedEvent -= onAllPluginsLoadedCallback
 
         // Start any delayed updates
@@ -2163,6 +2165,19 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     val params = window.attributes
                     params.preferredDisplayModeId = maxMode.modeId
                     params.preferredRefreshRate = maxMode.refreshRate
+                    window.attributes = params
+                }
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun restoreDefaultRefreshRate() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            try {
+                val params = window.attributes
+                if (params.preferredDisplayModeId != 0 || params.preferredRefreshRate != 0f) {
+                    params.preferredDisplayModeId = 0
+                    params.preferredRefreshRate = 0f
                     window.attributes = params
                 }
             } catch (_: Throwable) {}

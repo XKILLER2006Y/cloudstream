@@ -67,13 +67,13 @@ class PercentageCropImageView : androidx.appcompat.widget.AppCompatImageView {
     }
 
     var cropYCenterOffsetPct: Float
-        get() = mCropYCenterOffsetPct!!
+        get() = mCropYCenterOffsetPct ?: 0f
         set(cropYCenterOffsetPct) {
             require(cropYCenterOffsetPct <= 1.0) { "Value too large: Must be <= 1.0" }
             mCropYCenterOffsetPct = cropYCenterOffsetPct
         }
     var cropXCenterOffsetPct: Float
-        get() = mCropXCenterOffsetPct!!
+        get() = mCropXCenterOffsetPct ?: 0f
         set(cropXCenterOffsetPct) {
             require(cropXCenterOffsetPct <= 1.0) { "Value too large: Must be <= 1.0" }
             mCropXCenterOffsetPct = cropXCenterOffsetPct

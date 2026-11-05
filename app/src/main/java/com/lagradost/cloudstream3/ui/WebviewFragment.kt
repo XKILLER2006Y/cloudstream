@@ -52,7 +52,6 @@ class WebviewFragment : BaseFragment<FragmentWebviewBinding>(
         binding.webView.apply {
             WebViewResolver.webViewUserAgent = settings.userAgentString
 
-            addJavascriptInterface(RepoApi(activity), "RepoApi")
             settings.javaScriptEnabled = true
             settings.userAgentString = USER_AGENT
             settings.domStorageEnabled = true
@@ -67,12 +66,5 @@ class WebviewFragment : BaseFragment<FragmentWebviewBinding>(
             Bundle().apply {
                 putString(WEBVIEW_URL, webViewUrl)
             }
-    }
-
-    private class RepoApi(val activity: FragmentActivity?) {
-        @JavascriptInterface
-        fun installRepo(repoUrl: String) {
-            activity?.loadRepository(repoUrl)
-        }
     }
 }

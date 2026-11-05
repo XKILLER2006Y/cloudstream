@@ -338,7 +338,8 @@ class PlayerGeneratorViewModel : ViewModel() {
 
     private fun warmNextEpisodeStream(link: ExtractorLink) {
         try {
-            Log.i(TAG, "warmNextEpisodeStream: Warming CDN connection for ${link.name} (${link.url})")
+            val sanitizedHost = try { android.net.Uri.parse(link.url).host ?: link.name } catch (_: Throwable) { link.name }
+            Log.d(TAG, "warmNextEpisodeStream: Warming CDN connection for ${link.name} ($sanitizedHost)")
             val requestBuilder = okhttp3.Request.Builder()
                 .url(link.url)
                 .header("Range", "bytes=0-262143")
@@ -350,18 +351,18 @@ class PlayerGeneratorViewModel : ViewModel() {
             }
             val request = requestBuilder.build()
             val call = app.baseClient.newCall(request)
-            val response = call.execute()
-            response.body.byteStream().use { stream ->
-                val buf = ByteArray(8192)
-                var bytesRead = 0
-                while (bytesRead < 65536) {
-                    val r = stream.read(buf)
-                    if (r <= 0) break
-                    bytesRead += r
+            call.execute().use { response ->
+                response.body.byteStream().use { stream ->
+                    val buf = ByteArray(8192)
+                    var bytesRead = 0
+                    while (bytesRead < 65536) {
+                        val r = stream.read(buf)
+                        if (r <= 0) break
+                        bytesRead += r
+                    }
+                    Log.d(TAG, "warmNextEpisodeStream: Pre-warmed $bytesRead bytes into connection pool")
                 }
-                Log.d(TAG, "warmNextEpisodeStream: Pre-warmed $bytesRead bytes into connection pool")
             }
-            response.close()
         } catch (t: Throwable) {
             Log.d(TAG, "warmNextEpisodeStream non-fatal warmup exception: ${t.message}")
         }

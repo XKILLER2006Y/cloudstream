@@ -14,6 +14,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.ConcurrentHashMap
 
 enum class ProviderStatusTier {
@@ -61,7 +63,7 @@ object GhostScanner {
             val response = app.get(
                 url = api.mainUrl,
                 timeout = 5000L,
-                verify = false
+                verify = true
             )
             val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
             val isSuccess = response.code in 200..399
@@ -84,6 +86,8 @@ object GhostScanner {
             healthCache[api.name] = health
             setKey(GHOST_SCANNER_FOLDER, api.name, health)
             health
+        } catch (c: CancellationException) {
+            throw c
         } catch (t: Throwable) {
             val health = ProviderHealth(
                 providerName = api.name,
@@ -104,7 +108,7 @@ object GhostScanner {
         onProgress: ((current: Int, total: Int, health: ProviderHealth) -> Unit)? = null
     ): Map<String, ProviderHealth> = withContext(Dispatchers.IO) {
         val semaphore = Semaphore(4)
-        var completed = 0
+        val completed = AtomicInteger(0)
         val total = apis.size
 
         apis.map { api ->
@@ -112,8 +116,12 @@ object GhostScanner {
                 val health = semaphore.withPermit {
                     pingProvider(api)
                 }
-                completed++
-                onProgress?.invoke(completed, total, health)
+                val count = completed.incrementAndGet()
+                if (onProgress != null) {
+                    withContext(Dispatchers.Main) {
+                        onProgress.invoke(count, total, health)
+                    }
+                }
                 health
             }
         }.awaitAll()

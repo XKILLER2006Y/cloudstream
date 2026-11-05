@@ -62,15 +62,16 @@ class MALApi : SyncAPI() {
     )
 
     override suspend fun login(redirectUrl: String, payload: String?): AuthToken? {
-        val payloadData = parseJson<Payload>(payload!!)
+        if (payload == null) return null
+        val payloadData = try { parseJson<Payload>(payload) } catch (_: Throwable) { return null }
         val sanitizer = splitRedirectUrl(redirectUrl)
-        val state = sanitizer["state"]!!
+        val state = sanitizer["state"] ?: return null
 
         if (state != "RequestID${payloadData.requestId}") {
             return null
         }
 
-        val currentCode = sanitizer["code"]!!
+        val currentCode = sanitizer["code"] ?: return null
 
         val token = app.post(
             "$mainUrl/v1/oauth2/token",
@@ -123,7 +124,7 @@ class MALApi : SyncAPI() {
     }
 
     override fun urlToId(url: String): String? =
-        Regex("""/anime/((.*)/|(.*))""").find(url)!!.groupValues.first()
+        Regex("""/anime/((.*)/|(.*))""").find(url)?.groupValues?.firstOrNull()
 
     override suspend fun updateStatus(
         auth: AuthData?,
@@ -363,12 +364,13 @@ class MALApi : SyncAPI() {
     }
 
     override suspend fun refreshToken(token: AuthToken): AuthToken? {
+        val refreshToken = token.refreshToken ?: return null
         val res = app.post(
             "$mainUrl/v1/oauth2/token",
             data = mapOf(
                 "client_id" to key,
                 "grant_type" to "refresh_token",
-                "refresh_token" to token.refreshToken!!,
+                "refresh_token" to refreshToken,
             )
         ).parsed<ResponseToken>()
         return AuthToken(
@@ -577,12 +579,8 @@ class MALApi : SyncAPI() {
             false
         } else {
             val malStatus = parseJson<MalStatus>(res)
-            if (allTitles.containsKey(id)) {
-                val currentTitle = allTitles[id]!!
-                allTitles[id] = MalTitleHolder(malStatus, id, currentTitle.name)
-            } else {
-                allTitles[id] = MalTitleHolder(malStatus, id, "")
-            }
+            val currentTitle = allTitles[id]
+            allTitles[id] = MalTitleHolder(malStatus, id, currentTitle?.name ?: "")
             true
         }
     }

@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.utils.AppDebug
 import com.lagradost.cloudstream3.utils.Coroutines.ioWork
 import com.lagradost.cloudstream3.utils.WorkerThread
 import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -92,6 +93,8 @@ fun <T> normalSafeApiCall(apiCall: () -> T): T? {
 fun <T> safe(apiCall: () -> T): T? {
     return try {
         apiCall.invoke()
+    } catch (c: CancellationException) {
+        throw c
     } catch (throwable: Throwable) {
         logError(throwable)
         return null
@@ -103,6 +106,8 @@ fun <T> safe(apiCall: () -> T): T? {
 suspend fun <T> safeAsync(apiCall: suspend () -> T): T? {
     return try {
         apiCall.invoke()
+    } catch (c: CancellationException) {
+        throw c
     } catch (throwable: Throwable) {
         logError(throwable)
         return null
@@ -154,6 +159,8 @@ fun CoroutineScope.launchSafe(
     val obj: suspend CoroutineScope.() -> Unit = {
         try {
             block()
+        } catch (c: CancellationException) {
+            throw c
         } catch (throwable: Throwable) {
             logError(throwable)
         }

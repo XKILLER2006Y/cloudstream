@@ -126,7 +126,7 @@ object ShortLink {
             }
         }
 
-        val short = Regex("""^https?://.*?(https?://.*)""").find(url)?.value
+        val short = Regex("""^https?://.*?(https?://.*)""").find(url)?.groupValues?.getOrNull(1)
         if (short != null) {
             url = short
         }
@@ -155,29 +155,29 @@ object ShortLink {
 
     suspend fun unshortenNuovoIndirizzo(url: String): String {
         val soup = app.get(url, allowRedirects = true)
-        val header = soup.headers["refresh"]
-        val link: String = if (header != null) {
-            soup.headers["refresh"]!!.substringAfter("=")
+        val header = soup.headers["refresh"] ?: return url
+        val target = if (header.contains("url=", ignoreCase = true)) {
+            header.substringAfter("url=").substringAfter("URL=")
+        } else if (header.contains("=")) {
+            header.substringAfter("=")
         } else {
-            "non trovato"
+            return url
         }
-        return link
+        return target.trim('\'').trim('"').trim()
     }
 
     suspend fun unshortenNuovoLink(url: String): String {
-        return app.get(url, allowRedirects = true).document.selectFirst("a")!!.attr("href")
-
+        return app.get(url, allowRedirects = true).document.selectFirst("a")?.attr("href") ?: url
     }
 
     suspend fun unshortenUprot(url: String): String {
         val page = app.get(url).text
-        Regex("""<a[^>]+href="([^"]+)".*Continue""").findAll(page)
-            .map { it.value.replace("""<a href="""", "") }
-            .toList().forEach { link ->
-                if (link.contains("https://maxstream.video") || link.contains("https://uprot.net") && link != url) {
-                    return link
-                }
+        Regex("""<a[^>]+href="([^"]+)".*Continue""").findAll(page).forEach { match ->
+            val link = match.groupValues.getOrNull(1) ?: return@forEach
+            if ((link.contains("https://maxstream.video") || link.contains("https://uprot.net")) && link != url) {
+                return link
             }
+        }
         return url
     }
 

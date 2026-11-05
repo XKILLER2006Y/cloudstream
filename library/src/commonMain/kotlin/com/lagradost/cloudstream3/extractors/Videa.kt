@@ -106,6 +106,7 @@ class Videa : ExtractorApi() {
         // Extract nonce and generate tokens
         val nonceMatch = """_xt\s*=\s*"([^"]+)""".toRegex().find(playerHtml) ?: return null
         val (s, t, key) = generateTokens(nonceMatch.groupValues[1])
+        if (s.isEmpty() || t.isEmpty()) return null
 
         // Extract video parameter
         val videoParam = when {
@@ -118,13 +119,25 @@ class Videa : ExtractorApi() {
     }
 
     private fun generateTokens(nonce: String): Triple<String, String, String> {
+        if (nonce.length < 64) {
+            return Triple("", "", "")
+        }
         val lo = nonce.take(32)
         val s = nonce.substring(32)
         var result = ""
 
-        for (i in 0 until 32) {
-            val index = videaSecret.indexOf(lo[i]) - 31
-            result += s[i - index]
+        for (i in 0 until minOf(32, lo.length)) {
+            val charIdx = videaSecret.indexOf(lo[i])
+            if (charIdx == -1) continue
+            val index = charIdx - 31
+            val targetIdx = i - index
+            if (targetIdx in s.indices) {
+                result += s[targetIdx]
+            }
+        }
+
+        if (result.length < 16) {
+            return Triple("", "", "")
         }
 
         // Generate random seed
