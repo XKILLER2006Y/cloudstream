@@ -224,6 +224,8 @@ flowchart TD
 ## 3. Git Commit History (Current Master Branch)
 
 ```
+dfde99e perf(engine): zero-compromise hardening - next-episode pre-buffer stream warmup, coroutine separation, and clean deprecation purge
+4c928b3 docs: sync upstream gap closures, PR backports, and 44-commit history
 8480890 feat(upstream): backport PR #3301 (bookmark sync to accounts), PR #3261 (downloader failure toasts), and PR #3279 (source regex priority)
 2c9a48e merge(upstream): incorporate origin/master including PR #3004, PR #3288, PR #3300, and Weblate updates
 405912b docs: restructure technical architecture, verification matrix, and 41-commit log
