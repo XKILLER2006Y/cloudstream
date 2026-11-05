@@ -363,6 +363,10 @@ $keystore = "$env:USERPROFILE\.android\debug.keystore"
 ## 6. Complete Git Commit History (Current Master Branch)
 
 ```
+2c24d46 fix(downloader,player): resolve range header overshoot, connection body leak, and viewmodel coroutine scope binding
+65b4d2c docs: document comprehensive security, concurrency, and crash remediation
+c710dc5 fix(security,concurrency,crash): resolve 17 audit P1 defects across TLS, coroutine cancellation, scrapers, and lifecycle
+35d954f docs: complete master technical documentation across all subsystems and commits
 22a5877 docs: document setup wizard fragment layering and layout fix
 69bdf7d fix(setup): eliminate transparent fragment bleeding and button collision in setup wizard
 0be7696 docs: document comprehensive BlueStacks live test walkthrough across all surfaces
@@ -455,3 +459,17 @@ Following a comprehensive 112,387 LOC audit across all 530 source files (`AUDIT.
 1. **120Hz LTPO Display Mode Restoration (LOG-001)**: Wired `restoreDefaultRefreshRate()` into `MainActivity.onPause()` to reset `preferredDisplayModeId = 0` and `preferredRefreshRate = 0f` when backgrounded, preserving battery life across the device.
 2. **Signed Token Log Sanitization (LOG-002)**: Stripped sensitive signed tokens and query strings from `warmNextEpisodeStream` log output in `PlayerGeneratorViewModel.kt`.
 3. **Player Generator Eviction (LOG-005)**: Added UUID cleanup in `GeneratorPlayer.onDestroy()` to remove detached `VideoGenerator` instances from companion memory maps upon playback exit.
+
+---
+
+## 10. Downloader Resilience & ViewModel Concurrency Hardening (Commit `2c24d46`)
+
+### 10.1 Downloader Connection Leaks & Range Optimization
+1. **HTTP Range Chunk Boundary Specification (DL-001)**: `DownloadManager.kt:819` previously sent `"bytes=$startByte-"`, causing servers to transmit the entire remaining stream even when partitioned chunk bounds (`endByte`) were computed. Now formatted as `"bytes=$startByte-${endByte?.minus(1)?.toString() ?: ""}"`.
+2. **Infinite Stream Loop Elimination (DL-002)**: Replaced `read >= 0` loop guard in `DownloadManager.kt:828` with explicit checks breaking only on `-1` (EOF) and continuing on `0`, preventing busy loops on non-blocking stream pauses.
+3. **OkHttp Connection Body Closure (LEAK-001)**: Added `request.body.closeQuietly()` in `downloadStream` and `getRequest.body.closeQuietly()` in `supportsRange`, preventing socket leaks in OkHttp's connection pool.
+4. **Cancellation Flow Propagation (CON-009)**: Updated `resolveSafe` retry loop to rethrow `CancellationException` before fallback logic, allowing clean download job cancellation.
+
+### 10.2 ViewModel Scopes & Job Lifecycle
+1. **ViewModel Scope Binding (CON-011)**: Migrated `preloadJob` and `currentStampJob` in `PlayerGeneratorViewModel.kt` from unmanaged `ioSafe` (root scopes) to `viewModelScope.launchSafe`, offloading blocking work via `ioWorkSafe`. Background jobs now automatically terminate when the playback ViewModel is cleared.
+2. **Race Condition Prevention in Video Stamps (CON-010)**: Added explicit `currentStampJob?.cancel()` before launching subsequent stamp fetch jobs, preventing stale stamp responses from overwriting newer video states.
