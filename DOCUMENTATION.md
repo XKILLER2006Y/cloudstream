@@ -224,6 +224,7 @@ flowchart TD
 ## 3. Git Commit History (Current Master Branch)
 
 ```
+981e89d feat(player): implement Next-Episode Stream Warmup with 85% progress trigger and zero-latency socket pre-buffering
 dfde99e perf(engine): zero-compromise hardening - next-episode pre-buffer stream warmup, coroutine separation, and clean deprecation purge
 4c928b3 docs: sync upstream gap closures, PR backports, and 44-commit history
 8480890 feat(upstream): backport PR #3301 (bookmark sync to accounts), PR #3261 (downloader failure toasts), and PR #3279 (source regex priority)
