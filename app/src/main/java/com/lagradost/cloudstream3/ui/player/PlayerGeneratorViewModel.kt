@@ -18,6 +18,7 @@ import com.lagradost.cloudstream3.ui.player.source_priority.QualityDataHelper
 import com.lagradost.cloudstream3.ui.player.source_priority.QualityDataHelper.getLinkPriority
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
+import com.lagradost.cloudstream3.utils.Coroutines.ioWorkSafe
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.videoskip.SkipAPI
@@ -311,7 +312,7 @@ class PlayerGeneratorViewModel : ViewModel() {
 
         Log.i(TAG, "preLoadNextLinks for index=$nextIndex id=$nextId")
         preloadJob?.cancel()
-        preloadJob = ioSafe {
+        preloadJob = viewModelScope.launchSafe {
             try {
                 safeApiCall {
                     var warmed = false
@@ -394,20 +395,23 @@ class PlayerGeneratorViewModel : ViewModel() {
     private var currentStampJob: Job? = null
 
     fun loadStamps(duration: Long) {
-        currentStampJob = ioSafe {
-            val genState = state.generatorState ?: return@ioSafe
+        currentStampJob?.cancel()
+        currentStampJob = viewModelScope.launchSafe {
+            val genState = state.generatorState ?: return@launchSafe
             val meta = genState.meta
             val page = genState.response
             val id = genState.id
             if (page == null || meta !is ResultEpisode) {
-                return@ioSafe
+                return@launchSafe
             }
-            val stamps = SkipAPI.videoStamps(
-                page,
-                meta,
-                duration,
-                hasNextEpisode() ?: false
-            )
+            val stamps = ioWorkSafe {
+                SkipAPI.videoStamps(
+                    page,
+                    meta,
+                    duration,
+                    hasNextEpisode() ?: false
+                )
+            } ?: return@launchSafe
 
             /** Avoid adding stamps to the wrong video */
             modifyState {

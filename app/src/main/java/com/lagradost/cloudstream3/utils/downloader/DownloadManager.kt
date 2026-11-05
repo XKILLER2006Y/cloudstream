@@ -816,7 +816,7 @@ object VideoDownloadManager {
                 headers = headers + mapOf(
                     // range header is inclusive so [startByte, endByte-1] = [startByte, endByte)
                     // if nothing at end the server will continue until eof
-                    "Range" to "bytes=$startByte-" // ${endByte?.minus(1)?.toString() ?: "" }
+                    "Range" to "bytes=$startByte-${endByte?.minus(1)?.toString() ?: ""}"
                 ),
                 referer = referer,
             )
@@ -825,7 +825,10 @@ object VideoDownloadManager {
             var read: Int
 
             try {
-                while (requestStream.read(buffer, 0, bufferSize).also { read = it } >= 0) {
+                while (true) {
+                    read = requestStream.read(buffer, 0, bufferSize)
+                    if (read == -1) break
+                    if (read == 0) continue
                     val start = currentByte
                     currentByte += read.toLong()
 
@@ -843,6 +846,7 @@ object VideoDownloadManager {
                 logError(t)
             } finally {
                 requestStream.closeQuietly()
+                request.body.closeQuietly()
             }
 
             return@withContext currentByte
@@ -866,9 +870,9 @@ object VideoDownloadManager {
                     if (end == null) return true
                     // we have download more or exactly what we needed
                     if (start >= end) return true
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: IllegalStateException) {
-                    return false
-                } catch (_: CancellationException) {
                     return false
                 } catch (_: Throwable) {
                     continue
@@ -940,8 +944,9 @@ object VideoDownloadManager {
                         }
                 }
 
-                // supports range if status is partial content https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/206
-                getRequest.code == 206
+                val isPartial = getRequest.code == 206
+                getRequest.body.closeQuietly()
+                isPartial
             }
         }
 
