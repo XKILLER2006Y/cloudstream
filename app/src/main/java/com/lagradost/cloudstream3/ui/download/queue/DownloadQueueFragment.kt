@@ -72,7 +72,7 @@ class DownloadQueueFragment :
     override fun fixLayout(view: View) {
         fixSystemBarsPadding(
             view,
-            padBottom = isLandscape(),
+            padBottom = true,
             padLeft = isLayout(TV or EMULATOR)
         )
     }

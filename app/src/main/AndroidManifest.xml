@@ -159,7 +159,8 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
-            android:supportsPictureInPicture="true" />
+            android:supportsPictureInPicture="true"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.account.AccountSelectActivity2"

@@ -71,8 +71,8 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
         const val HORIZONTAL_MULTIPLIER = 2.0f
 
         /** Double-tap constants */
-        /** Maximum finger-hold time (ms) for a tap to qualify as a double-tap seek. */
-        const val DOUBLE_TAP_MAXIMUM_HOLD_TIME = 200L
+        /** Maximum finger-hold time (ms) for a tap to qualify as a double-tap seek or tap. */
+        const val DOUBLE_TAP_MAXIMUM_HOLD_TIME = 500L
         /** Time window (ms) between taps to count as a double-tap.
          *  Also determines how long a single-tap is delayed before firing. */
         const val DOUBLE_TAP_MINIMUM_TIME_BETWEEN = 200L
@@ -890,11 +890,18 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
     fun animateCenterControls(fadeTo: Float) {
         val from = if (fadeTo > 0.5f) 0f else 1f
         fun makeAnim() = AlphaAnimation(from, fadeTo).apply { duration = 100; fillAfter = true }
-        // Each view needs its own Animation instance; sharing one causes fillAfter to
-        // not hold reliably across all views once any of them restarts the animation.
-        playerView.playerRewHolder?.let  { it.alpha = 1f; it.startAnimation(makeAnim()) }
-        playerView.playerFfwdHolder?.let { it.alpha = 1f; it.startAnimation(makeAnim()) }
-        playerView.playerPausePlay?.startAnimation(makeAnim())
+        playerView.playerRewHolder?.let {
+            it.clearAnimation()
+            it.startAnimation(makeAnim())
+        }
+        playerView.playerFfwdHolder?.let {
+            it.clearAnimation()
+            it.startAnimation(makeAnim())
+        }
+        playerView.playerPausePlay?.let {
+            it.clearAnimation()
+            it.startAnimation(makeAnim())
+        }
     }
 
     /** Plays the rewind animation and seeks back by [fastForwardTime]. */
@@ -1034,9 +1041,11 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
 
     private fun calculateNewTime(startTime: Long?, touchStart: Vector2?, touchEnd: Vector2?): Long? {
         if (touchStart == null || touchEnd == null || startTime == null) return null
-        val diffX = (touchEnd.x - touchStart.x) * HORIZONTAL_MULTIPLIER / screenWidthWithOrientation.toFloat()
+        val diffX = (touchEnd.x - touchStart.x) / screenWidthWithOrientation.toFloat()
         val duration = playerView.player.getDuration() ?: return null
-        return max(min(startTime + ((duration * (diffX * diffX)) * (if (diffX < 0) -1 else 1)).toLong(), duration), 0)
+        val maxSeek = min(duration, 180_000L)
+        val delta = (maxSeek * diffX * HORIZONTAL_MULTIPLIER).toLong()
+        return max(min(startTime + delta, duration), 0)
     }
 
     private fun forceLetters(inp: Long, letters: Int = 2): String {
@@ -1066,7 +1075,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
     private fun isValidTouch(rawX: Float, rawY: Float): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val holder = playerView.playerHolder ?: return true
-            val insets = holder.rootWindowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
+            val insets = holder.rootWindowInsets?.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()) ?: return true
             val validHeight = rawY > insets.top && rawY < screenHeightWithOrientation - insets.bottom
             val validWidth = rawX > insets.left && rawX < screenWidthWithOrientation - insets.right
             return validHeight && validWidth
@@ -1109,7 +1118,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                     playerView.callbacks?.onTouchDown()
                     hasTriggeredSpeedUp = false
                     if (speedupEnabled && playerView.player.getIsPlaying() && !isLocked) {
-                        holdHandler.postDelayed(holdRunnable, 500)
+                        holdHandler.postDelayed(holdRunnable, DOUBLE_TAP_MAXIMUM_HOLD_TIME)
                     }
                     isVolumeLocked = currentRequestedVolume < 1.0f
                     if (currentRequestedVolume <= 1.0f) hasShownVolumeToast = false
@@ -1223,7 +1232,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                 lastTouchEndTime = System.currentTimeMillis()
                 isCurrentTouchValid = false
                 currentTouchStart = null
-                currentLastTouchAction = currentTouchAction
+                currentLastTouchAction = null
                 currentTouchAction = null
                 currentTouchStartPlayerTime = null
                 currentTouchLast = null

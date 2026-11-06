@@ -182,7 +182,6 @@ https://developer.android.com/design/ui/tv/samples/jet-fit
                     android:focusableInTouchMode="true"
                     android:clickable="true"
                     android:foreground="@drawable/outline_drawable"
-                    android:nextFocusUp="@id/background_poster_watermark_badge_holder"
                     android:nextFocusDown="@id/result_play_parent"
                     tools:text="The Perfect Run The Perfect Run" />
 

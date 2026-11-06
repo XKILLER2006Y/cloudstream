@@ -168,7 +168,7 @@
                     android:listSelector="@drawable/outline_drawable_forced"
                     android:nextFocusLeft="@id/sort_providers"
                     android:nextFocusRight="@id/sort_subtitles_options"
-                    android:nextFocusUp="@id/subtitles_click_settings"
+                    android:nextFocusUp="@id/subtitle_settings_btt"
                     android:nextFocusDown="@id/apply_btt"
                     android:requiresFadingEdge="vertical"
                     tools:layout_height="200dp"
@@ -208,17 +208,17 @@
 
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/apply_btt"
-            style="@style/WhiteButton"
-            android:layout_width="wrap_content"
-            android:layout_gravity="center_vertical|end"
-            android:text="@string/sort_apply" />
-
-        <com.google.android.material.button.MaterialButton
             android:id="@+id/cancel_btt"
             style="@style/BlackButton"
             android:layout_width="wrap_content"
             android:layout_gravity="center_vertical|end"
             android:text="@string/sort_cancel" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/apply_btt"
+            style="@style/WhiteButton"
+            android:layout_width="wrap_content"
+            android:layout_gravity="center_vertical|end"
+            android:text="@string/sort_apply" />
     </LinearLayout>
 </LinearLayout>

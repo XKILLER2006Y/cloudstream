@@ -373,13 +373,22 @@ object UIHelper {
 
     fun Activity.enableEdgeToEdgeCompat() {
         // edge-to-edge is very buggy on earlier versions
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        WindowCompat.enableEdgeToEdge(window)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
     }
 
     fun Activity.setNavigationBarColorCompat(@AttrRes resourceId: Int) {
         // edge-to-edge handles this
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return
 
         @Suppress("DEPRECATION")
         window?.navigationBarColor = colorFromAttribute(resourceId)
@@ -433,16 +442,6 @@ object UIHelper {
         overlayCutout: Boolean = true,
         fixIme: Boolean = false
     ) {
-        // edge-to-edge is very buggy on earlier versions so we just
-        // handle the status bar here instead.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            if (padTop) {
-                val ctx = v.context ?: return
-                v.updatePadding(top = ctx.getStatusBarHeight())
-            }
-            return
-        }
-
         ViewCompat.setOnApplyWindowInsetsListener(v) { view, windowInsets ->
             val leftCheck = if (view.isRtl()) padRight else padLeft
             val rightCheck = if (view.isRtl()) padLeft else padRight
@@ -496,7 +495,19 @@ object UIHelper {
                 }
             }
 
-            WindowInsetsCompat.CONSUMED
+            windowInsets
+        }
+
+        if (v.isAttachedToWindow) {
+            ViewCompat.requestApplyInsets(v)
+        } else {
+            v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) {
+                    view.removeOnAttachStateChangeListener(this)
+                    ViewCompat.requestApplyInsets(view)
+                }
+                override fun onViewDetachedFromWindow(view: View) = Unit
+            })
         }
     }
 

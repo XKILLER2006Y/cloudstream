@@ -210,7 +210,7 @@ class SubtitlesFragment : BaseDialogFragment<SubtitleSettingsBinding>(
                 // 2. apply edge
                 if (edgeSize > 0.0f) {
                     textSpanBuilder.setSpan(
-                        OutlineSpan(edgeSize), 0, textSpanBuilder.length,
+                        OutlineSpan(edgeSize, style.edgeColor), 0, textSpanBuilder.length,
                         Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                     )
                 }
@@ -392,7 +392,7 @@ class SubtitlesFragment : BaseDialogFragment<SubtitleSettingsBinding>(
     private fun Context.updateState() {
         val text = getString(R.string.subtitles_example_text)
         val fixedText = SpannableString.valueOf(if (state.upperCase) text.uppercase() else text)
-        setSubtitleViewStyle(binding?.subtitleText, state, false)
+        setSubtitleViewStyle(binding?.subtitleText, state, true)
 
         binding?.subtitleText?.setCues(
             listOf(

@@ -842,4 +842,16 @@
     </plurals>
     <string name="player_is_live">Live</string>
     <string name="installed_plugins">Installed plugins</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_timer_off">Off</string>
+    <string name="sleep_timer_15m">15 minutes</string>
+    <string name="sleep_timer_30m">30 minutes</string>
+    <string name="sleep_timer_45m">45 minutes</string>
+    <string name="sleep_timer_60m">60 minutes</string>
+    <string name="sleep_timer_end_of_episode">End of episode</string>
+    <string name="sleep_timer_set">Sleep timer set for %s</string>
+    <string name="sleep_timer_canceled">Sleep timer canceled</string>
+    <string name="play">Play</string>
+    <string name="voice_search">Voice search</string>
+    <string name="notifications">Notifications</string>
 </resources>

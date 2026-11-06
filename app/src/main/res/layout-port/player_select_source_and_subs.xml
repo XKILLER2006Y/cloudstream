@@ -155,17 +155,17 @@
         android:orientation="horizontal">
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/apply_btt"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:text="@string/sort_apply"
-            style="@style/WhiteButton" />
-
-        <com.google.android.material.button.MaterialButton
             android:id="@+id/cancel_btt"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:text="@string/sort_cancel"
             style="@style/BlackButton" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/apply_btt"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/sort_apply"
+            style="@style/WhiteButton" />
     </LinearLayout>
 </LinearLayout>

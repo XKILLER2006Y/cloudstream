@@ -1314,12 +1314,16 @@ class GeneratorPlayer : FullScreenPlayer() {
                         // Since android TV is funky the setOnItemClickListener will be triggered
                         // instead of setOnClickListener when selecting. To override this we programmatically
                         // click the view when selecting an item outside the list.
-
-                        // Cheeky way of getting the view at that position to click it
-                        // to avoid keeping track of the various footers.
-                        // getChildAt() gives null :(
-                        val child = subtitleList.adapter.getView(which, null, subtitleList)
-                        child?.performClick()
+                        val adapter = subtitleList.adapter
+                        if (adapter != null && which in 0 until adapter.count) {
+                            val visibleIndex = which - subtitleList.firstVisiblePosition
+                            val child = if (visibleIndex in 0 until subtitleList.childCount) {
+                                subtitleList.getChildAt(visibleIndex)
+                            } else {
+                                adapter.getView(which, null, subtitleList)
+                            }
+                            child?.performClick()
+                        }
                     } else {
                         if (subtitleGroupIndex != which) {
                             subtitleGroupIndex = which
@@ -1336,11 +1340,18 @@ class GeneratorPlayer : FullScreenPlayer() {
                 }
 
                 subtitleOptionList.setOnItemClickListener { _, _, which, _ ->
-                    if (which >= (subtitlesGroupedList.getOrNull(subtitleGroupIndex - 1)?.value?.size
-                            ?: -1)
-                    ) {
-                        val child = subtitleOptionList.adapter.getView(which, null, subtitleList)
-                        child?.performClick()
+                    val groupSize = subtitlesGroupedList.getOrNull(subtitleGroupIndex - 1)?.value?.size ?: -1
+                    if (which >= groupSize) {
+                        val adapter = subtitleOptionList.adapter
+                        if (adapter != null && which in 0 until adapter.count) {
+                            val visibleIndex = which - subtitleOptionList.firstVisiblePosition
+                            val child = if (visibleIndex in 0 until subtitleOptionList.childCount) {
+                                subtitleOptionList.getChildAt(visibleIndex)
+                            } else {
+                                adapter.getView(which, null, subtitleOptionList)
+                            }
+                            child?.performClick()
+                        }
                     } else {
                         subtitleOptionIndex = which
                         subtitleOptionList.setItemChecked(which, true)
@@ -1484,7 +1495,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                 // selectTracksDialog = tracksDialog
 
                 val videosList = binding.videoTracksList
-                val audioList = binding.autoTracksList
+                val audioList = binding.audioTracksList
 
                 binding.videoTracksHolder.isVisible = currentVideoTracks.size > 1
                 binding.audioTracksHolder.isVisible = currentAudioTracks.size > 1

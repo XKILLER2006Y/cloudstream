@@ -29,7 +29,7 @@ abstract class BaseComposeFragment : Fragment(), Screen {
             fixSystemBarsPadding(
                 view,
                 padLeft = isLayout(TV or EMULATOR),
-                padBottom = isLandscape()
+                padBottom = true
             )
         }
     }
@@ -39,7 +39,7 @@ abstract class BaseComposeFragment : Fragment(), Screen {
         fixSystemBarsPadding(
             view,
             padLeft = isLayout(TV or EMULATOR),
-            padBottom = isLandscape()
+            padBottom = true
         )
     }
 }
@@ -59,7 +59,7 @@ abstract class BaseDialogComposeFragment : DialogFragment(), Screen {
             fixSystemBarsPadding(
                 view,
                 padLeft = systemBarsAddPadding,
-                padBottom = systemBarsAddPadding || isLandscape()
+                padBottom = true
             )
         }
     }
@@ -79,7 +79,7 @@ abstract class BaseDialogComposeFragment : DialogFragment(), Screen {
             fixSystemBarsPadding(
                 view,
                 padLeft = systemBarsAddPadding,
-                padBottom = systemBarsAddPadding || isLandscape()
+                padBottom = true
             )
         }
     }

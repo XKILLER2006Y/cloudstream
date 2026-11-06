@@ -29,13 +29,13 @@
 
             <ImageView
                 android:id="@+id/voice_search"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_gravity="center_vertical"
-                android:layout_marginStart="12dp"
-                android:padding="10dp"
+                android:layout_marginStart="10dp"
+                android:padding="12dp"
                 android:background="@drawable/search_mic_glass_bg"
-                android:contentDescription="@string/change_providers_img_des"
+                android:contentDescription="@string/voice_search"
                 android:src="@drawable/ic_mic"
                 app:tint="?attr/textColor" />
 
@@ -97,13 +97,14 @@
 
                 <ImageView
                     android:id="@+id/search_filter"
-                    android:layout_width="25dp"
-                    android:layout_height="25dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:padding="12dp"
                     android:layout_gravity="end|center_vertical"
 
-                    android:layout_margin="10dp"
+                    android:layout_margin="0dp"
                     android:background="?selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/change_providers_img_des"
+                    android:contentDescription="@string/filter_bookmarks"
                     android:nextFocusLeft="@id/main_search"
                     android:nextFocusRight="@id/main_search"
                     android:nextFocusUp="@id/nav_rail_view"

@@ -157,7 +157,7 @@ object PlayerPipHelper {
                 getRemoteAction(
                     activity,
                     R.drawable.ic_baseline_play_arrow_24,
-                    R.string.pause,
+                    R.string.play,
                     CSPlayerEvent.Play
                 )
             )
@@ -197,8 +197,8 @@ object PlayerPipHelper {
                             // is not supported yet
                             CommonActivity.isPipDesired = isPipDesired
                         }
+                        fixedRational?.let { setAspectRatio(it) }
                     }
-                    .setAspectRatio(fixedRational)
                     .setActions(actions)
                     .build()
             )

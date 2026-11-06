@@ -124,7 +124,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
     override fun fixLayout(view: View) {
         fixSystemBarsPadding(
             view,
-            padBottom = isLandscape(),
+            padBottom = true,
             padLeft = !isLayout(PHONE)
         )
     }
@@ -429,36 +429,39 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
                             viewpager.startAnimation(showAnimation)
                         }
 
-                        TabLayoutMediator(
-                            libraryTabLayout,
-                            viewpager,
-                        ) { tab, position ->
-                            tab.text = pages.getOrNull(position)?.title?.asStringNull(context)
-                            tab.view.tag = "tv_no_focus_tag"
-                            tab.view.nextFocusDownId = R.id.search_result_root
+                        val libraryTabLayout = binding.root.findViewById<TabLayout>(R.id.library_tab_layout)
+                        if (libraryTabLayout != null) {
+                            TabLayoutMediator(
+                                libraryTabLayout,
+                                viewpager,
+                            ) { tab, position ->
+                                tab.text = pages.getOrNull(position)?.title?.asStringNull(context)
+                                tab.view.tag = "tv_no_focus_tag"
+                                tab.view.nextFocusDownId = R.id.search_result_root
 
-                            tab.view.setOnClickListener {
-                                val currentItem = binding.viewpager.currentItem
-                                val distance = abs(position - currentItem)
-                                hideViewpager(distance)
-                            }
-                            //Expand the appBar on tab focus
-                            tab.view.setOnFocusChangeListener { _, _ ->
-                                binding.searchBar.setExpanded(true)
-                            }
-                        }.attach()
-
-                        binding.libraryTabLayout.addOnTabSelectedListener(object :
-                            TabLayout.OnTabSelectedListener {
-                            override fun onTabSelected(tab: TabLayout.Tab?) {
-                                binding.libraryTabLayout.selectedTabPosition.let { page ->
-                                    libraryViewModel.switchPage(page)
+                                tab.view.setOnClickListener {
+                                    val currentItem = binding.viewpager.currentItem
+                                    val distance = abs(position - currentItem)
+                                    hideViewpager(distance)
                                 }
-                            }
+                                //Expand the appBar on tab focus
+                                tab.view.setOnFocusChangeListener { _, _ ->
+                                    binding.searchBar.setExpanded(true)
+                                }
+                            }.attach()
 
-                            override fun onTabUnselected(tab: TabLayout.Tab?) = Unit
-                            override fun onTabReselected(tab: TabLayout.Tab?) = Unit
-                        })
+                            libraryTabLayout.addOnTabSelectedListener(object :
+                                TabLayout.OnTabSelectedListener {
+                                override fun onTabSelected(tab: TabLayout.Tab?) {
+                                    libraryTabLayout.selectedTabPosition.let { page ->
+                                        libraryViewModel.switchPage(page)
+                                    }
+                                }
+
+                                override fun onTabUnselected(tab: TabLayout.Tab?) = Unit
+                                override fun onTabReselected(tab: TabLayout.Tab?) = Unit
+                            })
+                        }
                     }
                 }
 

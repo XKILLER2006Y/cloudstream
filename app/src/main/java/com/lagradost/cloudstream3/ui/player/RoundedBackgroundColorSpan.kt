@@ -60,37 +60,22 @@ class RoundedBackgroundColorSpan(
         }
 
         val width = p.measureText(text, start, end)
-        val textLayout: StaticLayout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            StaticLayout.Builder
-                .obtain(text, 0, text.length, TextPaint(p), width.toInt())
-                .setAlignment(alignment)
-                .setLineSpacing(0.0f, 1.0f)
-                .setIncludePad(true)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            StaticLayout(
-                text,
-                TextPaint(p),
-                width.toInt(),
-                alignment,
-                1.0f,
-                0.0f,
-                true
-            )
-        }
-
         val center = (left + right).toFloat() * 0.5f
 
-        // I know this is not how you actually do it, but fuck it.
-        // You have to override the subtitle painter to get all the correct value
+        val isRtl = try {
+            val sub = text.subSequence(start, end).toString()
+            java.text.Bidi(sub, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).isRightToLeft
+        } catch (_: Throwable) {
+            false
+        }
+
         val textLeft = when (alignment) {
             Alignment.ALIGN_NORMAL -> {
-                0.0f
+                if (isRtl) (right - width) else left.toFloat()
             }
 
             Alignment.ALIGN_OPPOSITE -> {
-                right - width
+                if (isRtl) left.toFloat() else (right - width)
             }
 
             Alignment.ALIGN_CENTER -> {
@@ -98,8 +83,8 @@ class RoundedBackgroundColorSpan(
             }
         }
 
-        val textTop = textLayout.getLineTop(lineNumber).toFloat()
-        val textBottom = textLayout.getLineBottom(lineNumber).toFloat()
+        val textTop = top.toFloat()
+        val textBottom = bottom.toFloat()
 
         c.drawRoundRect(
             textLeft - padding,

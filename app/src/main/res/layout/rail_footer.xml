@@ -13,14 +13,14 @@
 
     <androidx.cardview.widget.CardView
         android:id="@+id/nav_footer_profile_card"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:background="@color/transparent"
         android:focusable="true"
         android:foreground="@drawable/outline_drawable_round_20"
         android:nextFocusUp="@id/navigation_settings"
         android:nextFocusDown="@id/nav_footer_profile_card"
-        app:cardCornerRadius="18dp">
+        app:cardCornerRadius="24dp">
 
         <ImageView
             android:foreground="@drawable/outline_big_20_gray"

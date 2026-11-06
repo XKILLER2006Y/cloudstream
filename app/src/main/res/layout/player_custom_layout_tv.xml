@@ -890,8 +890,8 @@
                         android:background="@drawable/video_tap_button"
                         android:focusable="true"
                         android:focusableInTouchMode="true"
-                        android:nextFocusUp="@id/skip_chapter_button"
-                        android:nextFocusDown="@id/player_lock_holder"
+                        android:nextFocusUp="@id/player_go_back"
+                        android:nextFocusDown="@id/player_skip_op"
                         android:src="@drawable/netflix_pause"
 
                         android:tag="@string/tv_no_focus_tag"
@@ -1130,11 +1130,21 @@
                             android:id="@+id/player_compressor_btt"
                             style="@style/VideoButtonTV"
                             android:nextFocusLeft="@id/player_tracks_btt"
+                            android:nextFocusRight="@id/player_sleep_timer_btt"
+                            android:nextFocusUp="@id/player_pause_play"
+                            android:nextFocusDown="@id/player_sleep_timer_btt"
+                            android:text="@string/compressor"
+                            app:icon="@drawable/ic_compressor_24" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/player_sleep_timer_btt"
+                            style="@style/VideoButtonTV"
+                            android:nextFocusLeft="@id/player_compressor_btt"
                             android:nextFocusRight="@id/player_skip_op"
                             android:nextFocusUp="@id/player_pause_play"
                             android:nextFocusDown="@id/player_skip_op"
-                            android:text="@string/compressor"
-                            app:icon="@drawable/ic_compressor_24" />
+                            android:text="@string/sleep_timer"
+                            app:icon="@drawable/ic_baseline_clock_24" />
                     </LinearLayout>
                 </HorizontalScrollView>
             </LinearLayout>

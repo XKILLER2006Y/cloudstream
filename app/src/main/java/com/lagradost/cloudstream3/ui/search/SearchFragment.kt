@@ -134,7 +134,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         savedInstanceState: Bundle?,
     ): View? {
         activity?.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
         bottomSheetDialog?.ownShow()
         return super.onCreateView(inflater, container, savedInstanceState)
@@ -142,6 +142,9 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
     override fun onDestroyView() {
         hideKeyboard()
+        activity?.window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        )
         bottomSheetDialog?.ownHide()
         activity?.detachBackPressedCallback("SearchFragment")
         super.onDestroyView()
@@ -226,7 +229,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
     override fun fixLayout(view: View) {
         fixSystemBarsPadding(
             view,
-            padBottom = isLandscape(),
+            padBottom = true,
             padLeft = isLayout(TV or EMULATOR)
         )
 

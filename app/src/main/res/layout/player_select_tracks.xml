@@ -107,7 +107,7 @@
 
             <ListView
                 android:requiresFadingEdge="vertical"
-                android:id="@+id/auto_tracks_list"
+                android:id="@+id/audio_tracks_list"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_rowWeight="1"
@@ -134,7 +134,7 @@
             android:layout_gravity="center_vertical|end"
             android:text="@string/sort_apply"
             android:id="@+id/apply_btt"
-            android:nextFocusLeft="@id/auto_tracks_list"
+            android:nextFocusLeft="@id/audio_tracks_list"
             android:layout_width="wrap_content" />
 
         <com.google.android.material.button.MaterialButton

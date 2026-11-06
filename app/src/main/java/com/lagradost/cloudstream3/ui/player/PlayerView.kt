@@ -19,6 +19,7 @@ import android.text.format.DateUtils
 import android.util.AttributeSet
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup.MarginLayoutParams
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 import android.widget.FrameLayout
@@ -29,10 +30,13 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.doOnTextChanged
+import com.lagradost.cloudstream3.utils.UIHelper.toPx
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
@@ -206,6 +210,10 @@ class PlayerView @JvmOverloads constructor(
     /** Accessed by [PlayerGestureHelper.showOrHideSpeedUp]. */
     internal var playerSpeedupButton: View? = null
     var playerHolder: FrameLayout? = null
+    var playerGoBackHolder: View? = null
+    var bottomPlayerBar: View? = null
+    var isScrubbing: Boolean = false
+    var sleepTimerEndOfEpisode: Boolean = false
     private var exoDuration: TextView? = null
     private var timeLeft: TextView? = null
     private var exoPosition: TextView? = null
@@ -258,6 +266,8 @@ class PlayerView @JvmOverloads constructor(
         playerRewHolder = root.findViewById(R.id.player_rew_holder)
         playerSpeedupButton = root.findViewById(R.id.player_speedup_button)
         playerVideoHolder = root.findViewById(R.id.player_video_holder)
+        playerGoBackHolder = root.findViewById(R.id.player_go_back_holder)
+        bottomPlayerBar = root.findViewById(R.id.bottom_player_bar)
         subtitleHolder = root.findViewById(R.id.subtitle_holder)
         timeLeft = root.findViewById(R.id.time_left)
         timeLive = root.findViewById(R.id.time_live)
@@ -282,6 +292,32 @@ class PlayerView @JvmOverloads constructor(
             ),
         )
 
+        val insetsTarget = playerHolder ?: this
+        ViewCompat.setOnApplyWindowInsetsListener(insetsTarget) { _, windowInsets ->
+            val insetTypes = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            val insets = windowInsets.getInsets(insetTypes)
+
+            playerGoBackHolder?.let { goBack ->
+                (goBack.layoutParams as? MarginLayoutParams)?.let { lp ->
+                    lp.topMargin = insets.top + 5.toPx
+                    lp.marginStart = insets.left + 5.toPx
+                    goBack.layoutParams = lp
+                }
+            }
+
+            bottomPlayerBar?.let { bar ->
+                bar.setPadding(
+                    insets.left,
+                    bar.paddingTop,
+                    insets.right,
+                    insets.bottom
+                )
+            }
+
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(insetsTarget)
+
         if (player is CS3IPlayer) {
             // Preview bar
             val progressBar: PreviewTimeBar? = exoPlayerView?.findViewById(R.id.exo_progress)
@@ -300,6 +336,8 @@ class PlayerView @JvmOverloads constructor(
                 var resume = false
                 progressBar.addOnScrubListener(object : PreviewBar.OnScrubListener {
                     override fun onScrubStart(previewBar: PreviewBar?) {
+                        isScrubbing = true
+                        cancelAutoHide()
                         val cs3 = player as? CS3IPlayer ?: return
                         val hasPreview = cs3.hasPreview()
                         progressBar.isPreviewEnabled = hasPreview
@@ -312,6 +350,8 @@ class PlayerView @JvmOverloads constructor(
                     override fun onScrubMove(previewBar: PreviewBar?, progress: Int, fromUser: Boolean) {}
 
                     override fun onScrubStop(previewBar: PreviewBar?) {
+                        isScrubbing = false
+                        scheduleAutoHide()
                         val cs3 = player as? CS3IPlayer ?: return
                         if (resume) cs3.handleEvent(CSPlayerEvent.Play, PlayerEventSource.Player)
                         // Delay to prevent the small flicker of subtitle before seeking.
@@ -345,9 +385,14 @@ class PlayerView @JvmOverloads constructor(
              */
             exoPlayerView?.findViewById<DefaultTimeBar>(R.id.exo_progress)
                 ?.addListener(object : TimeBar.OnScrubListener {
-                    override fun onScrubStart(timeBar: TimeBar, position: Long) = Unit
+                    override fun onScrubStart(timeBar: TimeBar, position: Long) {
+                        isScrubbing = true
+                        cancelAutoHide()
+                    }
                     override fun onScrubMove(timeBar: TimeBar, position: Long) = Unit
                     override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
+                        isScrubbing = false
+                        scheduleAutoHide()
                         if (canceled) return
                         val playerDuration = player.getDuration() ?: return
                         val playerPosition = player.getPosition() ?: return
@@ -438,6 +483,7 @@ class PlayerView @JvmOverloads constructor(
                 params?.layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 activity?.window?.attributes = params
             }
+            ViewCompat.requestApplyInsets(playerHolder ?: this)
         }
         updateOrientation()
     }
@@ -817,7 +863,9 @@ class PlayerView @JvmOverloads constructor(
             }
             is StatusEvent -> {
                 updateIsPlaying(wasPlaying = event.wasPlaying, isPlaying = event.isPlaying)
-                scheduleAutoHide()
+                if (!isScrubbing) {
+                    scheduleAutoHide()
+                }
                 callbacks?.playerStatusChanged()
             }
             is PositionEvent -> callbacks?.playerPositionChanged(
@@ -825,6 +873,11 @@ class PlayerView @JvmOverloads constructor(
                 duration = event.durationMs
             )
             is VideoEndedEvent -> {
+                if (sleepTimerEndOfEpisode) {
+                    sleepTimerEndOfEpisode = false
+                    player.handleEvent(CSPlayerEvent.Pause, source = PlayerEventSource.Player)
+                    return
+                }
                 // Only play next episode if autoplay is on (default).
                 val ctx = context
                 if (PreferenceManager.getDefaultSharedPreferences(ctx)
@@ -877,10 +930,12 @@ class PlayerView @JvmOverloads constructor(
      * the actual hide action is delegated to [Callbacks.onAutoHideUI].
      */
     fun scheduleAutoHide(delayMs: Long = 3000L) {
+        if (isScrubbing) return
         val token = ++autoHideToken
         autoHideHandler.removeCallbacksAndMessages(null)
         autoHideHandler.postDelayed({
             if (token != autoHideToken) return@postDelayed
+            if (isScrubbing) return@postDelayed
             if (gestureHelper.isCurrentTouchValid) return@postDelayed
             if (callbacks?.isUIShowing() != true) return@postDelayed
             callbacks?.onAutoHideUI()

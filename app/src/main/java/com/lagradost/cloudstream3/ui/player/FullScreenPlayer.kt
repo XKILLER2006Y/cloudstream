@@ -25,6 +25,9 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.AlphaAnimation
 import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
+import android.widget.Toast
+import com.lagradost.cloudstream3.CommonActivity
+import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showDialog
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.blue
@@ -66,6 +69,7 @@ import com.lagradost.cloudstream3.utils.UIHelper.popCurrentPage
 import com.lagradost.cloudstream3.utils.UIHelper.toPx
 import com.lagradost.cloudstream3.utils.setText
 import com.lagradost.cloudstream3.utils.txt
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val SUBTITLE_DELAY_BUNDLE_KEY = "subtitle_delay"
@@ -86,6 +90,10 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     private var metadataVisibilityToken = 0
     protected var hasEpisodes = false
         private set
+
+    private val updateUIVisibilityRunnable = Runnable { updateUIVisibility() }
+    private var sleepTimerRunnable: Runnable? = null
+    private var sleepTimerType: Int = 0
 
     /**
      * Default profile 1
@@ -233,6 +241,9 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     override fun onDestroyView() {
+        playerBinding?.playerHolder?.removeCallbacks(updateUIVisibilityRunnable)
+        sleepTimerRunnable?.let { playerHostView?.removeCallbacks(it) }
+        sleepTimerRunnable = null
         AutoFrameRateHelper.resetFrameRate(activity)
         playerHostView?.releaseOverlayLayoutListener()
         playerBinding = null
@@ -274,14 +285,14 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             val sStyle = CustomDecoder.style
             val binding = playerBinding ?: return@post
 
-            val move = if (isShowing) minOf(
-                // We do not want to drag down subtitles if the subtitle elevation is large
-                -sStyle.elevation.toPx,
-                // The lib uses Invisible instead of Gone for no reason
-                binding.previewFrameLayout.height - binding.bottomPlayerBar.height
-            ) else -sStyle.elevation.toPx
+            val baseElevation = -sStyle.elevation.toPx.toFloat()
+            val move = if (isShowing && binding.bottomPlayerBar.height > 0) {
+                minOf(baseElevation, -binding.bottomPlayerBar.height.toFloat())
+            } else {
+                baseElevation
+            }
 
-            sView.animateY(move.toFloat())
+            sView.animateY(move)
         }
 
     private fun View.animateY(value: Float) {
@@ -305,10 +316,12 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             exoProgress.isEnabled = isProgressBarInteractive()
 
             if (isShowing) {
+                playerHolder.removeCallbacks(updateUIVisibilityRunnable)
                 updateUIVisibility()
             } else {
                 toggleEpisodesOverlay(false)
-                playerHolder.postDelayed({ updateUIVisibility() }, 200)
+                playerHolder.removeCallbacks(updateUIVisibilityRunnable)
+                playerHolder.postDelayed(updateUIVisibilityRunnable, 200)
             }
 
             val titleMove = if (isShowing) 0f else -50.toPx.toFloat()
@@ -322,8 +335,6 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             ).forEach {
                 it.animateY(titleMove)
             }
-
-            playerMetadataScrim.animateY(1f)
 
             val playerBarMove = if (isShowing) 0f else 50.toPx.toFloat()
             bottomPlayerBar.animateY(playerBarMove)
@@ -396,11 +407,12 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     private fun lockOrientation(activity: Activity) {
-        val display = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+        val rotation = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             @Suppress("DEPRECATION")
-            (activity.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
-        else activity.display!!
-        val rotation = display.rotation
+            (activity.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay?.rotation ?: Surface.ROTATION_0
+        } else {
+            activity.display?.rotation ?: Surface.ROTATION_0
+        }
         val currentOrientation = activity.resources.configuration.orientation
         val orientation: Int
         when (currentOrientation) {
@@ -636,11 +648,37 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     @SuppressLint("SetTextI18n")
     fun updateSpeedDialogBinding(binding: SpeedDialogBinding) {
         val speed = player.getPlaybackSpeed()
-        binding.speedText.text = "%.2fx".format(speed).replace(".0x", "x")
+        val formatted = if (speed % 1.0f == 0f) {
+            "${speed.toInt()}x"
+        } else if ((speed * 10) % 1.0f == 0f) {
+            "%.1fx".format(speed)
+        } else {
+            "%.2fx".format(speed)
+        }
+        binding.speedText.text = formatted
         // Android crashes if you don't round to an exact step size
         binding.speedBar.value =
             (speed.coerceIn(PlaybackSpeeds.MIN_SPEED, PlaybackSpeeds.MAX_DIALOG_SPEED) / binding.speedBar.stepSize).roundToInt()
                 .toFloat() * binding.speedBar.stepSize
+
+        val speedButtons = listOf(
+            binding.speed25 to 0.25f,
+            binding.speed50 to 0.5f,
+            binding.speed75 to 0.75f,
+            binding.speed100 to 1.0f,
+            binding.speed125 to 1.25f,
+            binding.speed150 to 1.5f,
+            binding.speed175 to 1.75f,
+            binding.speed200 to 2.0f,
+            binding.speed300 to 3.0f,
+            binding.speed400 to 4.0f,
+        )
+        for ((btn, presetSpeed) in speedButtons) {
+            val isSelected = abs(speed - presetSpeed) < 0.01f
+            btn.strokeWidth = if (isSelected) 2.toPx else 1.toPx
+            btn.strokeColor = ColorStateList.valueOf(if (isSelected) Color.WHITE else 0x26FFFFFF)
+            btn.alpha = if (isSelected) 1.0f else 0.7f
+        }
     }
 
     private fun showSpeedDialog() {
@@ -711,6 +749,58 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         this.selectSpeedDialog = dialog
         dialog.show()
         //}
+    }
+
+    private fun showSleepTimerDialog() {
+        val act = activity ?: return
+        val options = listOf(
+            act.getString(R.string.sleep_timer_off),
+            act.getString(R.string.sleep_timer_15m),
+            act.getString(R.string.sleep_timer_30m),
+            act.getString(R.string.sleep_timer_45m),
+            act.getString(R.string.sleep_timer_60m),
+            act.getString(R.string.sleep_timer_end_of_episode),
+        )
+        act.showDialog(
+            items = options,
+            selectedIndex = sleepTimerType,
+            name = act.getString(R.string.sleep_timer),
+            showApply = false,
+            dismissCallback = {
+                activity?.hideSystemUI()
+            }
+        ) { which ->
+            sleepTimerType = which
+            sleepTimerRunnable?.let { playerHostView?.removeCallbacks(it) }
+            sleepTimerRunnable = null
+            playerHostView?.sleepTimerEndOfEpisode = false
+
+            when (which) {
+                0 -> {
+                    CommonActivity.showToast(act, R.string.sleep_timer_canceled, Toast.LENGTH_SHORT)
+                }
+                1 -> startSleepTimer(act, 15 * 60 * 1000L, options[1])
+                2 -> startSleepTimer(act, 30 * 60 * 1000L, options[2])
+                3 -> startSleepTimer(act, 45 * 60 * 1000L, options[3])
+                4 -> startSleepTimer(act, 60 * 60 * 1000L, options[4])
+                5 -> {
+                    playerHostView?.sleepTimerEndOfEpisode = true
+                    CommonActivity.showToast(act, act.getString(R.string.sleep_timer_set, options[5]), Toast.LENGTH_SHORT)
+                }
+            }
+        }
+    }
+
+    private fun startSleepTimer(activity: Activity, delayMs: Long, name: String) {
+        val runnable = Runnable {
+            player.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.UI)
+            sleepTimerType = 0
+            sleepTimerRunnable = null
+            CommonActivity.showToast(activity, R.string.sleep_timer_off, Toast.LENGTH_SHORT)
+        }
+        sleepTimerRunnable = runnable
+        playerHostView?.postDelayed(runnable, delayMs)
+        CommonActivity.showToast(activity, activity.getString(R.string.sleep_timer_set, name), Toast.LENGTH_SHORT)
     }
 
     // getColorStateList(index) on a TypedArray built from a raw intArrayOf(...) can't be
@@ -1571,6 +1661,10 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
 
             playerTracksBtt.setOnClickListener {
                 showTracksDialogue()
+            }
+
+            playerSleepTimerBtt.setOnClickListener {
+                showSleepTimerDialog()
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
