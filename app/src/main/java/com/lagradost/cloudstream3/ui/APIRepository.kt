@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.ErrorLoadingException
 import com.lagradost.cloudstream3.HomePageResponse
 import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainActivity.Companion.afterPluginsLoadedEvent
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.SearchResponseList
 import com.lagradost.cloudstream3.SubtitleFile
@@ -67,6 +68,12 @@ class APIRepository(val api: MainAPI) {
         private val cache = atomicListOf<SavedLoadResponse>()
         private var cacheIndex: Int = 0
         const val CACHE_SIZE = 20
+
+        init {
+            afterPluginsLoadedEvent += { forceReload ->
+                if (forceReload) clearCache()
+            }
+        }
 
         private val homeCache = atomicListOf<SavedHomePageResponse>()
         private var homeCacheIndex: Int = 0
@@ -129,28 +136,23 @@ class APIRepository(val api: MainAPI) {
                 if (isInvalidData(url)) throw ErrorLoadingException()
                 val fixedUrl = api.fixUrl(url)
                 val lookingForHash = Pair(api.name, fixedUrl)
-                val cacheTtl = DataStoreHelper.cacheTimeSeconds
-                val isCacheEnabled = DataStoreHelper.isCacheEnabled
+                val cacheTtl = maxOf(DataStoreHelper.cacheTimeSeconds, 600L)
 
-                if (isCacheEnabled) {
-                    cache.withLock {
-                        cache.firstOrNull { item -> item.hash == lookingForHash && unixTime - item.unixTime < cacheTtl }?.response
-                    }?.let { return@withTimeout it }
-                }
+                cache.withLock {
+                    cache.firstOrNull { item -> item.hash == lookingForHash && unixTime - item.unixTime < cacheTtl }?.response
+                }?.let { return@withTimeout it }
 
                 api.load(fixedUrl)?.also { response ->
                     // Remove all blank tags as early as possible
                     response.tags = response.tags?.filter { it.isNotBlank() }
                     val add = SavedLoadResponse(unixTime, response, lookingForHash)
 
-                    if (isCacheEnabled) {
-                        cache.withLock {
-                            if (cache.size > CACHE_SIZE) {
-                                cache[cacheIndex] = add // rolling cache
-                                cacheIndex = (cacheIndex + 1) % CACHE_SIZE
-                            } else {
-                                cache.add(add)
-                            }
+                    cache.withLock {
+                        if (cache.size > CACHE_SIZE) {
+                            cache[cacheIndex] = add // rolling cache
+                            cacheIndex = (cacheIndex + 1) % CACHE_SIZE
+                        } else {
+                            cache.add(add)
                         }
                     }
                 } ?: throw ErrorLoadingException()
