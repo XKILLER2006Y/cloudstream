@@ -762,3 +762,73 @@ To address all visual defects, navigation collisions, player gesture latency, an
 | **Comprehensive Master Audit Report** | `ISSUES.md` | **VERIFIED & CERTIFIED** | 51 issues cataloged, 42 UI/UX defects fully remediated |
 | **Automated Unit Test Suite** | `:library:jvmTest` + `:app:testPrereleaseDebugUnitTest` | **100% PASS** | 623 passing tests (86 app unit tests, 537 library unit tests), 0 failures |
 | **Live Emulator Execution** | BlueStacks 5 (`127.0.0.1:5555`) | **CERTIFIED** | Live rendering, zero dock overlap, 48dp touch targets, full RTL compliance |
+
+
+---
+
+## 19. Community Integrations & PR Analysis (PR #3142, PR #3144, cs-repos & PR #3260)
+
+### 19.1 PR #3142: Two-Level Provider Cache & Instant Home Loading
+- **Author**: `iAm-an-iA`
+- **Architectural Enhancements**:
+  1. **Two-Tier Cache Hierarchy (`APIRepository.kt`)**:
+     - **L1 In-Memory Cache**: Thread-safe atomic list (`SavedHomePageResponse`) for instantaneous sub-millisecond tab switching and re-entry.
+     - **L2 Persistent Disk Cache**: Serialized JSON storage (`HOME_CACHE_FOLDER = "home_cache"`) backed by `CloudStreamApp.setKey` / `getKey`.
+  2. **Stale-While-Revalidate Engine (`HomeViewModel.kt`)**:
+     - Decoupled hero banner trailer metadata extraction from the primary catalog display.
+     - Home categories render immediately from cache (dropping cold/warm start latency from ~70s on low-end TV devices to ~2.3s), while hero trailer requests resolve asynchronously in the background.
+  3. **Configurable TTL & Provider Overrides**:
+     - Exposed user cache TTL preference in Settings > Providers (`DataStoreHelper.cacheTimeMinutes` with options: Off, 10m, 30m, 1h, 3h, 6h, 1d, 3d, 1w).
+     - Added `MainAPI.maxHomepageCacheTime` allowing dynamic providers with short-lived tokens to enforce strict cache limits or disable caching independently.
+     - Integrated cache invalidation hooks: Settings clear cache action, pull-to-refresh force reload, and automatic cache invalidation on extension updates.
+
+### 19.2 PR #3144: Horizontal Posters for Search & Recommendations
+- **Author**: `ByAyzen`
+- **Architectural Enhancements**:
+  1. **Extension Metadata Propagation**:
+     - Introduced `isHorizontalImages: Boolean` on `SearchResponseList` and `LoadResponse`.
+     - Added `@Prerelease` constructors in `MainAPI.kt` for extensions outputting landscape / banner format posters.
+  2. **Adaptive Dynamic Grid Sizing**:
+     - Updated `SearchAdapter.kt`, `QuickSearchFragment.kt`, `SearchFragment.kt`, `ResultFragmentPhone.kt`, and `ResultFragmentTv.kt`.
+     - Dynamically adjusts column span count (2 portrait / 5 landscape for horizontal cards vs 3 portrait / 6 landscape for standard posters) and calculates container cover ratio (`1.8` for horizontal vs `0.68` for standard) with smooth transitions.
+
+### 19.3 CS-Repos: Pre-Seeded Community Plugin Repository Suite
+- **Source**: `recloudstream/cs-repos` (`repos-db.json`)
+- **Pre-Seeded Repositories**:
+  1. **Phisher Repo** (`phisher98`): Premier streaming & scraper extension collection.
+  2. **MegaRepo** (`self-similarity`): High-speed multi-source movies & series providers.
+  3. **Aniyomi Compat** (`CranberrySoup`): Full anime, manga, and cartoon compatibility bridge.
+  4. **CSX / Desi** (`SaurabhKaperwan`): Curated South Asian, Bollywood, and regional Indian streaming providers.
+  5. **French Repo** (`mouradchaouche`): Curated French-language streaming providers.
+  6. **Italian Provider** (`Gian-Fr`): Curated Italian-language streaming providers.
+- **Shorthand Resolver**:
+  - `RepositoryManager.parseRepoUrl` recognizes shorthand identifiers (`864`, `phisher`, `mega`, `megarepo`, `aniyomi`, `csx`, `desi`, `french`, `italian`), allowing instant addition without typing full raw GitHub URLs.
+
+### 19.4 Technical Diagnosis: The Blockers in PR #3260 (Render ASS/SSA subtitles with libass)
+- **Author**: `Zadkiel`
+- **Objective**: Render advanced ASS/SSA styling, karaoke, and animations via native C/C++ `libass`.
+- **Root Cause of Exclusion & Critical Issues**:
+  1. **Direct Compilation Failure in Offline Gradle Builds**:
+     - `app/src/main/cpp/libass-deps.cmake` uses CMake's `file(DOWNLOAD ...)` to fetch source tarballs for 4 third-party C libraries (`libass-0.17.5.tar.gz`, `freetype-2.15.0.tar.gz`, `fribidi-1.0.17.tar.gz`, `harfbuzz-14.6.0.tar.gz`) from GitHub and GNU Savannah during the build process.
+     - When compiling in any environment without outbound internet or when using `./gradlew --offline`, CMake fails immediately with:
+       ```
+       FATAL_ERROR Could not download https://...: download_error
+       ```
+     - Furthermore, CMake binary caches download directly into `build/`, meaning every `./gradlew clean` forces a multi-megabyte re-download.
+  2. **Massive Compilation Overhead & NDK Dependency**:
+     - Compiling HarfBuzz, FreeType, FriBidi, and libass across all 4 architectures (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) adds 5-10 minutes to every clean build and requires NASM assembler for x86.
+  3. **Binary Bloat & Memory Churn**:
+     - Adds ~8–12 MB of native shared libraries to the APK.
+     - Libass renders text to software bitmaps which are pushed across JNI to Android Canvas; on low-power Android TV chipsets, complex stylized subtitles cause significant frame-rate stutter and memory pressure compared to ExoPlayer's native hardware-accelerated `SsaDecoder` text parser.
+
+---
+
+## 20. Updated Release Artifact Verification
+
+| Metric | Specification |
+|---|---|
+| **Universal Release APK** | `C:\Users\himanshu yadav\Desktop\CloudStream-v4-Universal.apk` |
+| **File Size** | `76,143,511 bytes` |
+| **Signatures** | v1 (JAR), v2 (APK Signature Scheme v2), v3 (APK Signature Scheme v3) |
+| **Unit Test Suite** | 100% Pass (`:library:jvmTest` + `:app:testPrereleaseDebugUnitTest --offline`) |
+| **Status** | Production Ready, Signed, and Verified |
