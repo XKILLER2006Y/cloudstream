@@ -114,8 +114,54 @@ object RepositoryManager {
         description = "Phisher Repository"
     )
 
+    val CS_REPOS = arrayOf(
+        DEFAULT_REPOSITORY,
+        RepositoryData(
+            iconUrl = "https://raw.githubusercontent.com/self-similarity/MegaRepo/builds/icon.png",
+            name = "MegaRepo",
+            url = "https://raw.githubusercontent.com/self-similarity/MegaRepo/builds/repo.json",
+            description = "MegaRepo community extensions"
+        ),
+        RepositoryData(
+            iconUrl = "https://raw.githubusercontent.com/CranberrySoup/AniyomiCompatExtension/master/icon.png",
+            name = "Aniyomi Compat",
+            url = "https://raw.githubusercontent.com/CranberrySoup/AniyomiCompatExtension/master/repo.json",
+            description = "Aniyomi Compatibility Extensions"
+        ),
+        RepositoryData(
+            iconUrl = "https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/icon.png",
+            name = "CSX / Desi",
+            url = "https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/CS.json",
+            description = "Indian & Bollywood providers"
+        ),
+        RepositoryData(
+            iconUrl = "https://raw.githubusercontent.com/mouradchaouche/cloudstream-frenchrepo/main/icon.png",
+            name = "French Repo",
+            url = "https://raw.githubusercontent.com/mouradchaouche/cloudstream-frenchrepo/main/repo.json",
+            description = "French language providers"
+        ),
+        RepositoryData(
+            iconUrl = "https://raw.githubusercontent.com/Gian-Fr/ItalianProvider/builds/icon.png",
+            name = "Italian Provider",
+            url = "https://raw.githubusercontent.com/Gian-Fr/ItalianProvider/builds/repo.json",
+            description = "Italian providers"
+        )
+    )
+
     fun getPrebuiltRepositories(): Array<RepositoryData> {
-        return getKey<Array<RepositoryData>>("PREBUILT_REPOSITORIES") ?: arrayOf(DEFAULT_REPOSITORY)
+        val saved = getKey<Array<RepositoryData>>("PREBUILT_REPOSITORIES")
+        if (saved != null) {
+            val urls = saved.map { it.url }.toSet()
+            val missing = CS_REPOS.filter { it.url !in urls }
+            return if (missing.isNotEmpty()) {
+                val merged = saved + missing
+                setKey("PREBUILT_REPOSITORIES", merged)
+                merged
+            } else {
+                saved
+            }
+        }
+        return CS_REPOS
     }
 
     val PREBUILT_REPOSITORIES: Array<RepositoryData>
@@ -212,8 +258,13 @@ object RepositoryManager {
         var cleanUrl = url.trim()
         if (cleanUrl.isBlank()) return null
 
-        if (cleanUrl == DEFAULT_REPOSITORY_CODE) {
-            return DEFAULT_REPOSITORY.url
+        when (cleanUrl.lowercase()) {
+            DEFAULT_REPOSITORY_CODE, "phisher" -> return DEFAULT_REPOSITORY.url
+            "mega", "megarepo" -> return "https://raw.githubusercontent.com/self-similarity/MegaRepo/builds/repo.json"
+            "aniyomi", "aniyomicompat" -> return "https://raw.githubusercontent.com/CranberrySoup/AniyomiCompatExtension/master/repo.json"
+            "csx", "desi" -> return "https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/CS.json"
+            "french" -> return "https://raw.githubusercontent.com/mouradchaouche/cloudstream-frenchrepo/main/repo.json"
+            "italian" -> return "https://raw.githubusercontent.com/Gian-Fr/ItalianProvider/builds/repo.json"
         }
 
         // Strip custom deep link schemes first
@@ -360,7 +411,7 @@ object RepositoryManager {
             }
             setKey(REPOSITORIES_KEY, currentRepos)
 
-            if (repository.url == DEFAULT_REPOSITORY.url) {
+            if (CS_REPOS.any { it.url == repository.url }) {
                 val prebuilt = getPrebuiltRepositories()
                 if (prebuilt.none { it.url == repository.url }) {
                     setKey("PREBUILT_REPOSITORIES", prebuilt + repository)

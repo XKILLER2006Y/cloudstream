@@ -85,9 +85,9 @@ object TutorialData {
         TutorialStep(
             title = "Extensions (Plugins)",
             subtitle = "The Engine Behind Your Content",
-            badge = "Phisher Repo 864 Pre-Installed",
+            badge = "CS-Repos Community Plugins Pre-Installed",
             iconRes = R.drawable.build_24px,
-            description = "To watch movies, anime, and series, you need Extensions. Each extension knows how to scrape a specific media source.\n\nGreat News: We've automatically added the famous 'Phisher Repo' (864) by default, giving you dozens of top-tier streaming providers right out of the box!",
+            description = "To watch movies, anime, and series, you need Extensions. Each extension knows how to scrape a specific media source.\n\nGreat News: We've pre-seeded the top community repositories from cs-repos (Phisher, MegaRepo, Aniyomi, CSX/Desi, French, Italian) by default, giving you dozens of top-tier streaming providers right out of the box!",
             highlights = listOf(
                 "Download All: Tap the Download All icon inside any repository to install all providers in one click",
                 "Multi-Select Delete: Easily select all or handpick providers to delete with full control",
