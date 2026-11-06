@@ -11,6 +11,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SearchView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isGone
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.findViewTreeLifecycleOwner
@@ -404,6 +405,7 @@ class HomeParentItemAdapterPreview(
                 homePreviewTags.isGone =
                     item.tags.isNullOrEmpty()
 
+                homePreviewInfoBtt.isClickable = true
                 homePreviewInfoBtt.setOnClickListener { view ->
                     viewModel.click(
                         LoadClickCallback(0, view, position, item)
@@ -654,8 +656,37 @@ class HomeParentItemAdapterPreview(
             }
         }
 
+        private fun resetPreviewDetails() {
+            (binding as? FragmentHomeHeadBinding)?.apply {
+                homePreviewTitleHolder.isVisible = false
+                homePreviewPlay.setOnClickListener(null)
+                homePreviewInfo.setOnClickListener(null)
+                homePreviewBookmark.setOnClickListener(null)
+            }
+            (binding as? FragmentHomeHeadTvBinding)?.apply {
+                homePreviewInfoBtt.isVisible = true
+                homePreviewInfoBtt.isClickable = false
+                homePreviewInfoBtt.setOnClickListener(null)
+                homePreviewText.text = ""
+                homePreviewDescription.text = ""
+                homePreviewDescription.isGone = true
+                homePreviewScore.text = ""
+                homePreviewScore.isGone = true
+                homePreviewYear.text = ""
+                homePreviewYear.isGone = true
+                homePreviewDuration.text = ""
+                homePreviewDuration.isGone = true
+                homePreviewCast.text = ""
+                homePreviewCast.isVisible = false
+                homePreviewTags.removeAllViews()
+                homePreviewTags.isGone = true
+                homeBackgroundPosterWatermarkBadgeHolder.setImageDrawable(null)
+                homeBackgroundPosterWatermarkBadgeHolder.isVisible = false
+            }
+        }
+
         private fun updatePreview(preview: Resource<Pair<Boolean, List<LoadResponse>>>) {
-            if (preview is Resource.Success) {
+            if (preview is Resource.Success || preview is Resource.Loading) {
                 homeNonePadding.apply {
                     val params = layoutParams
                     params.height = 0
@@ -669,26 +700,14 @@ class HomeParentItemAdapterPreview(
                     homePreviewShimmer?.isGone = true
                     previewAdapter.submitList(preview.value.second)
                     previewAdapter.hasMoreItems = preview.value.first
-                    /*if (!.setItems(
-                            preview.value.second,
-                            preview.value.first
-                        )
-                    ) {
-                        // this might seam weird and useless, however this prevents a very weird andrid bug were the viewpager is not rendered properly
-                        // I have no idea why that happens, but this is my ducktape solution
-                        previewViewpager.setCurrentItem(0, false)
-                        previewViewpager.beginFakeDrag()
-                        previewViewpager.fakeDragBy(1f)
-                        previewViewpager.endFakeDrag()
-                        previewCallback.onPageSelected(0)
-                        //previewHeader.isVisible = true
-                    }*/
-
                     previewViewpager.isVisible = true
                     previewViewpagerText.isVisible = true
                     alternativeAccountPadding?.isVisible = false
                     (binding as? FragmentHomeHeadTvBinding)?.apply {
                         homePreviewInfoBtt.isVisible = true
+                    }
+                    (binding as? FragmentHomeHeadBinding)?.apply {
+                        homePreviewTitleHolder.isVisible = true
                     }
                     // Explicitly bind the current item to ensure instant loading
                     val currentPos = previewViewpager.currentItem
@@ -699,10 +718,12 @@ class HomeParentItemAdapterPreview(
                 }
 
                 is Resource.Loading -> {
-                    previewViewpager.isGone = true
-                    previewViewpagerText.isGone = true
-                    homePreviewShimmer?.isVisible = true
-                    homePreviewShimmer?.startShimmer()
+                    previewAdapter.submitList(listOf())
+                    previewViewpager.setCurrentItem(0, false)
+                    previewViewpager.isInvisible = true
+                    previewViewpagerText.isVisible = true
+                    alternativeAccountPadding?.isVisible = false
+                    resetPreviewDetails()
                 }
 
                 else -> {
@@ -717,6 +738,7 @@ class HomeParentItemAdapterPreview(
                         homePreviewInfoBtt.isVisible = false
                     }
                     //previewHeader.isVisible = false
+                    resetPreviewDetails()
                 }
             }
         }
