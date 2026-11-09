@@ -68,4 +68,8 @@ object ProviderHealthHelper {
         val badge = getHealthBadge(apiName)
         return if (badge.isNotBlank()) "$apiName $badge" else apiName
     }
+
+    fun clear() {
+        healthMap.clear()
+    }
 }

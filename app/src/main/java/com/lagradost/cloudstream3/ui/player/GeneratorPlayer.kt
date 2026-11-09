@@ -1173,7 +1173,16 @@ class GeneratorPlayer : FullScreenPlayer() {
                         sourcesArrayAdapter.addAll(filteredLinks.map { displayLink ->
                             val (link, uri) = displayLink.link
                             val name = link?.name ?: uri?.name ?: "NULL"
-                            "$name ${Qualities.getStringByInt(link?.quality)}"
+                            val qualityStr = Qualities.getStringByInt(link?.quality)
+                            val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link?.url)
+                            val badge = when {
+                                probe == null -> ""
+                                probe.isDead -> " [DEAD 🔴]"
+                                probe.rttMs < 450L -> " [⚡ ${probe.rttMs}ms 🟢]"
+                                probe.rttMs < 1200L -> " [${probe.rttMs}ms 🟡]"
+                                else -> " [${probe.rttMs}ms 🟠]"
+                            }
+                            "$name $qualityStr$badge".trim()
                         })
 
                         providerList.choiceMode = AbsListView.CHOICE_MODE_SINGLE
@@ -1837,7 +1846,8 @@ class GeneratorPlayer : FullScreenPlayer() {
 
         val links = viewModel.state.sortLinks(currentQualityProfile)
 
-        val firstAvailableLink = links.firstOrNull { it.shouldUseLink }?.link
+        val firstAvailableLink = links.firstOrNull { it.shouldUseLink && !com.lagradost.cloudstream3.network.GhostScanner.isDead(it.link.first?.url) }?.link
+            ?: links.firstOrNull { it.shouldUseLink }?.link
         if (firstAvailableLink == null) {
             noLinksFound()
             return

@@ -1273,7 +1273,17 @@ class ResultViewModel2 : ViewModel() {
             //val context = CloudStreamApp.context
             postPopup(
                 text,
-                links.links.map { txt("${it.name} ${Qualities.getStringByInt(it.quality)}") }
+                links.links.map { link ->
+                    val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link.url)
+                    val badge = when {
+                        probe == null -> ""
+                        probe.isDead -> " [DEAD 🔴]"
+                        probe.rttMs < 450L -> " [⚡ ${probe.rttMs}ms 🟢]"
+                        probe.rttMs < 1200L -> " [${probe.rttMs}ms 🟡]"
+                        else -> " [${probe.rttMs}ms 🟠]"
+                    }
+                    txt("${link.name} ${Qualities.getStringByInt(link.quality)}$badge".trim())
+                }
                 /*.amap {
                 val size =
                     it.getVideoSize()?.let { size -> " " + formatFileSize(context, size) } ?: ""
@@ -1328,6 +1338,7 @@ class ResultViewModel2 : ViewModel() {
                 callback = { (link, _) ->
                     if (link != null) {
                         links += link
+                        com.lagradost.cloudstream3.network.GhostScanner.probeLinkAsync(link)
                         updatePage()
                     }
                 },
@@ -1347,7 +1358,7 @@ class ResultViewModel2 : ViewModel() {
         }
 
         return LinkLoadingResult(
-            sortUrls(links),
+            com.lagradost.cloudstream3.network.GhostScanner.rankExtractorLinks(sortUrls(links)),
             sortSubs(subs),
             HashMap(currentResponse?.syncData ?: emptyMap())
         )

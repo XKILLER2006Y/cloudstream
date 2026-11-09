@@ -88,8 +88,9 @@ data class VideoState(
         hideErrorSources: Boolean
     ): DisplayLink {
         val priority = getLinkPriority(qualityProfile, this.first)
+        val isDead = com.lagradost.cloudstream3.network.GhostScanner.isDead(this.first?.url)
         val shouldHideLink =
-            (hideNegativeSources && priority < 0) || (hideErrorSources && hasLinkErrored(this))
+            (hideNegativeSources && priority < 0) || (hideErrorSources && (hasLinkErrored(this) || isDead))
         val displayLink = DisplayLink(this, !shouldHideLink, priority)
 
         return displayLink
@@ -126,15 +127,22 @@ data class VideoState(
         }
 
         // Boost matching sources by regexPriority*1000 so they sort first.
-        // Within matching sources, quality priority still determines order.
-        // Priority 0 = disabled (regex ignored). No regex = original sort.
+        // Within matching sources, composite probe score determines ranking.
+        // Dead links are pushed strictly to the bottom (-1,000,000 base).
         val sorted = if (regex != null && regexPriority > 0) {
             displayLinks.sortedByDescending { link ->
                 val isMatch = link.shouldUseLink && regex.containsMatchIn(link.link.first?.name ?: "")
-                link.priority + if (isMatch) regexPriority * 1000 else 0
+                val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link.link.first?.url)
+                val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(link.link.first?.quality, 500L, false, 200)
+                val base = if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore
+                base + if (isMatch) regexPriority * 1000 else 0
             }
         } else {
-            displayLinks.sortedBy { -it.priority }
+            displayLinks.sortedByDescending { link ->
+                val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link.link.first?.url)
+                val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(link.link.first?.quality, 500L, false, 200)
+                if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore
+            }
         }
 
         return sorted.also { value -> sortedLinks[cacheKey] = value }
@@ -226,6 +234,8 @@ class PlayerGeneratorViewModel : ViewModel() {
 
     private val _currentStamps = MutableLiveData<VideoLive<List<VideoSkipStamp>>>(null)
     val currentStamps: LiveData<VideoLive<List<VideoSkipStamp>>> = _currentStamps
+
+    fun clearSortedLinksCache() = state.clearSortedLinksCache()
 
     /**
      * Modifies the `state` variable safely, and with the correct observe behavior.
@@ -477,10 +487,16 @@ class PlayerGeneratorViewModel : ViewModel() {
                     sourceTypes = sourceTypes,
                     clearCache = forceClearCache,
                     callback = { link ->
-                        if (isActive)
+                        if (isActive) {
                             modifyState {
                                 add(link)
                             }
+                            link.first?.let { extractorLink ->
+                                com.lagradost.cloudstream3.network.GhostScanner.probeLinkAsync(extractorLink) {
+                                    clearSortedLinksCache()
+                                }
+                            }
+                        }
                     },
                     isCasting = false,
                     offset = index,

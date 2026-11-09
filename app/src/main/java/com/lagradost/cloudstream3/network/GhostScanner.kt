@@ -8,15 +8,24 @@ import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.ProviderHealthHelper
+import com.lagradost.cloudstream3.utils.Qualities
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.CancellationException
-import java.util.concurrent.atomic.AtomicInteger
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class ProviderStatusTier {
     FAST,     // < 450ms (Emerald)
@@ -35,9 +44,35 @@ data class ProviderHealth(
     val errorMessage: String? = null
 )
 
+@Immutable
+data class StreamProbeResult(
+    val url: String,
+    val rttMs: Long,
+    val httpCode: Int,
+    val isDead: Boolean,
+    val failurePenalty: Int,
+    val score: Int
+)
+
+data class CachedStreamProbe(
+    val result: StreamProbeResult,
+    val timestampMs: Long
+)
+
 object GhostScanner {
     private const val GHOST_SCANNER_FOLDER = "ghost_scanner_health_v1"
     private val healthCache = ConcurrentHashMap<String, ProviderHealth>()
+
+    const val PROBE_TIMEOUT_MS = 1200L
+    const val HARD_TIMEOUT_MS = 1500L
+    const val HTTP_FAILURE_PENALTY = 100_000
+    const val PROBE_CACHE_TTL_MS = 300_000L // 5 minutes
+
+    val DEAD_HTTP_CODES = setOf(403, 404)
+
+    private val streamProbeCache = ConcurrentHashMap<String, CachedStreamProbe>()
+    private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val probeSemaphore = Semaphore(6)
 
     init {
         loadPersistedHealth()
@@ -159,6 +194,211 @@ object GhostScanner {
                 }
             }.thenBy { repo ->
                 healthCache[repo.name]?.latencyMs ?: Long.MAX_VALUE
+            }
+        )
+    }
+
+    fun getResolutionWeight(quality: Int?): Int {
+        return when (quality) {
+            Qualities.P2160.value -> 8
+            Qualities.P1440.value -> 7
+            Qualities.P1080.value -> 6
+            Qualities.P720.value -> 5
+            Qualities.P480.value -> 4
+            Qualities.P360.value -> 3
+            Qualities.P240.value -> 2
+            Qualities.P144.value -> 1
+            Qualities.Unknown.value -> 4
+            null -> 4
+            else -> when {
+                quality >= 2160 -> 8
+                quality >= 1440 -> 7
+                quality >= 1080 -> 6
+                quality >= 720 -> 5
+                quality >= 480 -> 4
+                quality >= 360 -> 3
+                quality >= 240 -> 2
+                else -> 1
+            }
+        }
+    }
+
+    /**
+     * Compute Composite Quality Score:
+     * Score = Resolution Weight * 1000 - RTT (ms) - (HTTP Failure Penalty)
+     */
+    fun calculateScore(quality: Int?, rttMs: Long, isDead: Boolean, httpCode: Int): Int {
+        val resolutionWeight = getResolutionWeight(quality)
+        val penalty = if (isDead) HTTP_FAILURE_PENALTY else 0
+        val safeRtt = if (rttMs > 0) rttMs.coerceAtMost(HARD_TIMEOUT_MS).toInt() else 1200
+        return (resolutionWeight * 1000) - safeRtt - penalty
+    }
+
+    fun getProbeResult(url: String?): StreamProbeResult? {
+        if (url.isNullOrBlank()) return null
+        val cached = streamProbeCache[url] ?: return null
+        if (System.currentTimeMillis() - cached.timestampMs > PROBE_CACHE_TTL_MS) {
+            streamProbeCache.remove(url)
+            return null
+        }
+        return cached.result
+    }
+
+    fun isDead(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return getProbeResult(url)?.isDead == true
+    }
+
+    fun getProbeScore(link: ExtractorLink?): Int {
+        if (link == null) return calculateScore(null, 0L, false, 200)
+        val cached = getProbeResult(link.url)
+        return cached?.score ?: calculateScore(link.quality, 500L, false, 200)
+    }
+
+    fun putProbeResult(url: String, result: StreamProbeResult, timestampMs: Long = System.currentTimeMillis()) {
+        streamProbeCache[url] = CachedStreamProbe(result, timestampMs)
+    }
+
+    fun clearProbeCache() {
+        streamProbeCache.clear()
+    }
+
+    private fun getProbeClient(): OkHttpClient {
+        return try {
+            app.baseClient.newBuilder()
+                .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .callTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .build()
+        } catch (_: Throwable) {
+            OkHttpClient.Builder()
+                .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .callTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .build()
+        }
+    }
+
+    suspend fun probeUrl(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        referer: String? = null,
+        quality: Int? = null,
+        source: String? = null,
+        client: OkHttpClient? = null
+    ): StreamProbeResult = withContext(Dispatchers.IO) {
+        if (url.isBlank()) {
+            return@withContext StreamProbeResult(
+                url = url,
+                rttMs = -1L,
+                httpCode = -1,
+                isDead = true,
+                failurePenalty = HTTP_FAILURE_PENALTY,
+                score = calculateScore(quality, -1L, true, -1)
+            )
+        }
+
+        val cached = getProbeResult(url)
+        if (cached != null) return@withContext cached
+
+        val okClient = client ?: getProbeClient()
+        val startNano = System.nanoTime()
+
+        val probeResult = try {
+            val headReqBuilder = Request.Builder().url(url).head()
+            headers.forEach { (k, v) -> headReqBuilder.header(k, v) }
+            if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
+                headReqBuilder.header("Referer", referer)
+            }
+
+            var response = okClient.newCall(headReqBuilder.build()).execute()
+            var code = response.code
+            response.close()
+
+            // 405 Method Not Allowed or 400 Bad Request fallback to GET Range: bytes=0-1024
+            if (code == 405 || code == 400) {
+                val getReqBuilder = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Range", "bytes=0-1024")
+                headers.forEach { (k, v) -> getReqBuilder.header(k, v) }
+                if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
+                    getReqBuilder.header("Referer", referer)
+                }
+                val getResponse = okClient.newCall(getReqBuilder.build()).execute()
+                code = getResponse.code
+                getResponse.close()
+            }
+
+            val rttMs = ((System.nanoTime() - startNano) / 1_000_000L).coerceAtLeast(1L)
+            val isDead = code in DEAD_HTTP_CODES || code >= 500 || rttMs > HARD_TIMEOUT_MS
+            val penalty = if (isDead) HTTP_FAILURE_PENALTY else 0
+            val score = calculateScore(quality, rttMs, isDead, code)
+
+            StreamProbeResult(
+                url = url,
+                rttMs = rttMs,
+                httpCode = code,
+                isDead = isDead,
+                failurePenalty = penalty,
+                score = score
+            )
+        } catch (e: Exception) {
+            val rttMs = ((System.nanoTime() - startNano) / 1_000_000L).coerceAtLeast(1L)
+            val isDead = true
+            val penalty = HTTP_FAILURE_PENALTY
+            val score = calculateScore(quality, rttMs, isDead, -1)
+
+            StreamProbeResult(
+                url = url,
+                rttMs = rttMs,
+                httpCode = -1,
+                isDead = isDead,
+                failurePenalty = penalty,
+                score = score
+            )
+        }
+
+        if (!source.isNullOrBlank()) {
+            ProviderHealthHelper.recordResult(source, !probeResult.isDead)
+        }
+
+        streamProbeCache[url] = CachedStreamProbe(probeResult, System.currentTimeMillis())
+        probeResult
+    }
+
+    fun probeLinkAsync(
+        link: ExtractorLink,
+        onComplete: ((StreamProbeResult) -> Unit)? = null
+    ) {
+        if (link.url.isBlank()) return
+        probeScope.launch {
+            probeSemaphore.withPermit {
+                val res = probeUrl(
+                    url = link.url,
+                    headers = link.getAllHeaders(),
+                    referer = link.referer,
+                    quality = link.quality,
+                    source = link.source
+                )
+                onComplete?.invoke(res)
+            }
+        }
+    }
+
+    fun rankExtractorLinks(links: List<ExtractorLink>): List<ExtractorLink> {
+        return links.sortedWith(
+            compareByDescending<ExtractorLink> { link ->
+                val probe = getProbeResult(link.url)
+                if (probe?.isDead == true) {
+                    -1_000_000 + probe.score
+                } else {
+                    probe?.score ?: calculateScore(link.quality, 500L, false, 200)
+                }
+            }.thenBy { link ->
+                getProbeResult(link.url)?.rttMs ?: Long.MAX_VALUE
             }
         )
     }
