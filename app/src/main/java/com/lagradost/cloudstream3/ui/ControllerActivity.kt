@@ -164,7 +164,7 @@ class SelectSourceController(val view: ImageView, val activity: ControllerActivi
                     val contentUrl = (remoteMediaClient?.currentItem?.media?.contentUrl
                         ?: remoteMediaClient?.currentItem?.media?.contentId)
 
-                    val sortingMethods = items.map { "${it.name} ${Qualities.getStringByInt(it.quality)}" }
+                    val sortingMethods = items.map { com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(it) }
                         .toTypedArray()
                     val sotringIndex = items.indexOfFirst { it.url == contentUrl }
 

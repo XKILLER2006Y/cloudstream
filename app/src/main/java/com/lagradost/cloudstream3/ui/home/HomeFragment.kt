@@ -517,7 +517,10 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
                     val names = currentValidApis.map {
                         val displayName = getDisplayName(it.name)
-                        if (isMultiLang) "${getFlagFromIso(it.lang)?.plus(" ") ?: ""}$displayName" else displayName
+                        val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(it.name)
+                        val badgeStr = if (healthBadge.isNotBlank()) " $healthBadge" else ""
+                        val base = if (isMultiLang) "${getFlagFromIso(it.lang)?.plus(" ") ?: ""}$displayName" else displayName
+                        "$base$badgeStr"
                     }
                     val index = currentValidApis.map { it.name }.indexOf(currentApiName)
                     listView?.setItemChecked(index, true)

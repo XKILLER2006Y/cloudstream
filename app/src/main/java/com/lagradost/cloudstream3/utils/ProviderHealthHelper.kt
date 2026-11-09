@@ -1,13 +1,15 @@
 package com.lagradost.cloudstream3.utils
 
+import com.lagradost.cloudstream3.network.GhostScanner
+import com.lagradost.cloudstream3.network.ProviderStatusTier
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 object ProviderHealthHelper {
     enum class HealthStatus {
-        ONLINE,    // 🟢 >= 60% success rate
-        DEGRADED,  // 🟡 20% to 59% success rate
-        OFFLINE,   // 🔴 < 20% success rate (after >= 3 attempts)
+        ONLINE,    // 🟢 >= 60% success rate or FAST/MEDIUM tier
+        DEGRADED,  // 🟡 20% to 59% success rate or SLOW tier
+        OFFLINE,   // 🔴 < 20% success rate or DEAD tier
         UNKNOWN    // No data yet
     }
 
@@ -37,17 +39,31 @@ object ProviderHealthHelper {
 
     fun getHealth(apiName: String?): HealthStatus {
         if (apiName.isNullOrBlank()) return HealthStatus.UNKNOWN
-        val record = healthMap[apiName] ?: return HealthStatus.UNKNOWN
-        val succ = record.successes.get()
-        val fail = record.failures.get()
-        val total = succ + fail
-        if (total < 2) return HealthStatus.UNKNOWN
-        val rate = succ.toFloat() / total
-        return when {
-            rate >= 0.60f -> HealthStatus.ONLINE
-            rate >= 0.20f -> HealthStatus.DEGRADED
-            else -> HealthStatus.OFFLINE
+        val record = healthMap[apiName]
+        if (record != null) {
+            val succ = record.successes.get()
+            val fail = record.failures.get()
+            val total = succ + fail
+            if (total >= 2) {
+                val rate = succ.toFloat() / total
+                return when {
+                    rate >= 0.60f -> HealthStatus.ONLINE
+                    rate >= 0.20f -> HealthStatus.DEGRADED
+                    else -> HealthStatus.OFFLINE
+                }
+            }
         }
+        // Fallback to GhostScanner's persisted or active provider health cache
+        val ghost = GhostScanner.getHealth(apiName)
+        if (ghost != null) {
+            return when (ghost.statusTier) {
+                ProviderStatusTier.FAST -> HealthStatus.ONLINE
+                ProviderStatusTier.MEDIUM -> HealthStatus.ONLINE
+                ProviderStatusTier.SLOW -> HealthStatus.DEGRADED
+                ProviderStatusTier.DEAD -> HealthStatus.OFFLINE
+            }
+        }
+        return HealthStatus.UNKNOWN
     }
 
     fun isHealthy(apiName: String?): Boolean {
@@ -63,9 +79,23 @@ object ProviderHealthHelper {
         }
     }
 
-    fun getFormattedProviderName(apiName: String?): String {
+    fun getDetailedHealthBadge(apiName: String?): String {
         if (apiName.isNullOrBlank()) return ""
-        val badge = getHealthBadge(apiName)
+        val ghost = GhostScanner.getHealth(apiName)
+        if (ghost != null && ghost.latencyMs > 0) {
+            return when (ghost.statusTier) {
+                ProviderStatusTier.FAST -> "⚡ ${ghost.latencyMs}ms 🟢"
+                ProviderStatusTier.MEDIUM -> "${ghost.latencyMs}ms 🟡"
+                ProviderStatusTier.SLOW -> "🐢 ${ghost.latencyMs}ms 🟠"
+                ProviderStatusTier.DEAD -> "✕ Down 🔴"
+            }
+        }
+        return getHealthBadge(apiName)
+    }
+
+    fun getFormattedProviderName(apiName: String?, detailed: Boolean = false): String {
+        if (apiName.isNullOrBlank()) return ""
+        val badge = if (detailed) getDetailedHealthBadge(apiName) else getHealthBadge(apiName)
         return if (badge.isNotBlank()) "$apiName $badge" else apiName
     }
 

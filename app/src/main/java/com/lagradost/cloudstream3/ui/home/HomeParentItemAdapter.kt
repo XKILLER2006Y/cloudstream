@@ -132,7 +132,8 @@ open class ParentItemAdapter(
                 nextLeft = startFocus,
                 nextRight = endFocus,
             )
-            homeChildMoreInfo.text = info.name
+            val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(info.name)
+            homeChildMoreInfo.text = if (healthBadge.isNotBlank()) "${info.name} $healthBadge" else info.name
             val isLiquid = PreferenceManager.getDefaultSharedPreferences(holder.itemView.context)
                 .getBoolean("ios_liquid_glass_ui_key", true)
             homeChildMoreInfo.setCompoundDrawablesRelativeWithIntrinsicBounds(

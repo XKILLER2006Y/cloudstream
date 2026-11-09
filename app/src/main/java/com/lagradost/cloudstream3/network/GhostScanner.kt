@@ -402,4 +402,50 @@ object GhostScanner {
             }
         )
     }
+
+    /**
+     * Unified, human-readable source & stream formatter with hoster, protocol, multi-audio, and latency telemetry.
+     */
+    fun formatExtractorLink(link: ExtractorLink?, uri: Any? = null): String {
+        if (link == null && uri == null) return "Unknown Source"
+        val sourceHoster = link?.source?.trim()?.takeIf { it.isNotBlank() }
+        val rawName = link?.name?.trim()?.takeIf { it.isNotBlank() }
+            ?: uri?.toString()
+            ?: "Stream"
+
+        // Prefix hoster if distinct from stream title
+        val title = if (sourceHoster != null && !rawName.contains(sourceHoster, ignoreCase = true)) {
+            "$sourceHoster • $rawName"
+        } else {
+            rawName
+        }
+
+        val qualityStr = Qualities.getStringByInt(link?.quality).trim()
+        val qualityPart = if (qualityStr.isNotBlank() && !title.contains(qualityStr, ignoreCase = true)) " $qualityStr" else ""
+
+        // Stream protocol tag
+        val formatTag = when {
+            link?.isM3u8 == true -> " [HLS]"
+            link?.isDash == true -> " [DASH]"
+            else -> ""
+        }
+
+        // Multi-audio track indicator
+        val audioTag = if (!link?.audioTracks.isNullOrEmpty()) {
+            " [${link.audioTracks.size} Audio]"
+        } else ""
+
+        // Telemetry badge
+        val probe = getProbeResult(link?.url)
+        val badge = when {
+            link?.url.isNullOrBlank() -> ""
+            probe == null -> " [⏳]"
+            probe.isDead -> " [DEAD 🔴]"
+            probe.rttMs < 450L -> " [⚡ ${probe.rttMs}ms 🟢]"
+            probe.rttMs < 1200L -> " [${probe.rttMs}ms 🟡]"
+            else -> " [${probe.rttMs}ms 🟠]"
+        }
+
+        return "$title$qualityPart$formatTag$audioTag$badge".trim()
+    }
 }

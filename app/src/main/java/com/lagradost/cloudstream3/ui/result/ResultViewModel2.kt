@@ -1274,15 +1274,7 @@ class ResultViewModel2 : ViewModel() {
             postPopup(
                 text,
                 links.links.map { link ->
-                    val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link.url)
-                    val badge = when {
-                        probe == null -> ""
-                        probe.isDead -> " [DEAD 🔴]"
-                        probe.rttMs < 450L -> " [⚡ ${probe.rttMs}ms 🟢]"
-                        probe.rttMs < 1200L -> " [${probe.rttMs}ms 🟡]"
-                        else -> " [${probe.rttMs}ms 🟠]"
-                    }
-                    txt("${link.name} ${Qualities.getStringByInt(link.quality)}$badge".trim())
+                    txt(com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(link))
                 }
                 /*.amap {
                 val size =

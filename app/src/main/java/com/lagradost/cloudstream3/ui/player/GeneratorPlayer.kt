@@ -1170,20 +1170,35 @@ class GeneratorPlayer : FullScreenPlayer() {
                         val sourcesArrayAdapter =
                             ArrayAdapter<String>(ctx, R.layout.sort_bottom_single_choice)
 
+                        fun updateSourceItems() {
+                            if (!sourceDialog.isShowing) return
+                            val items = filteredLinks.map { displayLink ->
+                                val (link, uri) = displayLink.link
+                                com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(link, uri)
+                            }
+                            sourcesArrayAdapter.clear()
+                            sourcesArrayAdapter.addAll(items)
+                            sourcesArrayAdapter.notifyDataSetChanged()
+                            providerList.setItemChecked(sourceIndex, true)
+                        }
+
                         sourcesArrayAdapter.addAll(filteredLinks.map { displayLink ->
                             val (link, uri) = displayLink.link
-                            val name = link?.name ?: uri?.name ?: "NULL"
-                            val qualityStr = Qualities.getStringByInt(link?.quality)
-                            val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link?.url)
-                            val badge = when {
-                                probe == null -> ""
-                                probe.isDead -> " [DEAD 🔴]"
-                                probe.rttMs < 450L -> " [⚡ ${probe.rttMs}ms 🟢]"
-                                probe.rttMs < 1200L -> " [${probe.rttMs}ms 🟡]"
-                                else -> " [${probe.rttMs}ms 🟠]"
-                            }
-                            "$name $qualityStr$badge".trim()
+                            com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(link, uri)
                         })
+
+                        // Dispatch background probes for any unprobed links and refresh live
+                        filteredLinks.forEach { displayLink ->
+                            displayLink.link.first?.let { extractorLink ->
+                                if (com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(extractorLink.url) == null) {
+                                    com.lagradost.cloudstream3.network.GhostScanner.probeLinkAsync(extractorLink) {
+                                        runOnMainThread {
+                                            updateSourceItems()
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         providerList.choiceMode = AbsListView.CHOICE_MODE_SINGLE
                         providerList.adapter = sourcesArrayAdapter

@@ -68,6 +68,7 @@ object SearchResultBuilder {
         val bar: ProgressBar? = itemView.findViewById(R.id.watchProgress)
         val playImg: ImageView? = itemView.findViewById(R.id.search_item_download_play)
         val episodeText: TextView? = itemView.findViewById(R.id.episode_text)
+        val textProvider: TextView? = itemView.findViewById(R.id.imageTextProvider)
 
         // Do logic
 
@@ -78,6 +79,16 @@ object SearchResultBuilder {
         textFlag?.isVisible = false
         rating?.isVisible = false
         episodeText?.isVisible = false
+        if (textProvider != null) {
+            val apiName = card.apiName
+            if (!apiName.isNullOrBlank()) {
+                val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(apiName)
+                textProvider.text = if (healthBadge.isNotBlank()) "$apiName $healthBadge" else apiName
+                textProvider.isVisible = true
+            } else {
+                textProvider.isVisible = false
+            }
+        }
 
         val showSub = showCache[textIsDub?.context?.getString(R.string.show_sub_key)] ?: false
         val showDub = showCache[textIsDub?.context?.getString(R.string.show_dub_key)] ?: false
