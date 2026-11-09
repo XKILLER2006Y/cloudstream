@@ -49,6 +49,7 @@ import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.DefaultAudioSink
@@ -1103,8 +1104,10 @@ class CS3IPlayer : IPlayer {
         /** External audio tracks to merge with the video */
         audioSources: List<MediaSource> = emptyList()
     ): ExoPlayer {
+        val bandwidthMeter = DefaultBandwidthMeter.getSingletonInstance(context)
         val exoPlayerBuilder =
             ExoPlayer.Builder(context)
+                .setBandwidthMeter(bandwidthMeter)
                 .setMediaSourceFactory(
                     DefaultMediaSourceFactory(context).setLiveTargetOffsetMs(
                         PREFERRED_LIVE_OFFSET
@@ -1302,15 +1305,19 @@ class CS3IPlayer : IPlayer {
                         val minBuffer = if (isLowRam) minOf(15000, maxBuffer) else minOf(45000, maxBuffer)
                         val backBuffer = if (isLowRam) 10000 else 45000
 
+                        val isAdaptive = currentLink?.isM3u8 == true || currentLink?.isDash == true
+                        val startBuffer = if (isAdaptive) 600 else 1200
+                        val rebufferMs = if (isLowRam) 2000 else 2500
+
                         DefaultLoadControl.Builder()
                             .setTargetBufferBytes(targetBytes)
                             .setBackBuffer(backBuffer, true)
-                            .setPrioritizeTimeOverSizeThresholds(false)
+                            .setPrioritizeTimeOverSizeThresholds(true)
                             .setBufferDurationsMs(
                                 minBuffer,
                                 maxBuffer,
-                                1000, // Instant start: 1s buffer
-                                2000  // Rapid rebuffer resume: 2s buffer
+                                startBuffer,
+                                rebufferMs
                             ).build()
                     }
                 )

@@ -1638,6 +1638,22 @@ class GeneratorPlayer : FullScreenPlayer() {
     override fun playerError(exception: Throwable) {
         currentSelectedLink?.let { link ->
             viewModel.modifyState { this.addError(link) }
+            link.first?.url?.let { url ->
+                com.lagradost.cloudstream3.network.GhostScanner.putProbeResult(
+                    url,
+                    com.lagradost.cloudstream3.network.StreamProbeResult(
+                        url = url,
+                        rttMs = 1500L,
+                        httpCode = 500,
+                        isDead = true,
+                        failurePenalty = com.lagradost.cloudstream3.network.GhostScanner.HTTP_FAILURE_PENALTY,
+                        score = -100_000
+                    )
+                )
+                link.first?.source?.let { src ->
+                    com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(src, false)
+                }
+            }
         }
 
         val currentUrl =
@@ -1947,8 +1963,14 @@ class GeneratorPlayer : FullScreenPlayer() {
         val links = viewModel.state.sortLinks(currentQualityProfile)
         val currentIndex = links.indexOfFirst { it.link == currentSelectedLink }
         val nextPotentialLink =
-            links.withIndex().firstOrNull { it.index > currentIndex && it.value.shouldUseLink }
-        return nextPotentialLink?.value
+            links.withIndex().firstOrNull {
+                it.index > currentIndex &&
+                it.value.shouldUseLink &&
+                !com.lagradost.cloudstream3.network.GhostScanner.isDead(it.value.link.first?.url)
+            }
+        return nextPotentialLink?.value ?: links.withIndex().firstOrNull {
+            it.index > currentIndex && it.value.shouldUseLink
+        }?.value
     }
 
     override fun hasNextMirror(): Boolean {
