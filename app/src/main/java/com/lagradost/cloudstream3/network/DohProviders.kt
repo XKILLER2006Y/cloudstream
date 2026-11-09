@@ -46,15 +46,45 @@ class ResilientDns(
 class AutoFallbackDns(
     private val dohDns: Dns
 ) : Dns {
+    companion object {
+        private val STREAMING_HOST_KEYWORDS = listOf(
+            "vidplay", "filemoon", "streamwish", "streamtape", "dood", "mixdrop",
+            "mp4upload", "superstream", "megacloud", "rabbitstream", "cutt.ly",
+            "upcloud", "dokicloud", "embed", "stream", "cloudstream", "hubcloud"
+        )
+    }
+
+    private fun isPoisonedAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress) return true
+        val hostAddress = address.hostAddress ?: return false
+        return hostAddress == "0.0.0.0" || hostAddress.startsWith("127.") || hostAddress.startsWith("198.18.")
+    }
+
     override fun lookup(hostname: String): List<InetAddress> {
+        val lowerHost = hostname.lowercase()
+        val preferDoh = STREAMING_HOST_KEYWORDS.any { lowerHost.contains(it) }
+
+        if (preferDoh) {
+            try {
+                val dohAddrs = dohDns.lookup(hostname).filterNot(::isPoisonedAddress)
+                if (dohAddrs.isNotEmpty()) return dohAddrs
+            } catch (_: Throwable) {
+                // fall through
+            }
+        }
+
         return try {
-            val addresses = Dns.SYSTEM.lookup(hostname)
-            if (addresses.isNotEmpty()) addresses else dohDns.lookup(hostname)
+            val systemAddrs = Dns.SYSTEM.lookup(hostname).filterNot(::isPoisonedAddress)
+            if (systemAddrs.isNotEmpty()) {
+                systemAddrs
+            } else {
+                dohDns.lookup(hostname).filterNot(::isPoisonedAddress)
+            }
         } catch (_: UnknownHostException) {
-            dohDns.lookup(hostname)
+            dohDns.lookup(hostname).filterNot(::isPoisonedAddress)
         } catch (_: Exception) {
             try {
-                dohDns.lookup(hostname)
+                dohDns.lookup(hostname).filterNot(::isPoisonedAddress)
             } catch (_: Exception) {
                 Dns.SYSTEM.lookup(hostname)
             }

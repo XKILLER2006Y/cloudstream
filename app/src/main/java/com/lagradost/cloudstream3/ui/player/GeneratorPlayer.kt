@@ -89,6 +89,7 @@ import com.lagradost.cloudstream3.ui.result.ACTION_CLICK_DEFAULT
 import com.lagradost.cloudstream3.ui.result.EpisodeAdapter
 import com.lagradost.cloudstream3.ui.result.FOCUS_SELF
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
+import com.lagradost.cloudstream3.ui.result.buildResultEpisode
 import com.lagradost.cloudstream3.ui.result.ResultFragment
 import com.lagradost.cloudstream3.ui.result.ResultFragment.bindLogo
 import com.lagradost.cloudstream3.ui.result.ResultViewModel2
@@ -1650,8 +1651,10 @@ class GeneratorPlayer : FullScreenPlayer() {
         super.playerError(exception)
     }
 
-    private fun noLinksFound() {
-        viewModel.forceClearCache = true
+    private var isFailingOver = false
+
+    private fun terminateNoLinks() {
+        isFailingOver = false
         val hiddenLinks = viewModel.state.sortLinks(currentQualityProfile).count { !it.shouldUseLink }
 
         context?.let { ctx ->
@@ -1669,6 +1672,161 @@ class GeneratorPlayer : FullScreenPlayer() {
         }
 
         activity?.popCurrentPage()
+    }
+
+    private fun attemptCrossProviderFailover(movieName: String, currentLoad: LoadResponse) {
+        val curApiName = currentLoad.apiName
+        showToast("No links on $curApiName. Searching alternative sources...", Toast.LENGTH_SHORT)
+
+        ioSafe {
+            val candidateApis: List<com.lagradost.cloudstream3.MainAPI> = try {
+                com.lagradost.cloudstream3.APIHolder.apis.withLock {
+                    com.lagradost.cloudstream3.APIHolder.apis.filter { api ->
+                        api.name != curApiName &&
+                        api.supportedTypes.contains(currentLoad.type) &&
+                        com.lagradost.cloudstream3.utils.ProviderHealthHelper.isHealthy(api.name)
+                    }.sortedByDescending { api ->
+                        com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealth(api.name) ==
+                            com.lagradost.cloudstream3.utils.ProviderHealthHelper.HealthStatus.ONLINE
+                    }.take(6)
+                }
+            } catch (_: Throwable) {
+                emptyList<com.lagradost.cloudstream3.MainAPI>()
+            }
+
+            if (candidateApis.isEmpty()) {
+                runOnMainThread {
+                    terminateNoLinks()
+                }
+                return@ioSafe
+            }
+
+            var resolvedGenerator: RepoLinkGenerator? = null
+            var resolvedApiName: String? = null
+            var targetIndex = 0
+            val curEpNum = (viewModel.state.generatorState?.meta as? ResultEpisode)?.episode
+
+            for (api in candidateApis) {
+                try {
+                    val repo = com.lagradost.cloudstream3.ui.APIRepository(api)
+                    val searchResult = repo.search(movieName, 1)
+                    val match = if (searchResult is Resource.Success && searchResult.value.items.isNotEmpty()) {
+                        searchResult.value.items.firstOrNull { it.name.equals(movieName, ignoreCase = true) }
+                            ?: searchResult.value.items.firstOrNull()
+                    } else null
+
+                    if (match != null) {
+                        val loadRes = repo.load(match.url)
+                        if (loadRes is Resource.Success) {
+                            val data = loadRes.value
+                            val episodes: List<ResultEpisode> = when (data) {
+                                is com.lagradost.cloudstream3.MovieLoadResponse -> {
+                                    listOf(
+                                        buildResultEpisode(
+                                            data.name,
+                                            data.name,
+                                            null,
+                                            0,
+                                            null,
+                                            null,
+                                            data.dataUrl,
+                                            api.name,
+                                            id = 0,
+                                            index = 0,
+                                            tvType = data.type,
+                                            parentId = 0
+                                        )
+                                    )
+                                }
+                                is com.lagradost.cloudstream3.TvSeriesLoadResponse -> {
+                                    data.episodes.mapIndexed { i, ep ->
+                                        buildResultEpisode(
+                                            data.name,
+                                            ep.name,
+                                            ep.posterUrl,
+                                            ep.episode ?: (i + 1),
+                                            ep.season,
+                                            ep.season,
+                                            ep.data,
+                                            api.name,
+                                            id = i,
+                                            index = i,
+                                            tvType = data.type,
+                                            parentId = 0
+                                        )
+                                    }
+                                }
+                                is com.lagradost.cloudstream3.AnimeLoadResponse -> {
+                                    data.episodes.values.flatten().mapIndexed { i, ep ->
+                                        buildResultEpisode(
+                                            data.name,
+                                            ep.name,
+                                            ep.posterUrl,
+                                            ep.episode ?: (i + 1),
+                                            ep.season,
+                                            ep.season,
+                                            ep.data,
+                                            api.name,
+                                            id = i,
+                                            index = i,
+                                            tvType = data.type,
+                                            parentId = 0
+                                        )
+                                    }
+                                }
+                                else -> emptyList()
+                            }
+
+                            if (episodes.isNotEmpty()) {
+                                resolvedGenerator = RepoLinkGenerator(episodes, data)
+                                resolvedApiName = api.name
+                                if (curEpNum != null) {
+                                    val matchIndex = episodes.indexOfFirst { it.episode == curEpNum }
+                                    targetIndex = if (matchIndex >= 0) matchIndex else 0
+                                }
+                                break
+                            }
+                        }
+                    }
+                } catch (t: Throwable) {
+                    logError(t)
+                }
+            }
+
+            runOnMainThread {
+                if (resolvedGenerator != null && resolvedApiName != null) {
+                    showToast("Switched to $resolvedApiName! Loading streams...", Toast.LENGTH_SHORT)
+                    isPlayerActive.set(false)
+                    viewModel.attachGenerator(resolvedGenerator, targetIndex)
+                    viewModel.loadLinks()
+                } else {
+                    terminateNoLinks()
+                }
+            }
+        }
+    }
+
+    private fun noLinksFound() {
+        viewModel.forceClearCache = true
+        val currentLoad = viewModel.state.generatorState?.response
+        val currentApi = currentLoad?.apiName
+        if (!currentApi.isNullOrBlank()) {
+            com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(currentApi, false)
+        }
+
+        val failoverEnabled = context?.let { ctx ->
+            PreferenceManager.getDefaultSharedPreferences(ctx)
+                .getBoolean("cross_provider_failover_key", true)
+        } ?: true
+
+        val movieName = currentLoad?.name
+        if (failoverEnabled && !isFailingOver && !movieName.isNullOrBlank() && currentLoad != null) {
+            isFailingOver = true
+            attemptCrossProviderFailover(movieName, currentLoad)
+            return
+        }
+
+        terminateNoLinks()
     }
 
     private fun startPlayer() {

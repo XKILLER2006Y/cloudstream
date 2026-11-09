@@ -287,12 +287,19 @@ class APIRepository(val api: MainAPI) {
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
         if (isInvalidData(data)) return false // this makes providers cleaner
+        var linksEmitted = 0
         return try {
-            withTimeout(getTimeout(api.loadLinksTimeoutMs)) {
-                api.loadLinks(data, isCasting, subtitleCallback, callback)
+            val res = withTimeout(getTimeout(api.loadLinksTimeoutMs)) {
+                api.loadLinks(data, isCasting, subtitleCallback) { link ->
+                    linksEmitted++
+                    callback(link)
+                }
             }
+            com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(api.name, linksEmitted > 0)
+            res
         } catch (throwable: Throwable) {
             logError(throwable)
+            com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(api.name, false)
             return false
         }
     }

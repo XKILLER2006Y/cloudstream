@@ -603,6 +603,9 @@
     <string name="next_episode_prebuffer_title">Next-Episode Stream Warmup</string>
     <string name="next_episode_prebuffer_desc" formatted="false">Silently resolves and warms the stream cache for the next episode at 85% completion for 0ms delay.</string>
     <string name="next_episode_prebuffer_key">next_episode_prebuffer_warmup_key</string>
+    <string name="cross_provider_failover_title">Cross-Provider Auto-Fallback</string>
+    <string name="cross_provider_failover_desc">Automatically search and play from other installed providers when a source has no working links</string>
+    <string name="cross_provider_failover_key">cross_provider_failover_key</string>
     <string name="ghost_scanner_title">Ghost Scanner</string>
     <string name="ghost_scan_all">Scan Provider Latency &amp; Health</string>
     <string name="clipboard_too_large">Too much text. Unable to save to clipboard.</string>

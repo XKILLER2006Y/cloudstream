@@ -350,11 +350,10 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                         }.sortedBy { it.name.lowercase() }
 
                         val names = currentValidApis.map {
-                            if (isMultiLang) "${
-                                SubtitleHelper.getFlagFromIso(
-                                    it.lang
-                                )?.plus(" ") ?: ""
-                            }${it.name}" else it.name
+                            val flag = if (isMultiLang) SubtitleHelper.getFlagFromIso(it.lang)?.plus(" ") ?: "" else ""
+                            val badge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(it.name)
+                            val badgeStr = if (badge.isNotBlank()) " $badge" else ""
+                            "$flag${it.name}$badgeStr"
                         }
                         for ((index, api) in currentValidApis.map { it.name }.withIndex()) {
                             listView?.setItemChecked(index, currentSelectedApis.contains(api))

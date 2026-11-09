@@ -886,7 +886,13 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
                         resultInfo.setText(d.metaText)
                         resultNoEpisodes.setText(d.noEpisodesFoundText)
                         resultTitle.setText(d.titleText)
-                        resultMetaSite.setText(d.apiName)
+                        val rawApiName = d.apiName.asStringNull(resultMetaSite.context) ?: ""
+                        val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(rawApiName)
+                        if (healthBadge.isNotBlank()) {
+                            resultMetaSite.text = "$rawApiName $healthBadge"
+                        } else {
+                            resultMetaSite.setText(d.apiName)
+                        }
                         resultMetaType.setText(d.typeText)
                         resultMetaYear.setText(d.yearText)
                         resultMetaDuration.setText(d.durationText)

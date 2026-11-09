@@ -194,6 +194,12 @@ object SettingsPlayerScreen : SearchableSettings {
                         icon = painterResource(R.drawable.skip_next_24px),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.player.crossProviderFailover,
+                        title = stringResource(R.string.cross_provider_failover_title),
+                        subtitle = stringResource(R.string.cross_provider_failover_desc),
+                        icon = painterResource(R.drawable.autorenew_24px),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = settings.player.autoRotateEnabled,
                         title = stringResource(R.string.auto_rotate_video),
                         subtitle = stringResource(R.string.auto_rotate_video_desc),

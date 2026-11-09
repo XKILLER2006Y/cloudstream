@@ -824,9 +824,11 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
         observe(homeViewModel.apiName) { apiName ->
             currentApiName = apiName
             val displayApiName = context?.getDisplayName(apiName) ?: apiName
+            val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(apiName)
+            val formattedDisplayName = if (healthBadge.isNotBlank()) "$displayApiName $healthBadge" else displayApiName
             binding.apply {
-                homeApiFab.text = displayApiName
-                homeChangeApi.text = displayApiName
+                homeApiFab.text = formattedDisplayName
+                homeChangeApi.text = formattedDisplayName
                 homePreviewReloadProvider.isGone = (apiName == noneApi.name)
                 homePreviewSearchButton.isGone = (apiName == noneApi.name)
             }
