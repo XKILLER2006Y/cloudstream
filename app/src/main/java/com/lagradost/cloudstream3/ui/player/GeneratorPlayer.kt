@@ -1896,9 +1896,14 @@ class GeneratorPlayer : FullScreenPlayer() {
         } ?: true
 
         val isTv = isLayout(TV)
-        val warmupThreshold = if (isTv) 95L else 85L
+        val remainingMs = duration - position
+        val shouldWarmup = if (isTv) {
+            percentage >= 95L || (remainingMs <= 90_000L && percentage >= 80L)
+        } else {
+            percentage >= 85L
+        }
 
-        if (prebufferEnabled && percentage >= warmupThreshold && !hasPreloadedNextEpisode && viewModel.hasNextEpisode() == true) {
+        if (prebufferEnabled && shouldWarmup && !hasPreloadedNextEpisode && viewModel.hasNextEpisode() == true) {
             hasPreloadedNextEpisode = true
             viewModel.preLoadNextLinks()
         }

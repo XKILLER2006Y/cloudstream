@@ -58,7 +58,7 @@ object AutoFrameRateHelper {
                     val rate = mode.refreshRate
                     // Direct match (e.g. 23.976Hz -> 23.976fps or 24.000Hz -> 24fps)
                     val directDiff = abs(rate - frameRate)
-                    if (directDiff < 0.05f) return@minByOrNull 0.0f
+                    if (directDiff < 0.05f) return@minByOrNull directDiff
 
                     // Multiple match (e.g. 24fps on 48Hz / 120Hz)
                     val remainder = rate % frameRate

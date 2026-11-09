@@ -1647,6 +1647,17 @@ class CS3IPlayer : IPlayer {
                             exoPlayer?.prepare()
                         }
 
+                        // HDMI CEC source toggle or AVR/TV sleep state changes throw AudioTrack write/init errors (e.g. ERROR_DEAD_OBJECT).
+                        // Re-prepare at current position to transparently acquire the new audio sink without full teardown.
+                        error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
+                                || error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED -> {
+                            val currentPos = exoPlayer?.currentPosition ?: TIME_UNSET
+                            if (currentPos != TIME_UNSET) {
+                                exoPlayer?.seekTo(currentPos)
+                            }
+                            exoPlayer?.prepare()
+                        }
+
 
                         else -> {
                             event(ErrorEvent(error))

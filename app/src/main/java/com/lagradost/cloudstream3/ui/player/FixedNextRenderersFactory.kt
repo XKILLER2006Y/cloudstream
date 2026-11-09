@@ -51,6 +51,7 @@ class FixedNextRenderersFactory(
         return DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
+            .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.getCapabilities(context))
             .setAudioProcessors(arrayOf<AudioProcessor>(activeCompressor))
             .build()
     }
