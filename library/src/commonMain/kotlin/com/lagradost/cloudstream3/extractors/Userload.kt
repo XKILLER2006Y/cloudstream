@@ -61,7 +61,7 @@ open class Userload : ExtractorApi() {
         subchar.forEach {
             txtresult = txtresult.plus(it.toInt(8).toChar())
         }
-        val val1 = Regex(""""morocco="((.|\\n)*?)"&mycountry="""").find(txtresult)?.groups?.get(1)?.value.toString().drop(1).dropLast(1)
+        val val1 = Regex(""""morocco="([\s\S]*?)"&mycountry="""").find(txtresult)?.groups?.get(1)?.value.toString().drop(1).dropLast(1)
         val val2 = txtresult.substringAfter("""&mycountry="+""").substringBefore(")")
 
         return listOf(val1, val2)
@@ -71,19 +71,22 @@ open class Userload : ExtractorApi() {
         val extractedLinksList: MutableList<ExtractorLink> = mutableListOf()
 
         val response = app.get(url).text
-        val jsToUnpack = Regex("ext/javascript\">eval((.|\\n)*?)</script>").find(response)?.groups?.get(1)?.value
-        val unpacked = JsUnpacker(jsToUnpack).unpack()
+        val jsToUnpack = Regex("""ext/javascript">eval([\s\S]*?)</script>""").find(response)?.groups?.get(1)?.value
+        val unpacked = JsUnpacker(jsToUnpack).unpack() ?: return null
         val videoJs = app.get("$mainUrl/api/assets/userload/js/videojs.js")
         val videoJsToDecode = videoJs.text
         val values = decodeVideoJs(videoJsToDecode)
-        val morocco = unpacked!!.split(";").filter { it.contains(values[0]) }[0].split("=")[1].drop(1).dropLast(1)
-        val mycountry = unpacked.split(";").filter { it.contains(values[1]) }[0].split("=")[1].drop(1).dropLast(1)
+        if (values.size < 2) return null
+        val segments = unpacked.split(";")
+        val morocco = segments.firstOrNull { it.contains(values[0]) }?.split("=")?.getOrNull(1)?.drop(1)?.dropLast(1)
+        val mycountry = segments.firstOrNull { it.contains(values[1]) }?.split("=")?.getOrNull(1)?.drop(1)?.dropLast(1)
+        if (morocco.isNullOrBlank() || mycountry.isNullOrBlank()) return null
         val videoLinkPage = app.post("$mainUrl/api/request/", data = mapOf(
             "morocco" to morocco,
             "mycountry" to mycountry
         ))
         val videoLink = videoLinkPage.text
-        val nameSource = app.get(url).document.head().selectFirst("title")!!.text()
+        val nameSource = app.get(url).document.head().selectFirst("title")?.text() ?: ""
         extractedLinksList.add(
             newExtractorLink(
                 name,

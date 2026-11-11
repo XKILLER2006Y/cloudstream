@@ -48,23 +48,25 @@ open class ContentX : ExtractorApi() {
             }
         )
 
-        val iDublaj = Regex(""",\"([^']+)\",\"Türkçe""").find(iSource)!!.groups[1]?.value
+        val iDublaj = Regex(""",\"([^']+)\",\"Türkçe""").find(iSource)?.groups?.get(1)?.value
         if (iDublaj != null) {
             val dublajSource  = app.get("${mainUrl}/source2.php?v=${iDublaj}", referer=extRef).text
-            val dublajExtract = Regex("""file\":\"([^\"]+)""").find(dublajSource)!!.groups[1]?.value ?: throw ErrorLoadingException("dublajExtract is null")
-            val dublajLink    = dublajExtract.replace("\\", "")
+            val dublajExtract = Regex("""file\":\"([^\"]+)""").find(dublajSource)?.groups?.get(1)?.value
+            if (dublajExtract != null) {
+                val dublajLink = dublajExtract.replace("\\", "")
 
-            callback.invoke(
-                newExtractorLink(
-                    source  = "${this.name} Türkçe Dublaj",
-                    name    = "${this.name} Türkçe Dublaj",
-                    url     = dublajLink,
-                    type = ExtractorLinkType.M3U8
-                ) {
-                    this.referer = url
-                    this.quality = Qualities.Unknown.value
-                }
-            )
+                callback.invoke(
+                    newExtractorLink(
+                        source  = "${this.name} Türkçe Dublaj",
+                        name    = "${this.name} Türkçe Dublaj",
+                        url     = dublajLink,
+                        type = ExtractorLinkType.M3U8
+                    ) {
+                        this.referer = url
+                        this.quality = Qualities.Unknown.value
+                    }
+                )
+            }
         }
     }
 }

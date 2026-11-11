@@ -59,17 +59,18 @@ class JsHunter(private val hunterJS: String) {
     }
 
     private fun hunter(h: String, n: String, t: Int, e: Int): String {
+        if (e >= n.length || n.isEmpty()) return ""
         var result = ""
         var i = 0
         while (i < h.length) {
             var j = 0
             var s = ""
-            while (h[i] != n[e]) {
+            while (i < h.length && h[i] != n[e]) {
                 s += h[i]
                 i++
             }
             while (j < n.length) {
-                s = s.replace(n[j], j.digitToChar())
+                s = s.replace(n[j], j.digitToChar(36))
                 j++
             }
             result += (duf(s, e) - t).toChar()

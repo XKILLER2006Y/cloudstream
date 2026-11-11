@@ -11,7 +11,7 @@ open class Mp4Upload : ExtractorApi() {
     override var name = "Mp4Upload"
     override var mainUrl = "https://www.mp4upload.com"
     private val srcRegex = Regex("""player\.src\("(.*?)"""")
-    private val srcRegex2 = Regex("""player\.src\([\w\W]*src: "(.*?)"""")
+    private val srcRegex2 = Regex("""player\.src\([^)]*?src:\s*"(.*?)"""")
 
     override val requiresReferer = true
     private val idMatch = Regex("""mp4upload\.com/(embed-|)([A-Za-z0-9]*)""")

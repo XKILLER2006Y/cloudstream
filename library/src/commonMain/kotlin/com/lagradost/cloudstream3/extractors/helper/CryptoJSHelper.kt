@@ -60,7 +60,12 @@ object CryptoJS {
      */
     @OptIn(DelicateCryptographyApi::class)
     fun decrypt(password: String, cipherText: String): String {
-        val ctBytes = base64DecodeArray(cipherText)
+        val ctBytes = try {
+            base64DecodeArray(cipherText)
+        } catch (_: Exception) {
+            return ""
+        }
+        if (ctBytes.size < 16) return ""
         val saltBytes = ctBytes.copyOfRange(8, 16)
         val cipherTextBytes = ctBytes.copyOfRange(16, ctBytes.size)
 
@@ -68,10 +73,14 @@ object CryptoJS {
         val iv = ByteArray(IV_SIZE / 8)
         evpkdf(password.encodeToByteArray(), KEY_SIZE, IV_SIZE, saltBytes, 1, key, iv)
 
-        val aesKey = aesCbc.keyDecoder().decodeFromByteArrayBlocking(AES.Key.Format.RAW, key)
-        val cipher = aesKey.cipher(padding = true)
-        val plainText = cipher.decryptWithIvBlocking(iv, cipherTextBytes)
-        return plainText.decodeToString()
+        return try {
+            val aesKey = aesCbc.keyDecoder().decodeFromByteArrayBlocking(AES.Key.Format.RAW, key)
+            val cipher = aesKey.cipher(padding = true)
+            val plainText = cipher.decryptWithIvBlocking(iv, cipherTextBytes)
+            plainText.decodeToString()
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     private fun evpkdf(

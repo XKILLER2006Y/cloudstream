@@ -24,16 +24,12 @@ class VstreamhubHelper {
                 doc.forEach {
                     val innerText = it.toString()
                     if (!innerText.isNullOrEmpty()) {
-                        if (innerText.contains("file:")) {
-                            val startString = "file: "
-                            val aa = innerText.substring(innerText.indexOf(startString))
-                            val linkUrl =
-                                aa.substring(startString.length + 1, aa.indexOf("\",")).trim()
-                            //Log.i(baseName, "Result => (linkUrl) ${linkUrl}")
+                        val fileMatch = Regex("""file:\s*["']([^"']+)["']""").find(innerText)?.groupValues?.getOrNull(1)
+                        if (!fileMatch.isNullOrBlank()) {
                             val exlink = newExtractorLink(
                                 name = "$baseName m3u8",
                                 source = baseName,
-                                url = linkUrl,
+                                url = fileMatch.trim(),
                                 type = ExtractorLinkType.M3U8
                             ) {
                                 this.quality = Qualities.Unknown.value
@@ -41,17 +37,9 @@ class VstreamhubHelper {
                             }
                             callback.invoke(exlink)
                         }
-                        if (innerText.contains("playerInstance")) {
-                            val aa =
-                                innerText.substring(innerText.indexOf("playerInstance.addButton"))
-                            val startString = "window.open(["
-                            val bb = aa.substring(aa.indexOf(startString))
-                            val datavid = bb.substring(startString.length, bb.indexOf("]"))
-                                .removeSurrounding("\"")
-                            if (datavid.isNotBlank()) {
-                                loadExtractor(datavid, url, subtitleCallback, callback)
-                                //Log.i(baseName, "Result => (datavid) ${datavid}")
-                            }
+                        val openMatch = Regex("""playerInstance\.addButton[\s\S]*?window\.open\(\s*\[["']([^"']+)["']\]""").find(innerText)?.groupValues?.getOrNull(1)
+                        if (!openMatch.isNullOrBlank()) {
+                            loadExtractor(openMatch, url, subtitleCallback, callback)
                         }
                     }
                 }

@@ -95,14 +95,14 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [ ] **[ISSUE-NET-02]** OkHttp Dispatcher Thread Starvation & UI Deadlock via `runBlocking` (`WebViewResolver.android.kt:73-78, 152-156`)
 - [ ] **[ISSUE-NET-03]** AES Key Stream Resource Leak on Download Failure (`M3u8Helper.kt:351-353`)
 - [ ] **[ISSUE-NET-04]** Overly Broad Substring Regex Matches JavaScript Assets as Video Streams (`StreamWishExtractor.kt:190-195`)
-- [ ] **[ISSUE-PRP-02]** Regular Expression Denial of Service (ReDoS) via Nested Alternation (`Streamhub.kt:23`, `Maxstream.kt:14, 16`, `Supervideo.kt:22`, `Userload.kt:64, 74`, `UnshortenUrl.kt:120`, `Mp4Upload.kt:14`)
-- [ ] **[ISSUE-PRP-03]** Unhandled Turkish Audio Match Crash in ContentX Extractor (`ContentXExtractor.kt:51-54`)
-- [ ] **[ISSUE-PRP-04]** Multiple Unchecked Indexing & Force-Unwrap Crashes in Userload Extractor (`Userload.kt:78-86`)
-- [ ] **[ISSUE-PRP-06]** Substring Mismatch & IndexOutOfBounds in VstreamhubHelper (`VstreamhubHelper.kt:27-31, 44-50`)
-- [ ] **[ISSUE-PRP-07]** Unbounded Loop Counter & Unsupported Radix in JsHunter (`JsHunter.kt:67-74`)
-- [ ] **[ISSUE-PRP-09]** Malformed Ciphertext Slice Crash in CryptoJSHelper (`CryptoJSHelper.kt:62-66`)
-- [ ] **[ISSUE-PRP-11]** Unchecked Collection `first` Throws NoSuchElementException in CrossTmdbProvider (`CrossTmdbProvider.kt:85-98`)
-- [ ] **[ISSUE-PRP-13]** Broken URL Extraction Logic in SyncRedirector (`SyncRedirector.kt:44-50`)
+- [x] **[ISSUE-PRP-02]** Regular Expression Denial of Service (ReDoS) via Nested Alternation (`Streamhub.kt:23`, `Maxstream.kt:14, 16`, `Supervideo.kt:22`, `Userload.kt:64, 74`, `UnshortenUrl.kt:120`, `Mp4Upload.kt:14`)
+- [x] **[ISSUE-PRP-03]** Unhandled Turkish Audio Match Crash in ContentX Extractor (`ContentXExtractor.kt:51-54`)
+- [x] **[ISSUE-PRP-04]** Multiple Unchecked Indexing & Force-Unwrap Crashes in Userload Extractor (`Userload.kt:78-86`)
+- [x] **[ISSUE-PRP-06]** Substring Mismatch & IndexOutOfBounds in VstreamhubHelper (`VstreamhubHelper.kt:27-31, 44-50`)
+- [x] **[ISSUE-PRP-07]** Unbounded Loop Counter & Unsupported Radix in JsHunter (`JsHunter.kt:67-74`)
+- [x] **[ISSUE-PRP-09]** Malformed Ciphertext Slice Crash in CryptoJSHelper (`CryptoJSHelper.kt:62-66`)
+- [x] **[ISSUE-PRP-11]** Unchecked Collection `first` Throws NoSuchElementException in CrossTmdbProvider (`CrossTmdbProvider.kt:85-98`)
+- [x] **[ISSUE-PRP-13]** Broken URL Extraction Logic in SyncRedirector (`SyncRedirector.kt:44-50`)
 - [ ] **[ISSUE-CON-02]** Background Download Detachment During Plugin Update Cancellation (`ExtensionsViewModel2.kt:512-520, 907-913`)
 - [ ] **[ISSUE-CON-03]** Thread-Unsafe Singleton Cache in `MainAPI` (`MainAPI.kt:245, 273-277`)
 - [ ] **[ISSUE-CON-04]** Unsynchronized Iteration on `AtomicList` / `AtomicMutableList` (`AtomicList.kt:30, 55`, `ExtractorApi.kt:1348`)
@@ -1933,7 +1933,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-02] Regular Expression Denial of Service (ReDoS) via Nested Alternation
+#### - [x] [ISSUE-PRP-02] Regular Expression Denial of Service (ReDoS) via Nested Alternation
 - **File Path & Line Number(s)**:
   - `library/src/commonMain/kotlin/com/lagradost/cloudstream3/extractors/Streamhub.kt:23`
   - `library/src/commonMain/kotlin/com/lagradost/cloudstream3/extractors/Maxstream.kt:14, 16`
@@ -1972,7 +1972,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-03] Unhandled Turkish Audio Match Crash in ContentX Extractor
+#### - [x] [ISSUE-PRP-03] Unhandled Turkish Audio Match Crash in ContentX Extractor
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/extractors/ContentXExtractor.kt:51-54`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / NPE)
 - **Severity & Priority**: **High**
@@ -1998,7 +1998,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-04] Multiple Unchecked Indexing & Force-Unwrap Crashes in Userload Extractor
+#### - [x] [ISSUE-PRP-04] Multiple Unchecked Indexing & Force-Unwrap Crashes in Userload Extractor
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/extractors/Userload.kt:78-86`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / NPE / IndexOutOfBounds)
 - **Severity & Priority**: **High**
@@ -2026,7 +2026,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-06] Substring Mismatch & IndexOutOfBounds in VstreamhubHelper
+#### - [x] [ISSUE-PRP-06] Substring Mismatch & IndexOutOfBounds in VstreamhubHelper
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/extractors/helper/VstreamhubHelper.kt:27-31, 44-50`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / Runtime)
 - **Severity & Priority**: **High**
@@ -2053,7 +2053,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-07] Unbounded Loop Counter & Unsupported Radix in JsHunter
+#### - [x] [ISSUE-PRP-07] Unbounded Loop Counter & Unsupported Radix in JsHunter
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/utils/JsHunter.kt:67-74`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / Runtime)
 - **Severity & Priority**: **High**
@@ -2091,7 +2091,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-09] Malformed Ciphertext Slice Crash in CryptoJSHelper
+#### - [x] [ISSUE-PRP-09] Malformed Ciphertext Slice Crash in CryptoJSHelper
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/extractors/helper/CryptoJSHelper.kt:62-66`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / Runtime)
 - **Severity & Priority**: **High**
@@ -2120,7 +2120,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-11] Unchecked Collection `first` Throws NoSuchElementException in CrossTmdbProvider
+#### - [x] [ISSUE-PRP-11] Unchecked Collection `first` Throws NoSuchElementException in CrossTmdbProvider
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/metaproviders/CrossTmdbProvider.kt:85-98`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / Runtime)
 - **Severity & Priority**: **High**
@@ -2155,7 +2155,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-13] Broken URL Extraction Logic in SyncRedirector
+#### - [x] [ISSUE-PRP-13] Broken URL Extraction Logic in SyncRedirector
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/metaproviders/SyncRedirector.kt:44-50`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / Parsing)
 - **Severity & Priority**: **High**
