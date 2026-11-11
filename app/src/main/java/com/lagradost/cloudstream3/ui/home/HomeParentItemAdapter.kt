@@ -97,20 +97,27 @@ open class ParentItemAdapter(
         item: HomeViewModel.ExpandableHomepageList,
         position: Int
     ) {
-        val startFocus = R.id.nav_rail_view
+        val startFocus = if (isLayout(TV)) R.id.navigation_search else R.id.nav_rail_view
         val endFocus = FOCUS_SELF
         val binding = holder.view
         if (binding !is HomepageParentBinding) return
         val info = item.list
         binding.apply {
+            val upId = if (isLayout(TV)) {
+                if (position == 0) R.id.tvtypes_chips else null
+            } else {
+                homeChildRecyclerview.nextFocusUpId.takeIf { it != View.NO_ID && it != R.id.home_child_more_info }
+            }
+            val downId = homeChildRecyclerview.nextFocusDownId.takeIf { it != View.NO_ID }
+
             val currentAdapter = homeChildRecyclerview.adapter as? HomeChildItemAdapter
             if (currentAdapter == null) {
                 homeChildRecyclerview.setRecycledViewPool(HomeChildItemAdapter.sharedPool)
                 homeChildRecyclerview.adapter = HomeChildItemAdapter(
                     id = id + position + 100,
                     clickCallback = clickCallback,
-                    nextFocusUp = homeChildRecyclerview.nextFocusUpId,
-                    nextFocusDown = homeChildRecyclerview.nextFocusDownId,
+                    nextFocusUp = upId,
+                    nextFocusDown = downId,
                 ).apply {
                     isHorizontal = info.isHorizontalImages
                     hasNext = item.hasNext
@@ -121,9 +128,9 @@ open class ParentItemAdapter(
                     isHorizontal = info.isHorizontalImages
                     hasNext = item.hasNext
                     this.clickCallback = this@ParentItemAdapter.clickCallback
-                    nextFocusUp = homeChildRecyclerview.nextFocusUpId
-                    nextFocusDown = homeChildRecyclerview.nextFocusDownId
-                    submitIncomparableList(item.list.list)
+                    nextFocusUp = upId
+                    nextFocusDown = downId
+                    submitList(item.list.list)
                 }
             }
 

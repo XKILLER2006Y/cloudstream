@@ -167,6 +167,53 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
     var selectedSearchTypes = mutableListOf<TvType>()
     var selectedApis = mutableSetOf<String>()
+    private var hasGuidedFocusToResults = false
+
+    private fun isChildOf(view: View?, parent: View?): Boolean {
+        if (view == null || parent == null) return false
+        var current: View? = view
+        while (current != null) {
+            if (current == parent) return true
+            val p = current.parent
+            current = if (p is View) p else null
+        }
+        return false
+    }
+
+    private fun updateFocusTargets() {
+        if (isLayout(PHONE)) return
+        val binding = binding ?: return
+        val query = binding.mainSearch.query?.toString()
+        val isQueryBlank = query.isNullOrBlank()
+        val hasSuggestions = binding.searchSuggestionsRecycler.isVisible
+        val isAdvanced = PreferenceManager.getDefaultSharedPreferences(binding.root.context)
+            ?.getBoolean("advanced_search", true) ?: true
+
+        val targetDownId = when {
+            hasSuggestions -> R.id.search_suggestions_recycler
+            isQueryBlank -> R.id.search_history_recycler
+            isAdvanced -> R.id.search_master_recycler
+            else -> R.id.search_autofit_results
+        }
+
+        val chipGroup = binding.tvtypesChipsScroll.tvtypesChips
+        chipGroup.root.nextFocusDownId = targetDownId
+        val pairList = HomeFragment.getPairList(chipGroup)
+        val firstVisibleChip = pairList.firstOrNull { it.first?.isVisible == true }?.first
+
+        for ((button, _) in pairList) {
+            button?.nextFocusDownId = targetDownId
+            button?.nextFocusUpId = R.id.main_search
+        }
+        firstVisibleChip?.nextFocusLeftId = R.id.navigation_search
+
+        val chipsVisible = binding.tvtypesChipsScroll.root.isVisible
+        val searchDownTarget = if (chipsVisible && firstVisibleChip != null) firstVisibleChip.id else targetDownId
+
+        binding.mainSearch.nextFocusDownId = searchDownTarget
+        binding.searchFilter.nextFocusDownId = searchDownTarget
+        binding.voiceSearch.nextFocusDownId = searchDownTarget
+    }
 
     /**
      * Will filter all providers by preferred media and selectedSearchTypes.
@@ -175,7 +222,9 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
      **/
     fun search(query: String?) {
         if (query == null) return
+        hasGuidedFocusToResults = false
         searchViewModel.clearSuggestions()
+        updateFocusTargets()
         // don't resume state from prev search
         (binding?.searchMasterRecycler?.adapter as? BaseAdapter<*, *>)?.clearState()
         context?.let { ctx ->
@@ -223,6 +272,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                     search(binding?.mainSearch?.query?.toString())
                 }
             }
+            updateFocusTargets()
         }
     }
 
@@ -466,6 +516,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                     // Hide suggestions when showing history or showing search results
                     searchSuggestionsRecycler.isVisible = !showHistory && isSearchSuggestionsEnabled
                 }
+                updateFocusTargets()
 
                 return true
             }
@@ -537,33 +588,39 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                     submitList(newItems)
                     
                     val firstNonEmptyIndex = newItems.indexOfFirst { it.list.list.isNotEmpty() }
-                    if (firstNonEmptyIndex != -1 && pinnedOrder.isNotEmpty()) {
-                        val masterRecycler = binding.searchMasterRecycler
+                    if (firstNonEmptyIndex != -1 && pinnedOrder.isNotEmpty() && !hasGuidedFocusToResults) {
+                        val currentFocus = activity?.currentFocus
+                        val isBrowsingResults = isChildOf(currentFocus, binding.searchMasterRecycler)
 
-                        masterRecycler.post {
-                            try {
-                                masterRecycler.scrollToPosition(firstNonEmptyIndex)
+                        if (!isBrowsingResults) {
+                            hasGuidedFocusToResults = true
+                            val masterRecycler = binding.searchMasterRecycler
 
-                                masterRecycler.post {
-                                    val parentVH = masterRecycler.findViewHolderForAdapterPosition(firstNonEmptyIndex)
-                                    val parentView = parentVH?.itemView
-                                        ?: masterRecycler.layoutManager?.findViewByPosition(firstNonEmptyIndex)
+                            masterRecycler.post {
+                                try {
+                                    masterRecycler.scrollToPosition(firstNonEmptyIndex)
 
-                                    val childRecycler = parentView
-                                        ?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.home_child_recyclerview)
+                                    masterRecycler.post {
+                                        val parentVH = masterRecycler.findViewHolderForAdapterPosition(firstNonEmptyIndex)
+                                        val parentView = parentVH?.itemView
+                                            ?: masterRecycler.layoutManager?.findViewByPosition(firstNonEmptyIndex)
 
-                                    childRecycler?.post {
-                                        val firstChild =
-                                            childRecycler.layoutManager?.findViewByPosition(0)
-                                                ?: childRecycler.findViewHolderForAdapterPosition(0)?.itemView
+                                        val childRecycler = parentView
+                                            ?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.home_child_recyclerview)
 
-                                        firstChild?.let { view ->
-                                            view.isFocusableInTouchMode = true
-                                            view.requestFocus()
+                                        childRecycler?.post {
+                                            val firstChild =
+                                                childRecycler.layoutManager?.findViewByPosition(0)
+                                                    ?: childRecycler.findViewHolderForAdapterPosition(0)?.itemView
+
+                                            firstChild?.let { view ->
+                                                view.isFocusableInTouchMode = true
+                                                view.requestFocus()
+                                            }
                                         }
                                     }
+                                } catch (_: Throwable) {
                                 }
-                            } catch (_: Throwable) {
                             }
                         }
                     }
@@ -684,9 +741,15 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
             searchMasterRecycler.setRecycledViewPool(ParentItemAdapter.sharedPool)
             searchMasterRecycler.adapter = masterAdapter
-            //searchMasterRecycler.setLinearListLayout(isHorizontal = false, nextRight = FOCUS_SELF)
-
-            searchMasterRecycler.layoutManager = GridLayoutManager(context, 1)
+            if (isLayout(TV)) {
+                searchMasterRecycler.setLinearListLayout(
+                    isHorizontal = false,
+                    nextUp = R.id.tvtypes_chips,
+                    nextLeft = R.id.navigation_search
+                )
+            } else {
+                searchMasterRecycler.layoutManager = GridLayoutManager(context, 1)
+            }
 
             // Automatically search the specified query, this allows the app search to launch from intent
             var sq =
@@ -726,20 +789,21 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             // On non-phone layouts, redirect focus and handle back button
             if (!isLayout(PHONE)) {
                 if (hasSuggestions) {
-                    binding.tvtypesChipsScroll.tvtypesChips.root.nextFocusDownId = R.id.search_suggestions_recycler
                     // Attach back button callback to clear suggestions
                     activity?.attachBackPressedCallback("SearchFragment") {
                         searchViewModel.clearSuggestions()
                     }
                 } else {
-                    // Reset to default focus target (history)
-                    binding.tvtypesChipsScroll.tvtypesChips.root.nextFocusDownId = R.id.search_history_recycler
                     // Detach back button callback when no suggestions
                     activity?.detachBackPressedCallback("SearchFragment")
                 }
+                updateFocusTargets()
             }
         }
 
         searchViewModel.updateHistory()
+        binding.root.post {
+            updateFocusTargets()
+        }
     }
 }

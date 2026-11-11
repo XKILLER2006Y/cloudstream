@@ -17,6 +17,7 @@ import com.lagradost.cloudstream3.ui.BaseAdapter
 import com.lagradost.cloudstream3.ui.BaseDiffCallback
 import com.lagradost.cloudstream3.ui.ViewHolderState
 import com.lagradost.cloudstream3.ui.newSharedPool
+import com.lagradost.cloudstream3.ui.search.SEARCH_ACTION_FOCUSED
 import com.lagradost.cloudstream3.ui.search.SEARCH_ACTION_LOAD
 import com.lagradost.cloudstream3.ui.search.SearchClickCallback
 import com.lagradost.cloudstream3.ui.search.SearchResultBuilder
@@ -214,7 +215,7 @@ open class HomeChildItemAdapter(
             clickCallback = { click ->
                 // ok, so here we hijack the callback to fix the focus
                 when (click.action) {
-                    SEARCH_ACTION_LOAD -> (holder as? HomeScrollViewHolderState)?.wasFocused = true
+                    SEARCH_ACTION_LOAD, SEARCH_ACTION_FOCUSED -> (holder as? HomeScrollViewHolderState)?.wasFocused = true
                 }
                 clickCallback(click)
             },
@@ -224,6 +225,14 @@ open class HomeChildItemAdapter(
             nextFocusUp,
             nextFocusDown
         )
+
+        if (position == 0 && isLayout(TV)) {
+            holder.itemView.nextFocusLeftId = R.id.navigation_search
+        }
+
+        holder.itemView.setOnFocusChangeListener { _, hasFocus ->
+            (holder as? HomeScrollViewHolderState)?.wasFocused = hasFocus
+        }
 
         holder.itemView.tag = position
     }

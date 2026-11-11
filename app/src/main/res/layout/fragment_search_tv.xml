@@ -37,6 +37,10 @@
                 android:layout_marginStart="10dp"
                 android:background="?selectableItemBackgroundBorderless"
                 android:contentDescription="@string/voice_search"
+                android:nextFocusLeft="@id/navigation_search"
+                android:nextFocusRight="@id/main_search"
+                android:nextFocusUp="@id/navigation_search"
+                android:nextFocusDown="@id/tvtypes_chips_scroll"
                 android:src="@drawable/ic_mic"
                 app:tint="?attr/textColor" />
 
@@ -63,11 +67,11 @@
                         android:imeOptions="actionSearch"
 
                         android:inputType="text"
-                        android:nextFocusLeft="@id/navigation_search"
+                        android:nextFocusLeft="@id/voice_search"
 
                         android:nextFocusRight="@id/search_filter"
                         android:nextFocusUp="@id/navigation_search"
-                        android:nextFocusDown="@id/search_autofit_results"
+                        android:nextFocusDown="@id/tvtypes_chips_scroll"
                         android:paddingStart="-10dp"
                         app:iconifiedByDefault="false"
                         app:queryBackground="@color/transparent"
@@ -107,10 +111,9 @@
                     android:background="?selectableItemBackgroundBorderless"
                     android:contentDescription="@string/filter_bookmarks"
                     android:nextFocusLeft="@id/main_search"
-                    android:nextFocusRight="@id/main_search"
+                    android:nextFocusRight="@id/search_filter"
                     android:nextFocusUp="@id/navigation_search"
                     android:nextFocusDown="@id/tvtypes_chips_scroll"
-                    android:tag = "@string/tv_no_focus_tag"
                     android:src="@drawable/ic_baseline_tune_24"
                     app:tint="?attr/textColor" />
             </FrameLayout>
@@ -131,6 +134,7 @@
         android:clipToPadding="false"
         android:descendantFocusability="afterDescendants"
         android:nextFocusLeft="@id/navigation_search"
+        android:nextFocusUp="@id/tvtypes_chips"
         android:orientation="vertical"
         android:paddingStart="8dp"
         android:paddingTop="5dp"

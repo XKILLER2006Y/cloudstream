@@ -306,7 +306,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             )
         }
 
-        private fun getPairList(header: TvtypesChipsBinding) = getPairList(
+        fun getPairList(header: TvtypesChipsBinding) = getPairList(
             header.homeSelectAnime,
             header.homeSelectCartoons,
             header.homeSelectTvSeries,
