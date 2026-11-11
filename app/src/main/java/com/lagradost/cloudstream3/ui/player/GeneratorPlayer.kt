@@ -1821,6 +1821,99 @@ class GeneratorPlayer : FullScreenPlayer() {
         activity?.popCurrentPage()
     }
 
+    private fun extractYear(title: String, explicitYear: Int?): Int? {
+        if (explicitYear != null && explicitYear in 1900..2099) return explicitYear
+        return Regex("""\b(19\d\d|20\d\d)\b""").find(title)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    private fun sanitizeSearchQuery(raw: String): String {
+        return raw.replace(Regex("""\s*[\(\[]?(?:19\d\d|20\d\d)[\)\]]?"""), "")
+            .replace(Regex("""\b(?i)(4k|1080p|720p|hdr|web-dl|hdrip|bluray|remux)\b"""), "")
+            .trim()
+            .takeIf { it.isNotBlank() } ?: raw.trim()
+    }
+
+    private fun normalizeTitleForComparison(title: String): String {
+        return title.lowercase()
+            .replace(Regex("""\s*[\(\[]?(?:19\d\d|20\d\d)[\)\]]?"""), " ")
+            .replace(Regex("""\b(?i)(4k|1080p|720p|hdr|web-dl|hdrip|bluray|remux)\b"""), " ")
+            .replace(Regex("""\bii\b"""), "2")
+            .replace(Regex("""\biii\b"""), "3")
+            .replace(Regex("""\biv\b"""), "4")
+            .replace(Regex("""\bv\b"""), "5")
+            .replace(Regex("""\bvi\b"""), "6")
+            .replace(Regex("""[^a-z0-9\s]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+    }
+
+    private fun extractNumbers(s: String): Set<String> {
+        return Regex("""\b\d+\b""").findAll(s).map { it.value }.toSet()
+    }
+
+    private fun scoreCandidateMatch(
+        candidate: com.lagradost.cloudstream3.SearchResponse,
+        targetTitle: String,
+        targetYear: Int?,
+        targetType: TvType?
+    ): Int {
+        // 1. Type compatibility: A Movie should never match a TV show or vice-versa
+        if (targetType != null && candidate.type != null) {
+            val targetIsMovie = targetType.isMovieType()
+            val candidateIsMovie = candidate.type?.isMovieType() == true
+            if (targetIsMovie != candidateIsMovie) {
+                return 0
+            }
+        }
+
+        // 2. Year validation: If both specify years, reject immediately on release year mismatch
+        @Suppress("DEPRECATION")
+        val candidateExplicitYear = (candidate as? com.lagradost.cloudstream3.MovieSearchResponse)?.year
+            ?: (candidate as? com.lagradost.cloudstream3.TvSeriesSearchResponse)?.year
+        val candidateYear = extractYear(candidate.name, candidateExplicitYear)
+        if (targetYear != null && candidateYear != null) {
+            val yearDiff = kotlin.math.abs(targetYear - candidateYear)
+            if (yearDiff > 1) {
+                return 0
+            }
+        }
+
+        // 3. Normalized string comparison
+        val normTarget = normalizeTitleForComparison(targetTitle)
+        val normCandidate = normalizeTitleForComparison(candidate.name)
+
+        if (normTarget.isEmpty() || normCandidate.isEmpty()) return 0
+        if (normTarget == normCandidate) {
+            return if (targetYear != null && candidateYear != null && targetYear == candidateYear) 100 else 95
+        }
+
+        // 4. Sequel / Edition number safety check (Avatar 1 vs Avatar 2, Iron Man 2 vs Iron Man 3)
+        val targetNums = extractNumbers(normTarget)
+        val candidateNums = extractNumbers(normCandidate)
+        if (targetNums != candidateNums) {
+            return 0
+        }
+
+        // 5. Levenshtein ratio and partial ratio scoring
+        val ratio = com.lagradost.cloudstream3.utils.Levenshtein.ratio(normTarget, normCandidate)
+        val partialRatio = com.lagradost.cloudstream3.utils.Levenshtein.partialRatio(normTarget, normCandidate)
+
+        val stopWords = setOf("the", "a", "an", "and", "or", "of", "in", "to", "for", "with", "on", "at")
+        val targetWords = normTarget.split(" ").filter { it.length > 2 && it !in stopWords }
+        val candidateWords = normCandidate.split(" ").filter { it.isNotBlank() }.toSet()
+        val allWordsPresent = targetWords.isNotEmpty() && targetWords.all { it in candidateWords }
+
+        var score = (ratio * 0.6 + partialRatio * 0.4).toInt()
+        if (allWordsPresent) {
+            score = maxOf(score, 85)
+        }
+        if (targetYear != null && candidateYear != null && targetYear == candidateYear) {
+            score = minOf(100, score + 10)
+        }
+
+        return score
+    }
+
     private fun attemptCrossProviderFailover(movieName: String, currentLoad: LoadResponse) {
         val curApiName = currentLoad.apiName
         showToast("No links on $curApiName. Searching alternative sources...", Toast.LENGTH_SHORT)
@@ -1843,94 +1936,115 @@ class GeneratorPlayer : FullScreenPlayer() {
 
             if (candidateApis.isEmpty()) {
                 runOnMainThread {
+                    isFailingOver = false
                     terminateNoLinks()
                 }
                 return@ioSafe
             }
 
+            val targetYear = extractYear(movieName, currentLoad.year)
+            val searchQuery = sanitizeSearchQuery(movieName)
+            val curMeta = viewModel.state.generatorState?.meta as? ResultEpisode
+            val curEpNum = curMeta?.episode
+            val curSeasonNum = curMeta?.season ?: curMeta?.seasonIndex
+
             var resolvedGenerator: RepoLinkGenerator? = null
             var resolvedApiName: String? = null
+            var resolvedMovieTitle: String? = null
             var targetIndex = 0
-            val curEpNum = (viewModel.state.generatorState?.meta as? ResultEpisode)?.episode
 
             for (api in candidateApis) {
                 try {
                     val repo = com.lagradost.cloudstream3.ui.APIRepository(api)
-                    val searchResult = repo.search(movieName, 1)
-                    val match = if (searchResult is Resource.Success && searchResult.value.items.isNotEmpty()) {
-                        searchResult.value.items.firstOrNull { it.name.equals(movieName, ignoreCase = true) }
-                            ?: searchResult.value.items.firstOrNull()
-                    } else null
+                    val searchResult = repo.search(searchQuery, 1)
+                    val items = if (searchResult is Resource.Success) searchResult.value.items else emptyList()
 
-                    if (match != null) {
-                        val loadRes = repo.load(match.url)
-                        if (loadRes is Resource.Success) {
-                            val data = loadRes.value
-                            val episodes: List<ResultEpisode> = when (data) {
-                                is com.lagradost.cloudstream3.MovieLoadResponse -> {
-                                    listOf(
-                                        buildResultEpisode(
-                                            data.name,
-                                            data.name,
-                                            null,
-                                            0,
-                                            null,
-                                            null,
-                                            data.dataUrl,
-                                            api.name,
-                                            id = 0,
-                                            index = 0,
-                                            tvType = data.type,
-                                            parentId = 0
-                                        )
+                    // Rank candidates with strict confidence threshold (minimum 75% score)
+                    val rankedCandidates = items.map { candidate ->
+                        candidate to scoreCandidateMatch(candidate, movieName, targetYear, currentLoad.type)
+                    }.filter { it.second >= 75 }
+                     .sortedByDescending { it.second }
+
+                    val bestMatch = rankedCandidates.firstOrNull()?.first ?: continue
+
+                    val loadRes = repo.load(bestMatch.url)
+                    if (loadRes is Resource.Success) {
+                        val data = loadRes.value
+                        val episodes: List<ResultEpisode> = when (data) {
+                            is com.lagradost.cloudstream3.MovieLoadResponse -> {
+                                listOf(
+                                    buildResultEpisode(
+                                        data.name,
+                                        data.name,
+                                        null,
+                                        0,
+                                        null,
+                                        null,
+                                        data.dataUrl,
+                                        api.name,
+                                        id = 0,
+                                        index = 0,
+                                        tvType = data.type,
+                                        parentId = 0
+                                    )
+                                )
+                            }
+                            is com.lagradost.cloudstream3.TvSeriesLoadResponse -> {
+                                data.episodes.mapIndexed { i, ep ->
+                                    buildResultEpisode(
+                                        data.name,
+                                        ep.name,
+                                        ep.posterUrl,
+                                        ep.episode ?: (i + 1),
+                                        ep.season,
+                                        ep.season,
+                                        ep.data,
+                                        api.name,
+                                        id = i,
+                                        index = i,
+                                        tvType = data.type,
+                                        parentId = 0
                                     )
                                 }
-                                is com.lagradost.cloudstream3.TvSeriesLoadResponse -> {
-                                    data.episodes.mapIndexed { i, ep ->
-                                        buildResultEpisode(
-                                            data.name,
-                                            ep.name,
-                                            ep.posterUrl,
-                                            ep.episode ?: (i + 1),
-                                            ep.season,
-                                            ep.season,
-                                            ep.data,
-                                            api.name,
-                                            id = i,
-                                            index = i,
-                                            tvType = data.type,
-                                            parentId = 0
-                                        )
-                                    }
+                            }
+                            is com.lagradost.cloudstream3.AnimeLoadResponse -> {
+                                data.episodes.values.flatten().mapIndexed { i, ep ->
+                                    buildResultEpisode(
+                                        data.name,
+                                        ep.name,
+                                        ep.posterUrl,
+                                        ep.episode ?: (i + 1),
+                                        ep.season,
+                                        ep.season,
+                                        ep.data,
+                                        api.name,
+                                        id = i,
+                                        index = i,
+                                        tvType = data.type,
+                                        parentId = 0
+                                    )
                                 }
-                                is com.lagradost.cloudstream3.AnimeLoadResponse -> {
-                                    data.episodes.values.flatten().mapIndexed { i, ep ->
-                                        buildResultEpisode(
-                                            data.name,
-                                            ep.name,
-                                            ep.posterUrl,
-                                            ep.episode ?: (i + 1),
-                                            ep.season,
-                                            ep.season,
-                                            ep.data,
-                                            api.name,
-                                            id = i,
-                                            index = i,
-                                            tvType = data.type,
-                                            parentId = 0
-                                        )
-                                    }
-                                }
-                                else -> emptyList()
+                            }
+                            else -> emptyList()
+                        }
+
+                        if (episodes.isNotEmpty()) {
+                            // Strictly verify season and episode alignment for series / anime
+                            val matchedEpIndex = if (curSeasonNum != null && curEpNum != null) {
+                                episodes.indexOfFirst { it.season == curSeasonNum && it.episode == curEpNum }
+                                    .takeIf { it >= 0 }
+                                    ?: episodes.indexOfFirst { it.episode == curEpNum }.takeIf { it >= 0 }
+                            } else if (curEpNum != null) {
+                                episodes.indexOfFirst { it.episode == curEpNum }.takeIf { it >= 0 }
+                            } else {
+                                0
                             }
 
-                            if (episodes.isNotEmpty()) {
+                            if (matchedEpIndex != null) {
                                 resolvedGenerator = RepoLinkGenerator(episodes, data)
                                 resolvedApiName = api.name
-                                if (curEpNum != null) {
-                                    val matchIndex = episodes.indexOfFirst { it.episode == curEpNum }
-                                    targetIndex = if (matchIndex >= 0) matchIndex else 0
-                                }
+                                resolvedMovieTitle = bestMatch.name
+                                targetIndex = matchedEpIndex
                                 break
                             }
                         }
@@ -1941,12 +2055,14 @@ class GeneratorPlayer : FullScreenPlayer() {
             }
 
             runOnMainThread {
+                isFailingOver = false
                 if (resolvedGenerator != null && resolvedApiName != null) {
-                    showToast("Switched to $resolvedApiName! Loading streams...", Toast.LENGTH_SHORT)
+                    showToast("Switched to $resolvedApiName: ${resolvedMovieTitle ?: movieName}", Toast.LENGTH_SHORT)
                     isPlayerActive.set(false)
                     viewModel.attachGenerator(resolvedGenerator, targetIndex)
                     viewModel.loadLinks()
                 } else {
+                    showToast("No verified source found for \"$movieName\"", Toast.LENGTH_SHORT)
                     terminateNoLinks()
                 }
             }
