@@ -226,4 +226,9 @@ class AccountSelectActivity : FragmentActivity(), BiometricCallback {
     override fun onAuthenticationError() {
         finish()
     }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        BiometricAuthenticator.clear()
+    }
 }

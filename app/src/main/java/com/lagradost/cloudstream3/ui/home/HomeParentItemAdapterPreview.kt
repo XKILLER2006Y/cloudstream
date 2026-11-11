@@ -743,9 +743,21 @@ class HomeParentItemAdapterPreview(
             }
         }
 
+        private fun updateTvHeaderFocus() {
+            if (!isLayout(TV)) return
+            val tvBinding = binding as? FragmentHomeHeadTvBinding ?: return
+            val nextDownId = when {
+                resumeHolder.isVisible -> R.id.home_watch_child_recyclerview
+                bookmarkHolder.isVisible -> R.id.home_bookmarked_child_recyclerview
+                else -> R.id.home_master_recycler
+            }
+            tvBinding.homePreviewInfoBtt.nextFocusDownId = nextDownId
+        }
+
         private fun updateResume(resumeWatching: List<SearchResponse>) {
             resumeHolder.isVisible = resumeWatching.isNotEmpty()
             resumeAdapter.submitList(resumeWatching)
+            updateTvHeaderFocus()
 
             if (
                 binding is FragmentHomeHeadBinding ||
@@ -776,6 +788,7 @@ class HomeParentItemAdapterPreview(
             val (visible, list) = data
             bookmarkHolder.isVisible = visible
             bookmarkAdapter.submitList(list)
+            updateTvHeaderFocus()
 
             if (
                 binding is FragmentHomeHeadBinding ||

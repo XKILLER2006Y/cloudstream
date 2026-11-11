@@ -42,14 +42,18 @@ object BiometricAuthenticator {
                     super.onAuthenticationError(errorCode, errString)
                     showToast("$errString")
                     Log.e(TAG, "$errorCode")
-                    authCallback?.onAuthenticationError()
+                    val cb = authCallback
+                    clear()
+                    cb?.onAuthenticationError()
                         //activity.finish()
                 }
 
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     super.onAuthenticationSucceeded(result)
                     failedAttempts = 0
-                    authCallback?.onAuthenticationSuccess()
+                    val cb = authCallback
+                    clear()
+                    cb?.onAuthenticationSuccess()
                 }
 
                 override fun onAuthenticationFailed() {
@@ -57,10 +61,18 @@ object BiometricAuthenticator {
                     failedAttempts++
                     if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
                         failedAttempts = 0
+                        clear()
                         activity.finish()
                     }
                 }
             })
+    }
+
+    fun clear() {
+        biometricPrompt = null
+        promptInfo = null
+        authCallback = null
+        biometricManager = null
     }
 
     @Suppress("DEPRECATION")

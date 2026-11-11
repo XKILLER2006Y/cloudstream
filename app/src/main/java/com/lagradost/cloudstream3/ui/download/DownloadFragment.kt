@@ -88,24 +88,52 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
         hideKeyboard()
         binding.downloadAppbar.setAppBarNoScrollFlagsOnTV()
         binding.downloadDeleteAppbar.setAppBarNoScrollFlagsOnTV()
+        if (isLayout(TV)) {
+            binding.downloadQueueButton.nextFocusUpId = R.id.download_stream_button_tv
+            binding.downloadStreamButtonTv.nextFocusDownId = R.id.download_queue_button
+            binding.downloadAppbar.nextFocusDownId = R.id.download_queue_button
+        }
 
         observe(downloadViewModel.headerCards) { cards ->
             when (cards) {
                 is Resource.Success -> {
                     (binding.downloadList.adapter as? DownloadAdapter)?.submitList(cards.value)
-                    binding.textNoDownloads.isVisible = cards.value.isEmpty()
+                    val isEmpty = cards.value.isEmpty()
+                    binding.textNoDownloads.isVisible = isEmpty
                     binding.downloadLoading.isVisible = false
                     binding.downloadList.isVisible = true
+
+                    if (isLayout(TV)) {
+                        if (isEmpty) {
+                            binding.downloadQueueButton.nextFocusUpId = R.id.download_stream_button_tv
+                            binding.downloadStreamButtonTv.nextFocusDownId = R.id.download_queue_button
+                            binding.downloadAppbar.nextFocusDownId = R.id.download_queue_button
+                        } else {
+                            binding.downloadQueueButton.nextFocusUpId = R.id.download_list
+                            binding.downloadStreamButtonTv.nextFocusDownId = R.id.download_list
+                            binding.downloadAppbar.nextFocusDownId = R.id.download_list
+                        }
+                    }
                 }
 
                 is Resource.Loading -> {
                     binding.downloadList.isVisible = false
                     binding.downloadLoading.isVisible = true
+                    if (isLayout(TV)) {
+                        binding.downloadQueueButton.nextFocusUpId = R.id.download_stream_button_tv
+                        binding.downloadStreamButtonTv.nextFocusDownId = R.id.download_queue_button
+                        binding.downloadAppbar.nextFocusDownId = R.id.download_queue_button
+                    }
                 }
 
                 is Resource.Failure -> {
                     binding.downloadList.isVisible = true
                     binding.downloadLoading.isVisible = false
+                    if (isLayout(TV)) {
+                        binding.downloadQueueButton.nextFocusUpId = R.id.download_stream_button_tv
+                        binding.downloadStreamButtonTv.nextFocusDownId = R.id.download_queue_button
+                        binding.downloadAppbar.nextFocusDownId = R.id.download_queue_button
+                    }
                 }
             }
         }
