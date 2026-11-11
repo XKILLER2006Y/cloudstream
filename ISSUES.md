@@ -142,12 +142,12 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [ ] **[ISSUE-COR-30]** `ConsistentLiveData` Race Conditions Between `postValue` and `setValue` (`ConsistentLiveData.kt:15-35`)
 - [x] **[ISSUE-SEC-22]** Insecure Default WebView File Access Permissions (`WebViewResolver.android.kt:139-149`)
 - [ ] **[ISSUE-NET-05]** Uncached Gofile Token Generation Exceeds API Rate Limits (`Gofile.kt:28-33`)
-- [ ] **[ISSUE-PRP-05]** Regex Force-Unwrap NPE in GogoHelper (`GogoHelper.kt:85-88`)
-- [ ] **[ISSUE-PRP-08]** Force-Unwrap NPE on Null Input in JsUnpacker (`JsUnpacker.kt:15-18`)
-- [ ] **[ISSUE-PRP-10]** Unhandled Hex Decode Exception in AesHelper (`AesHelper.kt:108-113`)
-- [ ] **[ISSUE-PRP-12]** Force-Unwrap Crashes on Incomplete Trakt Metadata (`TraktProvider.kt:128, 168`)
-- [ ] **[ISSUE-PRP-14]** Ktor URL Query Decoder Crash on Unescaped Percent Signs (`StringUtils.kt:7-9`)
-- [ ] **[ISSUE-PRP-15]** IndexOutOfBoundsException on Empty Android Clipboard (`ClipboardHelper.android.kt:7-8`)
+- [x] **[ISSUE-PRP-05]** Regex Force-Unwrap NPE in GogoHelper (`GogoHelper.kt:85-88`)
+- [x] **[ISSUE-PRP-08]** Force-Unwrap NPE on Null Input in JsUnpacker (`JsUnpacker.kt:15-18`)
+- [x] **[ISSUE-PRP-10]** Unhandled Hex Decode Exception in AesHelper (`AesHelper.kt:108-113`)
+- [x] **[ISSUE-PRP-12]** Force-Unwrap Crashes on Incomplete Trakt Metadata (`TraktProvider.kt:128, 168`)
+- [x] **[ISSUE-PRP-14]** Ktor URL Query Decoder Crash on Unescaped Percent Signs (`StringUtils.kt:7-9`)
+- [x] **[ISSUE-PRP-15]** IndexOutOfBoundsException on Empty Android Clipboard (`ClipboardHelper.android.kt:7-8`)
 - [ ] **[ISSUE-CON-05]** Orphan Unmanaged `CoroutineScope` Leaks (`Coroutines.kt:19, 27`)
 - [ ] **[ISSUE-CON-06]** Excessive Recomposition Storm in Compose `LazyList` (`LazyList.kt:17-26`)
 - [ ] **[ISSUE-CON-07]** Fatal Crash on Missing `OnBackPressedDispatcher` (`ComposeFragment.kt:45-48`)
@@ -3218,7 +3218,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-05] Regex Force-Unwrap NPE in GogoHelper
+#### - [x] [ISSUE-PRP-05] Regex Force-Unwrap NPE in GogoHelper
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/extractors/GogoHelper.kt:85-88`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / NPE)
 - **Severity & Priority**: **Medium**
@@ -3241,7 +3241,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-08] Force-Unwrap NPE on Null Input in JsUnpacker
+#### - [x] [ISSUE-PRP-08] Force-Unwrap NPE on Null Input in JsUnpacker
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/utils/JsUnpacker.kt:15-18`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / NPE)
 - **Severity & Priority**: **Medium**
@@ -3268,7 +3268,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-10] Unhandled Hex Decode Exception in AesHelper
+#### - [x] [ISSUE-PRP-10] Unhandled Hex Decode Exception in AesHelper
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/extractors/helper/AesHelper.kt:108-113`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / Runtime)
 - **Severity & Priority**: **Medium**
@@ -3302,7 +3302,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-12] Force-Unwrap Crashes on Incomplete Trakt Metadata
+#### - [x] [ISSUE-PRP-12] Force-Unwrap Crashes on Incomplete Trakt Metadata
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/metaproviders/TraktProvider.kt:128, 168`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / NPE)
 - **Severity & Priority**: **Medium**
@@ -3327,7 +3327,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-14] Ktor URL Query Decoder Crash on Unescaped Percent Signs
+#### - [x] [ISSUE-PRP-14] Ktor URL Query Decoder Crash on Unescaped Percent Signs
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/utils/StringUtils.kt:7-9`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / Runtime)
 - **Severity & Priority**: **Medium**
@@ -3357,7 +3357,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-15] IndexOutOfBoundsException on Empty Android Clipboard
+#### - [x] [ISSUE-PRP-15] IndexOutOfBoundsException on Empty Android Clipboard
 - **File Path & Line Number(s)**: `shared/src/androidMain/kotlin/com/lagradost/cloudstream4/ClipboardHelper.android.kt:7-8`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Multiplatform / IndexOutOfBounds)
 - **Severity & Priority**: **Medium**

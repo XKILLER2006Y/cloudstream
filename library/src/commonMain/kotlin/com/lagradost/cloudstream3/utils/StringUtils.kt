@@ -5,7 +5,11 @@ import io.ktor.http.encodeURLParameter
 
 object StringUtils {
     fun String.decodeUrl(): String {
-        return this.decodeURLQueryComponent()
+        return try {
+            this.decodeURLQueryComponent()
+        } catch (_: IllegalArgumentException) {
+            this
+        }
     }
 
     fun String.encodeUrl(): String {

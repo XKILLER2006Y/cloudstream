@@ -5,7 +5,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 
 actual suspend fun Clipboard.getPlainText(): String? =
-    getClipEntry()?.clipData?.getItemAt(0)?.text?.toString()
+    getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
 
 
 actual suspend fun Clipboard.setPlainText(

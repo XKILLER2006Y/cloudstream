@@ -13,7 +13,7 @@ class JsUnpacker(packedJS: String?) {
      * @return true if it's P.A.C.K.E.R. coded.
      */
     fun detect(): Boolean {
-        val js = packedJS!!.replace(" ", "")
+        val js = packedJS?.replace(" ", "") ?: return false
         return Regex("eval\\(function\\(p,a,c,k,e,[rd]").containsMatchIn(js)
     }
 

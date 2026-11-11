@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.APIHolder.unixTimeMS
 import com.lagradost.cloudstream3.Actor
 import com.lagradost.cloudstream3.ActorData
 import com.lagradost.cloudstream3.Episode
+import com.lagradost.cloudstream3.ErrorLoadingException
 import com.lagradost.cloudstream3.HomePageResponse
 import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.LoadResponse.Companion.addImdbId
@@ -114,7 +115,7 @@ open class TraktProvider : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse {
         val data = parseJson<Data>(url)
-        val mediaDetails = data.mediaDetails
+        val mediaDetails = data.mediaDetails ?: throw ErrorLoadingException("No media details found")
         val moviesOrShows = if (data.type == TvType.Movie) "movies" else "shows"
 
         val posterUrl = fixPath(mediaDetails?.images?.poster?.firstOrNull())
@@ -125,8 +126,8 @@ open class TraktProvider : MainAPI() {
         val actors = parseJson<People>(resActor).cast?.map {
             ActorData(
                 Actor(
-                    name = it.person?.name!!,
-                    image = fixPath(it.person.images?.headshot?.firstOrNull())
+                    name = it.person?.name.orEmpty(),
+                    image = fixPath(it.person?.images?.headshot?.firstOrNull())
                 ),
                 roleString = it.character
             )
@@ -165,13 +166,13 @@ open class TraktProvider : MainAPI() {
             ).toJson()
 
             return newMovieLoadResponse(
-                name = mediaDetails?.title!!,
+                name = mediaDetails.title ?: "Unknown",
                 url = data.toJson(),
                 dataUrl = linkData.toJson(),
                 type = if (isAnime) TvType.AnimeMovie else TvType.Movie,
             ) {
                 this.uniqueUrl = uniqueUrl
-                this.name = mediaDetails.title
+                this.name = mediaDetails.title ?: "Unknown"
                 this.type = if (isAnime) TvType.AnimeMovie else TvType.Movie
                 this.posterUrl = posterUrl
                 this.year = mediaDetails.year
@@ -249,13 +250,13 @@ open class TraktProvider : MainAPI() {
             }
 
             return newTvSeriesLoadResponse(
-                name = mediaDetails?.title!!,
+                name = mediaDetails.title ?: "Unknown",
                 url = data.toJson(),
                 type = if (isAnime) TvType.Anime else TvType.TvSeries,
                 episodes = episodes
             ) {
                 this.uniqueUrl = uniqueUrl
-                this.name = mediaDetails.title
+                this.name = mediaDetails.title ?: "Unknown"
                 this.type = if (isAnime) TvType.Anime else TvType.TvSeries
                 this.episodes = episodes
                 this.posterUrl = posterUrl
