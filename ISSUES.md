@@ -84,10 +84,10 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [ ] **[ISSUE-MEM-06]** Dead/Released ExoPlayer Instance Reused Across Fragment View Recreations in ResultFragmentPhone (`ResultFragmentPhone.kt:195, 361, 461`)
 - [ ] **[ISSUE-UI-01]** Synchronous Recursive Directory Traversals and Deletions on Dispatchers.Main in Settings (`SettingsPlayer.kt:337, 347`, `SettingsPlayerScreen.kt:59, 394`)
 - [ ] **[ISSUE-UI-04]** Destructive LiveData Observer Purging in Lifecycle.kt `View.observeNullable` (`Lifecycle.kt:65`, `HomeParentItemAdapterPreview.kt:809-838`)
-- [ ] **[ISSUE-PLY-01]** Subtitle Sync Dialog `ConcurrentModificationException` Crash (`FullScreenPlayer.kt:581`, `CustomSubtitleDecoderFactory.kt:286, 302, 368, 396-398`)
-- [ ] **[ISSUE-PLY-02]** Complete Lack of Audio Focus Loss Handling & Audio Focus Leak (`AppContextUtils.kt:842-857`, `PlayerView.kt:687-691, 863`)
-- [ ] **[ISSUE-PLY-03]** `AbstractPlayerFragment` View Destroyed Without Releasing ExoPlayer (`AbstractPlayerFragment.kt:118-135`, `BaseFragment.kt:178-180`)
-- [ ] **[ISSUE-PLY-04]** `PlayerGeneratorViewModel.loadLinksPrev()` Increments Instead of Decrementing Episode Index (`PlayerGeneratorViewModel.kt:299-305`)
+- [x] **[ISSUE-PLY-01]** Subtitle Sync Dialog `ConcurrentModificationException` Crash (`FullScreenPlayer.kt:581`, `CustomSubtitleDecoderFactory.kt:286, 302, 368, 396-398`)
+- [x] **[ISSUE-PLY-02]** Complete Lack of Audio Focus Loss Handling & Audio Focus Leak (`AppContextUtils.kt:842-857`, `PlayerView.kt:687-691, 863`)
+- [x] **[ISSUE-PLY-03]** `AbstractPlayerFragment` View Destroyed Without Releasing ExoPlayer (`AbstractPlayerFragment.kt:118-135`, `BaseFragment.kt:178-180`)
+- [x] **[ISSUE-PLY-04]** `PlayerGeneratorViewModel.loadLinksPrev()` Increments Instead of Decrementing Episode Index (`PlayerGeneratorViewModel.kt:299-305`)
 - [ ] **[ISSUE-PLY-06]** Account Data Pollution via Stale `UserPreferenceDelegate` Caching (`DataStoreHelper.kt:69-91, 105-172`)
 - [ ] **[ISSUE-COR-25]** `DownloadQueueManager` Redundant Collectors & Non-Atomic `popQueue` Race (`DownloadQueueManager.kt:53-58, 152-160`)
 - [ ] **[ISSUE-SEC-20]** Unscoped `mavenLocal()` Artifact Poisoning Exposure (`settings.gradle.kts:14-15`)
@@ -1550,7 +1550,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PLY-01] Subtitle Sync Dialog `ConcurrentModificationException` Crash
+#### - [x] [ISSUE-PLY-01] Subtitle Sync Dialog `ConcurrentModificationException` Crash
 - **File Path & Line Number(s)**:
   - `app/src/main/java/com/lagradost/cloudstream3/ui/player/FullScreenPlayer.kt:581`
   - `app/src/main/java/com/lagradost/cloudstream3/ui/player/CustomSubtitleDecoderFactory.kt:286, 302, 368, 396-398`
@@ -1584,7 +1584,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PLY-02] Complete Lack of Audio Focus Loss Handling & Audio Focus Leak
+#### - [x] [ISSUE-PLY-02] Complete Lack of Audio Focus Loss Handling & Audio Focus Leak
 - **File Path & Line Number(s)**:
   - `app/src/main/java/com/lagradost/cloudstream3/utils/AppContextUtils.kt:842-857`
   - `app/src/main/java/com/lagradost/cloudstream3/ui/player/PlayerView.kt:687-691, 863`
@@ -1626,7 +1626,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PLY-03] `AbstractPlayerFragment` View Destroyed Without Releasing ExoPlayer
+#### - [x] [ISSUE-PLY-03] `AbstractPlayerFragment` View Destroyed Without Releasing ExoPlayer
 - **File Path & Line Number(s)**:
   - `app/src/main/java/com/lagradost/cloudstream3/ui/player/AbstractPlayerFragment.kt:118-135`
   - `app/src/main/java/com/lagradost/cloudstream3/ui/BaseFragment.kt:178-180`
@@ -1661,7 +1661,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PLY-04] `PlayerGeneratorViewModel.loadLinksPrev()` Increments Instead of Decrementing Episode Index
+#### - [x] [ISSUE-PLY-04] `PlayerGeneratorViewModel.loadLinksPrev()` Increments Instead of Decrementing Episode Index
 - **File Path & Line Number(s)**: `app/src/main/java/com/lagradost/cloudstream3/ui/player/PlayerGeneratorViewModel.kt:299-305`
 - **Domain / Category**: Media Playback, ExoPlayer & Audio Focus (Player / Navigation Logic)
 - **Severity & Priority**: **High**

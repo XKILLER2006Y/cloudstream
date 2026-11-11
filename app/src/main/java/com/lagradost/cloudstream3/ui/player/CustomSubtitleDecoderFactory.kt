@@ -30,6 +30,7 @@ import com.lagradost.cloudstream3.ui.subtitles.SubtitlesFragment
 import org.mozilla.universalchardet.UniversalDetector
 import java.lang.ref.WeakReference
 import java.nio.charset.Charset
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * @param fallbackFormat used to create a decoder based on mimetype if the subtitle string is not
@@ -283,7 +284,7 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
         return subtitleParser
     }
 
-    val currentSubtitleCues = mutableListOf<SubtitleCue>()
+    val currentSubtitleCues = CopyOnWriteArrayList<SubtitleCue>()
 
 
     override fun parse(
@@ -394,7 +395,7 @@ class CustomSubtitleDecoderFactory : SubtitleDecoderFactory {
     private var latestDecoder: WeakReference<CustomDecoder>? = null
 
     fun getSubtitleCues(): List<SubtitleCue>? {
-        return latestDecoder?.get()?.currentSubtitleCues
+        return latestDecoder?.get()?.currentSubtitleCues?.toList()
     }
 
     /**

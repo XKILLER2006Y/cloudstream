@@ -837,6 +837,16 @@ object AppContextUtils {
         }
     }
 
+    fun Activity.abandonLocalAudioFocus(focusRequest: AudioFocusRequest?) {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(currentAudioFocusChangeListener)
+        }
+    }
+
     private var currentAudioFocusRequest: AudioFocusRequest? = null
     private var currentAudioFocusChangeListener: AudioManager.OnAudioFocusChangeListener? = null
     var onAudioFocusEvent = Event<Boolean>()
