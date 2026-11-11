@@ -3,6 +3,7 @@ package com.lagradost.cloudstream3.network
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.http.SslError
+import android.os.Looper
 import android.webkit.*
 import com.lagradost.api.Log
 import com.lagradost.api.getContext
@@ -52,10 +53,16 @@ actual class WebViewResolver actual constructor(
         @JvmName("getWebViewUserAgent1")
         fun getWebViewUserAgent(): String? {
             return webViewUserAgent ?: (getContext() as? Context)?.let { ctx ->
-                runBlocking {
-                    mainWork {
-                        WebView(ctx).settings.userAgentString.also { userAgent ->
-                            webViewUserAgent = userAgent
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    WebView(ctx).settings.userAgentString.also { userAgent ->
+                        webViewUserAgent = userAgent
+                    }
+                } else {
+                    runBlocking {
+                        mainWork {
+                            WebView(ctx).settings.userAgentString.also { userAgent ->
+                                webViewUserAgent = userAgent
+                            }
                         }
                     }
                 }

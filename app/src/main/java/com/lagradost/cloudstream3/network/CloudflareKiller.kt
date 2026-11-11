@@ -9,6 +9,8 @@ import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.nicehttp.Requests.Companion.await
 import com.lagradost.nicehttp.cookies
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.Request
@@ -40,6 +42,7 @@ class CloudflareKiller : Interceptor {
     }
 
     val savedCookies = ConcurrentHashMap<String, Map<String, String>>()
+    private val hostLocks = ConcurrentHashMap<String, Mutex>()
 
     /**
      * Gets the headers with cookies, webview user agent included!
@@ -111,29 +114,39 @@ class CloudflareKiller : Interceptor {
     }
 
     private suspend fun bypassCloudflare(request: Request): Response? {
-        val url = request.url.toString()
+        val host = request.url.host
+        val lock = hostLocks.getOrPut(host) { Mutex() }
 
-        // If no cookies then try to get them
-        // Remove this if statement if cookies expire
-        if (!trySolveWithSavedCookies(request)) {
-            Log.d(TAG, "Loading webview to solve cloudflare for ${request.url}")
-            WebViewResolver(
-                // Never exit based on url
-                Regex(".^"),
-                // Cloudflare needs default user agent
-                userAgent = null,
-                // Cannot use okhttp (i think intercepting cookies fails which causes the issues)
-                useOkhttp = false,
-                // Match every url for the requestCallBack
-                additionalUrls = listOf(Regex("."))
-            ).resolveUsingWebView(
-                url
-            ) {
-                trySolveWithSavedCookies(request)
+        return lock.withLock {
+            // Check if another concurrent request already solved and populated savedCookies
+            savedCookies[host]?.let { cookies ->
+                return@withLock proceed(request, cookies)
             }
-        }
 
-        val cookies = savedCookies[request.url.host] ?: return null
-        return proceed(request, cookies)
+            val url = request.url.toString()
+
+            // If no cookies then try to get them
+            // Remove this if statement if cookies expire
+            if (!trySolveWithSavedCookies(request)) {
+                Log.d(TAG, "Loading webview to solve cloudflare for ${request.url}")
+                WebViewResolver(
+                    // Never exit based on url
+                    Regex(".^"),
+                    // Cloudflare needs default user agent
+                    userAgent = null,
+                    // Cannot use okhttp (i think intercepting cookies fails which causes the issues)
+                    useOkhttp = false,
+                    // Match every url for the requestCallBack
+                    additionalUrls = listOf(Regex("."))
+                ).resolveUsingWebView(
+                    url
+                ) {
+                    trySolveWithSavedCookies(request)
+                }
+            }
+
+            val cookies = savedCookies[host] ?: return@withLock null
+            proceed(request, cookies)
+        }
     }
 }

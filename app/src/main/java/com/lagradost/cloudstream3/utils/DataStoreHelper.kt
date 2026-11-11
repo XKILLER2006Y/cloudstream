@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.cloudstream3.APIHolder.unixTimeMS
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.context
+import com.lagradost.cloudstream3.CloudStreamApp.Companion.getAllInFolder
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeyClass
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeys
@@ -556,9 +557,7 @@ object DataStoreHelper {
 
     fun getAllLiveRecents(): List<LiveRecent> {
         val folder = "$currentAccount/$RESULT_LIVE_RECENTS"
-        return getKeys(folder)?.mapNotNull { path ->
-            getKey<LiveRecent>(path)
-        }?.sortedByDescending { it.updateTime } ?: emptyList()
+        return getAllInFolder<LiveRecent>(folder).sortedByDescending { it.updateTime }
     }
 
     fun addLiveRecent(episode: ResultEpisode, pageUrl: String? = null) {
@@ -581,7 +580,7 @@ object DataStoreHelper {
         )
         setKey(folder, key, recent)
 
-        val all = getKeys(folder)?.mapNotNull { getKey<LiveRecent>(it) } ?: return
+        val all = getAllInFolder<LiveRecent>(folder)
         if (all.size > LIVE_RECENTS_LIMIT) {
             all.sortedBy { it.updateTime }
                 .take(all.size - LIVE_RECENTS_LIMIT)
@@ -714,15 +713,11 @@ object DataStoreHelper {
     }
 
     fun getAllBookmarkedData(): List<BookmarkedData> {
-        return getKeys("$currentAccount/$RESULT_WATCH_STATE_DATA")?.mapNotNull {
-            getKey<BookmarkedData>(it)
-        } ?: emptyList()
+        return getAllInFolder<BookmarkedData>("$currentAccount/$RESULT_WATCH_STATE_DATA")
     }
 
     fun getAllSubscriptions(): List<SubscribedData> {
-        return getKeys("$currentAccount/$RESULT_SUBSCRIBED_STATE_DATA")?.mapNotNull {
-            getKey<SubscribedData>(it)
-        } ?: emptyList()
+        return getAllInFolder<SubscribedData>("$currentAccount/$RESULT_SUBSCRIBED_STATE_DATA")
     }
 
     fun removeSubscribedData(id: Int?) {
@@ -755,9 +750,7 @@ object DataStoreHelper {
     }
 
     fun getAllFavorites(): List<FavoritesData> {
-        return getKeys("$currentAccount/$RESULT_FAVORITES_STATE_DATA")?.mapNotNull {
-            getKey<FavoritesData>(it)
-        } ?: emptyList()
+        return getAllInFolder<FavoritesData>("$currentAccount/$RESULT_FAVORITES_STATE_DATA")
     }
 
     fun removeFavoritesData(id: Int?) {

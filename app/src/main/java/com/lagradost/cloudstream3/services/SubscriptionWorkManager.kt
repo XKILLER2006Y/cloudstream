@@ -23,8 +23,11 @@ import com.lagradost.cloudstream3.utils.DataStoreHelper.getAllSubscriptions
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getDub
 import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.getImageBitmapFromUrl
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 const val SUBSCRIPTION_CHANNEL_ID = "cloudstream3.subscriptions"
 const val SUBSCRIPTION_WORK_NAME = "work_subscription"
@@ -123,94 +126,96 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
             }
 
             val max = subscriptions.size
-            var progress = 0
+            val progress = AtomicInteger(0)
 
-            updateProgress(max, progress, true)
+            updateProgress(max, progress.get(), true)
 
             // We need all plugins loaded.
             PluginManager.___DO_NOT_CALL_FROM_A_PLUGIN_loadAllOnlinePlugins(context)
             PluginManager.___DO_NOT_CALL_FROM_A_PLUGIN_loadAllLocalPlugins(context, false)
 
+            val semaphore = Semaphore(3)
             subscriptions.amap { savedData ->
-                try {
-                    val id = savedData.id ?: return@amap null
-                    val api = getApiFromNameNull(savedData.apiName) ?: return@amap null
+                semaphore.withPermit {
+                    try {
+                        val id = savedData.id ?: return@withPermit null
+                        val api = getApiFromNameNull(savedData.apiName) ?: return@withPermit null
 
-                    // Reasonable timeout to prevent having this worker run forever.
-                    val response = withTimeoutOrNull(60_000) {
-                        api.load(savedData.url) as? EpisodeResponse
-                    } ?: return@amap null
+                        // Reasonable timeout to prevent having this worker run forever.
+                        val response = withTimeoutOrNull(60_000) {
+                            api.load(savedData.url) as? EpisodeResponse
+                        } ?: return@withPermit null
 
-                    val dubPreference =
-                        getDub(id) ?: if (
-                            context.getApiDubstatusSettings().contains(DubStatus.Dubbed)
-                        ) {
-                            DubStatus.Dubbed
-                        } else {
-                            DubStatus.Subbed
-                        }
-
-                    val latestEpisodes = response.getLatestEpisodes()
-                    val latestPreferredEpisode = latestEpisodes[dubPreference]
-
-                    val (shouldUpdate, latestEpisode) = if (latestPreferredEpisode != null) {
-                        val latestSeenEpisode =
-                            savedData.lastSeenEpisodeCount[dubPreference] ?: Int.MIN_VALUE
-                        val shouldUpdate = latestPreferredEpisode > latestSeenEpisode
-                        shouldUpdate to latestPreferredEpisode
-                    } else {
-                        val latestEpisode = latestEpisodes[DubStatus.None] ?: Int.MIN_VALUE
-                        val latestSeenEpisode =
-                            savedData.lastSeenEpisodeCount[DubStatus.None] ?: Int.MIN_VALUE
-                        val shouldUpdate = latestEpisode > latestSeenEpisode
-                        shouldUpdate to latestEpisode
-                    }
-
-                    DataStoreHelper.updateSubscribedData(
-                        id,
-                        savedData,
-                        response
-                    )
-
-                    if (shouldUpdate) {
-                        val updateHeader = savedData.name
-                        val updateDescription = txt(
-                            R.string.subscription_episode_released,
-                            latestEpisode,
-                            savedData.name
-                        ).asString(context)
-
-                        val intent = Intent(context, MainActivity::class.java).apply {
-                            data = savedData.url.toUri()
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                        }.putExtra(MainActivity.API_NAME_EXTRA_KEY, api.name)
-
-                        val pendingIntent =
-                            PendingIntentCompat.getActivity(context, 0, intent, 0, false)
-
-                        val poster = ioWork {
-                            savedData.posterUrl?.let { url ->
-                                context.getImageBitmapFromUrl(
-                                    url,
-                                    savedData.posterHeaders
-                                )
+                        val dubPreference =
+                            getDub(id) ?: if (
+                                context.getApiDubstatusSettings().contains(DubStatus.Dubbed)
+                            ) {
+                                DubStatus.Dubbed
+                            } else {
+                                DubStatus.Subbed
                             }
+
+                        val latestEpisodes = response.getLatestEpisodes()
+                        val latestPreferredEpisode = latestEpisodes[dubPreference]
+
+                        val (shouldUpdate, latestEpisode) = if (latestPreferredEpisode != null) {
+                            val latestSeenEpisode =
+                                savedData.lastSeenEpisodeCount[dubPreference] ?: Int.MIN_VALUE
+                            val shouldUpdate = latestPreferredEpisode > latestSeenEpisode
+                            shouldUpdate to latestPreferredEpisode
+                        } else {
+                            val latestEpisode = latestEpisodes[DubStatus.None] ?: Int.MIN_VALUE
+                            val latestSeenEpisode =
+                                savedData.lastSeenEpisodeCount[DubStatus.None] ?: Int.MIN_VALUE
+                            val shouldUpdate = latestEpisode > latestSeenEpisode
+                            shouldUpdate to latestEpisode
                         }
 
-                        val updateNotification =
-                            updateNotificationBuilder.setContentTitle(updateHeader)
-                                .setContentText(updateDescription)
-                                .setContentIntent(pendingIntent)
-                                .setLargeIcon(poster)
-                                .build()
+                        DataStoreHelper.updateSubscribedData(
+                            id,
+                            savedData,
+                            response
+                        )
 
-                        notificationManager.notify(id, updateNotification)
+                        if (shouldUpdate) {
+                            val updateHeader = savedData.name
+                            val updateDescription = txt(
+                                R.string.subscription_episode_released,
+                                latestEpisode,
+                                savedData.name
+                            ).asString(context)
+
+                            val intent = Intent(context, MainActivity::class.java).apply {
+                                data = savedData.url.toUri()
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                            }.putExtra(MainActivity.API_NAME_EXTRA_KEY, api.name)
+
+                            val pendingIntent =
+                                PendingIntentCompat.getActivity(context, 0, intent, 0, false)
+
+                            val poster = ioWork {
+                                savedData.posterUrl?.let { url ->
+                                    context.getImageBitmapFromUrl(
+                                        url,
+                                        savedData.posterHeaders
+                                    )
+                                }
+                            }
+
+                            val updateNotification =
+                                updateNotificationBuilder.setContentTitle(updateHeader)
+                                    .setContentText(updateDescription)
+                                    .setContentIntent(pendingIntent)
+                                    .setLargeIcon(poster)
+                                    .build()
+
+                            notificationManager.notify(id, updateNotification)
+                        }
+
+                        updateProgress(max, progress.incrementAndGet(), false)
+                    } catch (t: Throwable) {
+                        logError(t)
                     }
-
-                    // You can probably get some issues here since this is async but it does not matter much.
-                    updateProgress(max, ++progress, false)
-                } catch (t: Throwable) {
-                    logError(t)
                 }
             }
 

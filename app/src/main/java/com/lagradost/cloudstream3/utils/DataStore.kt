@@ -128,6 +128,25 @@ object DataStore {
         return this.getSharedPrefs().all.keys.filter { it.startsWith(fixedFolder) }
     }
 
+    /**
+     * Efficiently scans and deserializes all entities stored under a folder key in a single
+     * SharedPreferences pass, avoiding repeated map clones and redundant lock acquisitions.
+     */
+    inline fun <reified T : Any> Context.getAllInFolder(folder: String): List<T> {
+        val fixedFolder = folder.trimEnd('/') + "/"
+        val allEntries = this.getSharedPrefs().all
+        return allEntries.mapNotNull { (key, value) ->
+            if (key.startsWith(fixedFolder)) {
+                try {
+                    val json = value as? String ?: return@mapNotNull null
+                    parseJson<T>(json)
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+        }
+    }
+
     fun Context.removeKey(folder: String, path: String) {
         removeKey(getFolderName(folder, path))
     }

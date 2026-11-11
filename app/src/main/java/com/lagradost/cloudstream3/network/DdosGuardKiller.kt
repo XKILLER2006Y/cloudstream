@@ -3,8 +3,11 @@ package com.lagradost.cloudstream3.network
 import androidx.annotation.AnyThread
 import com.lagradost.cloudstream3.app
 import com.lagradost.nicehttp.Requests
+import com.lagradost.nicehttp.Requests.Companion.await
 import com.lagradost.nicehttp.cookies
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -19,6 +22,8 @@ import java.util.concurrent.ConcurrentHashMap
 class DdosGuardKiller(private val alwaysBypass: Boolean) : Interceptor {
     val savedCookiesMap = ConcurrentHashMap<String, Map<String, String>>()
 
+    private val hostLocks = ConcurrentHashMap<String, Mutex>()
+    private val bypassPathLock = Mutex()
     private var ddosBypassPath: String? = null
 
     override fun intercept(chain: Interceptor.Chain): Response = runBlocking {
@@ -33,27 +38,31 @@ class DdosGuardKiller(private val alwaysBypass: Boolean) : Interceptor {
     }
 
     private suspend fun bypassDdosGuard(request: Request): Response {
-        ddosBypassPath = ddosBypassPath ?: Regex("'(.*?)'").find(
-            app.get(
-                "https://check.ddos-guard.net/check.js"
-            ).text
-        )?.groupValues?.get(1)
+        val host = request.url.host
+        val lock = hostLocks.getOrPut(host) { Mutex() }
 
-        val cookies =
-            savedCookiesMap[request.url.host]
-            // If no cookies are found fetch and save em.
-                ?: (request.url.scheme + "://" + request.url.host + (ddosBypassPath ?: "")).let {
-                    // Somehow app.get fails
-                    Requests().get(it).cookies.also { cookies ->
-                        savedCookiesMap[request.url.host] = cookies
-                    }
+        val cookies = lock.withLock {
+            savedCookiesMap[host] ?: run {
+                val path = ddosBypassPath ?: bypassPathLock.withLock {
+                    ddosBypassPath ?: Regex("'(.*?)'").find(
+                        app.get(
+                            "https://check.ddos-guard.net/check.js"
+                        ).text
+                    )?.groupValues?.get(1)?.also { ddosBypassPath = it }
                 }
+
+                val bypassUrl = request.url.scheme + "://" + host + (path ?: "")
+                Requests().get(bypassUrl).cookies.also { fetchedCookies ->
+                    savedCookiesMap[host] = fetchedCookies
+                }
+            }
+        }
 
         val headers = getHeaders(request.headers.toMap(), cookies + request.cookies)
         return app.baseClient.newCall(
             request.newBuilder()
                 .headers(headers)
                 .build()
-        ).execute()
+        ).await()
     }
 }

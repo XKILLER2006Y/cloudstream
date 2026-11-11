@@ -5,6 +5,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lagradost.cloudstream3.APIHolder.apis
+import com.lagradost.cloudstream3.CloudStreamApp.Companion.getAllInFolder
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeys
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
@@ -90,9 +91,8 @@ class SearchViewModel : ViewModel() {
 
     fun updateHistory() = viewModelScope.launchSafe {
         ioWorkSafe {
-            val items = getKeys("$currentAccount/$SEARCH_HISTORY_KEY")?.mapNotNull {
-                getKey<SearchHistoryItem>(it)
-            }?.sortedByDescending { it.searchedAt } ?: emptyList()
+            val items = getAllInFolder<SearchHistoryItem>("$currentAccount/$SEARCH_HISTORY_KEY")
+                .sortedByDescending { it.searchedAt }
             _currentHistory.postValue(items)
         }
     }

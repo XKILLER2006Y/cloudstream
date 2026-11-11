@@ -177,7 +177,7 @@ abstract class BaseAdapter<
     }
 
     fun clearState() {
-        layoutManagerStates[id]?.clear()
+        layoutManagerStates.remove(id)
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -186,12 +186,16 @@ abstract class BaseAdapter<
 
     private fun setState(holder: ViewHolderState<S>) {
         if (id == 0) return
-        if (!layoutManagerStates.contains(id)) {
-            layoutManagerStates[id] = HashMap()
+        val pos = holder.absoluteAdapterPosition
+        if (pos == RecyclerView.NO_POSITION) return
+        val map = layoutManagerStates.getOrPut(id) {
+            object : LinkedHashMap<Int, Any?>(32, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Any?>?): Boolean {
+                    return size > MAX_SAVED_POSITIONS_PER_ADAPTER
+                }
+            }
         }
-        layoutManagerStates[id]?.let { map ->
-            map[holder.absoluteAdapterPosition] = holder.save()
-        }
+        map[pos] = holder.save()
     }
 
     private val attachListener = object : View.OnAttachStateChangeListener {
@@ -300,7 +304,14 @@ abstract class BaseAdapter<
     }
 
     companion object {
-        val layoutManagerStates = hashMapOf<Int, HashMap<Int, Any?>>()
+        private const val MAX_SAVED_ADAPTERS = 16
+        private const val MAX_SAVED_POSITIONS_PER_ADAPTER = 100
+
+        val layoutManagerStates = object : LinkedHashMap<Int, LinkedHashMap<Int, Any?>>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, LinkedHashMap<Int, Any?>>?): Boolean {
+                return size > MAX_SAVED_ADAPTERS
+            }
+        }
         fun clearImage(image: ImageView?) {
             image?.dispose()
         }

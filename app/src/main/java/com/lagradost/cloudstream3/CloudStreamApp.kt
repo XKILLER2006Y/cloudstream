@@ -23,6 +23,7 @@ import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.openBrowser
 import com.lagradost.cloudstream3.utils.AppDebug
 import com.lagradost.cloudstream3.utils.Coroutines.runOnMainThread
+import com.lagradost.cloudstream3.utils.DataStore.getAllInFolder
 import com.lagradost.cloudstream3.utils.DataStore.getKey
 import com.lagradost.cloudstream3.utils.DataStore.getKeys
 import com.lagradost.cloudstream3.utils.DataStore.removeKey
@@ -166,6 +167,10 @@ class CloudStreamApp : Application(), SingletonImageLoader.Factory {
 
         fun getKeys(folder: String): List<String>? {
             return context?.getKeys(folder)
+        }
+
+        inline fun <reified T : Any> getAllInFolder(folder: String): List<T> {
+            return context?.getAllInFolder<T>(folder) ?: emptyList()
         }
 
         fun removeKey(folder: String, path: String) {
