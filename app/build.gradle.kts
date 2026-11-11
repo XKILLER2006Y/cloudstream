@@ -119,25 +119,29 @@ android {
             "BUILD_DATE",
             "${System.currentTimeMillis()}"
         )
+        val simklId = (System.getenv("SIMKL_CLIENT_ID") ?: localProperties["simkl.id"] ?: "").toString()
         buildConfigField(
             "String",
             "SIMKL_CLIENT_ID",
-            "\"" + (System.getenv("SIMKL_CLIENT_ID") ?: localProperties["simkl.id"]) + "\""
+            "\"$simklId\""
         )
+        val simklSecret = (System.getenv("SIMKL_CLIENT_SECRET") ?: localProperties["simkl.secret"] ?: "").toString()
         buildConfigField(
             "String",
             "SIMKL_CLIENT_SECRET",
-            "\"" + (System.getenv("SIMKL_CLIENT_SECRET") ?: localProperties["simkl.secret"]) + "\""
+            "\"$simklSecret\""
         )
+        val malKey = (System.getenv("MAL_KEY") ?: localProperties["mal.key"] ?: "").toString()
         buildConfigField(
             "String",
             "MAL_KEY",
-            "\"" + (System.getenv("MAL_KEY") ?: localProperties["mal.key"]) + "\""
+            "\"$malKey\""
         )
+        val anilistKey = (System.getenv("ANILIST_KEY") ?: localProperties["anilist.key"] ?: "").toString()
         buildConfigField(
             "String",
             "ANILIST_KEY",
-            "\"" + (System.getenv("ANILIST_KEY") ?: localProperties["anilist.key"]) + "\""
+            "\"$anilistKey\""
         )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

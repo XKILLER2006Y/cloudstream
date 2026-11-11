@@ -57,13 +57,13 @@ abstract class MyDramaListAPI : MainAPI() {
     /** Automatically adds required api headers */
     private class MyDramaListInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
-            return chain.proceed(
-                chain.request().newBuilder()
-                    .removeHeader("user-agent")
-                    .addHeader("user-agent", "Dart/3.6 (dart:io)")
-                    .addHeader("mdl-api-key", API_KEY)
-                    .build()
-            )
+            val builder = chain.request().newBuilder()
+                .removeHeader("user-agent")
+                .addHeader("user-agent", "Dart/3.6 (dart:io)")
+            if (API_KEY.isNotBlank() && API_KEY != "null") {
+                builder.addHeader("mdl-api-key", API_KEY)
+            }
+            return chain.proceed(builder.build())
         }
     }
 

@@ -348,9 +348,7 @@ object M3u8Helper2 {
             encryptionIv = if (!rawIv.isNullOrBlank()) parseHlsIv(rawIv) else byteArrayOf()
             val encryptionKeyResponse =
                 app.get(encryptionUrl, headers = playlistStream.headers)
-            val body = encryptionKeyResponse.body
-            encryptionData = body.bytes()
-            body.close()
+            encryptionData = encryptionKeyResponse.body.use { it.bytes() }
         } else {
             encryptionState = false
         }

@@ -90,11 +90,11 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [x] **[ISSUE-PLY-04]** `PlayerGeneratorViewModel.loadLinksPrev()` Increments Instead of Decrementing Episode Index (`PlayerGeneratorViewModel.kt:299-305`)
 - [x] **[ISSUE-PLY-06]** Account Data Pollution via Stale `UserPreferenceDelegate` Caching (`DataStoreHelper.kt:69-91, 105-172`)
 - [x] **[ISSUE-COR-25]** `DownloadQueueManager` Redundant Collectors & Non-Atomic `popQueue` Race (`DownloadQueueManager.kt:53-58, 152-160`)
-- [ ] **[ISSUE-SEC-20]** Unscoped `mavenLocal()` Artifact Poisoning Exposure (`settings.gradle.kts:14-15`)
-- [ ] **[ISSUE-SEC-21]** BuildConfig Secret Fallbacks Transmit Literal `"null"` String in Cleartext Headers (`library/build.gradle.kts:116, 121`, `app/build.gradle.kts:125, 129`, `MyDramaList.kt:64`, `TraktProvider.kt:53`)
+- [x] **[ISSUE-SEC-20]** Unscoped `mavenLocal()` Artifact Poisoning Exposure (`settings.gradle.kts:14-15`)
+- [x] **[ISSUE-SEC-21]** BuildConfig Secret Fallbacks Transmit Literal `"null"` String in Cleartext Headers (`library/build.gradle.kts:116, 121`, `app/build.gradle.kts:125, 129`, `MyDramaList.kt:64`, `TraktProvider.kt:53`)
 - [x] **[ISSUE-NET-02]** OkHttp Dispatcher Thread Starvation & UI Deadlock via `runBlocking` (`WebViewResolver.android.kt:73-78, 152-156`)
-- [ ] **[ISSUE-NET-03]** AES Key Stream Resource Leak on Download Failure (`M3u8Helper.kt:351-353`)
-- [ ] **[ISSUE-NET-04]** Overly Broad Substring Regex Matches JavaScript Assets as Video Streams (`StreamWishExtractor.kt:190-195`)
+- [x] **[ISSUE-NET-03]** AES Key Stream Resource Leak on Download Failure (`M3u8Helper.kt:351-353`)
+- [x] **[ISSUE-NET-04]** Overly Broad Substring Regex Matches JavaScript Assets as Video Streams (`StreamWishExtractor.kt:190-195`)
 - [x] **[ISSUE-PRP-02]** Regular Expression Denial of Service (ReDoS) via Nested Alternation (`Streamhub.kt:23`, `Maxstream.kt:14, 16`, `Supervideo.kt:22`, `Userload.kt:64, 74`, `UnshortenUrl.kt:120`, `Mp4Upload.kt:14`)
 - [x] **[ISSUE-PRP-03]** Unhandled Turkish Audio Match Crash in ContentX Extractor (`ContentXExtractor.kt:51-54`)
 - [x] **[ISSUE-PRP-04]** Multiple Unchecked Indexing & Force-Unwrap Crashes in Userload Extractor (`Userload.kt:78-86`)
@@ -140,7 +140,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [ ] **[ISSUE-COR-28]** Silent Backup Failure Absorption via `PrintWriter` (`BackupUtils.kt:233-235`)
 - [ ] **[ISSUE-COR-29]** `ApkInstaller` Leaks `PackageInstallerService` Via Static Inner Class Reference (`PackageInstaller.kt:23-47`)
 - [ ] **[ISSUE-COR-30]** `ConsistentLiveData` Race Conditions Between `postValue` and `setValue` (`ConsistentLiveData.kt:15-35`)
-- [ ] **[ISSUE-SEC-22]** Insecure Default WebView File Access Permissions (`WebViewResolver.android.kt:139-149`)
+- [x] **[ISSUE-SEC-22]** Insecure Default WebView File Access Permissions (`WebViewResolver.android.kt:139-149`)
 - [ ] **[ISSUE-NET-05]** Uncached Gofile Token Generation Exceeds API Rate Limits (`Gofile.kt:28-33`)
 - [ ] **[ISSUE-PRP-05]** Regex Force-Unwrap NPE in GogoHelper (`GogoHelper.kt:85-88`)
 - [ ] **[ISSUE-PRP-08]** Force-Unwrap NPE on Null Input in JsUnpacker (`JsUnpacker.kt:15-18`)
@@ -1797,7 +1797,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-SEC-20] Unscoped `mavenLocal()` Artifact Poisoning Exposure
+#### - [x] [ISSUE-SEC-20] Unscoped `mavenLocal()` Artifact Poisoning Exposure
 - **File Path & Line Number(s)**: `settings.gradle.kts:14-15`
 - **Domain / Category**: Security, Network & Transport Robustness (Security / Gradle)
 - **Severity & Priority**: **High**
@@ -1823,7 +1823,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-SEC-21] BuildConfig Secret Fallbacks Transmit Literal `"null"` String in Cleartext Headers
+#### - [x] [ISSUE-SEC-21] BuildConfig Secret Fallbacks Transmit Literal `"null"` String in Cleartext Headers
 - **File Path & Line Number(s)**:
   - `library/build.gradle.kts:116, 121`
   - `app/build.gradle.kts:125, 129`
@@ -1879,7 +1879,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-NET-03] AES Key Stream Resource Leak on Download Failure
+#### - [x] [ISSUE-NET-03] AES Key Stream Resource Leak on Download Failure
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/utils/M3u8Helper.kt:351-353`
 - **Domain / Category**: Security, Network & Transport Robustness (Network)
 - **Severity & Priority**: **High**
@@ -1906,7 +1906,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-NET-04] Overly Broad Substring Regex Matches JavaScript Assets as Video Streams
+#### - [x] [ISSUE-NET-04] Overly Broad Substring Regex Matches JavaScript Assets as Video Streams
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/extractors/StreamWishExtractor.kt:190-195`
 - **Domain / Category**: Security, Network & Transport Robustness (Network / Parsing)
 - **Severity & Priority**: **High**
@@ -3151,7 +3151,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-SEC-22] Insecure Default WebView File Access Permissions
+#### - [x] [ISSUE-SEC-22] Insecure Default WebView File Access Permissions
 - **File Path & Line Number(s)**: `library/src/androidMain/kotlin/com/lagradost/cloudstream3/network/WebViewResolver.android.kt:139-149`
 - **Domain / Category**: Security, Network & Transport Robustness (Security)
 - **Severity & Priority**: **Medium**

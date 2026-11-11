@@ -281,13 +281,16 @@ open class TraktProvider : MainAPI() {
     }
 
     private suspend fun getApi(url: String): String {
+        val headers = mutableMapOf(
+            "Content-Type" to "application/json",
+            "trakt-api-version" to "2",
+        )
+        if (traktClientId.isNotBlank() && traktClientId != "null") {
+            headers["trakt-api-key"] = traktClientId
+        }
         return app.get(
             url = url,
-            headers = mapOf(
-                "Content-Type" to "application/json",
-                "trakt-api-version" to "2",
-                "trakt-api-key" to traktClientId,
-            )
+            headers = headers
         ).text
     }
 

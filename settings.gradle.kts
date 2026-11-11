@@ -12,7 +12,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        mavenLocal()
+        if (providers.gradleProperty("enableMavenLocal").orNull == "true") {
+            mavenLocal()
+        }
         maven("https://jitpack.io")
     }
 }

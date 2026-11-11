@@ -188,8 +188,8 @@ open class StreamWishExtractor : ExtractorApi() {
 
         if (!linkFound) {
             val webViewM3u8Resolver = WebViewResolver(
-                interceptUrl = Regex("""txt|m3u8"""),
-                additionalUrls = listOf(Regex("""txt|m3u8""")),
+                interceptUrl = Regex("""\.(?:m3u8|txt)(?:\?.*)?$|/master\.m3u8"""),
+                additionalUrls = listOf(Regex("""\.(?:m3u8|txt)(?:\?.*)?$|/master\.m3u8""")),
                 useOkhttp = false,
                 timeout = 15_000L
             )
