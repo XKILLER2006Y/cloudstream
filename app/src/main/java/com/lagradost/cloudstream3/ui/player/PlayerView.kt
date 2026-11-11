@@ -731,7 +731,6 @@ class PlayerView @JvmOverloads constructor(
             showToast(fullMessage, Toast.LENGTH_LONG)
             (context as? FragmentActivity)?.popCurrentPage()
         }
-        }
     }
 
     /**

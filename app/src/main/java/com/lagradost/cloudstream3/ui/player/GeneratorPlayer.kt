@@ -1677,6 +1677,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                         currentTrack?.language,
                         currentTrack?.id,
                         currentTrack?.formatIndex,
+                        currentTrack?.groupIndex,
                     )
 
                     val currentVideo = currentVideoTracks.getOrNull(videoIndex)
@@ -2730,11 +2731,6 @@ class GeneratorPlayer : FullScreenPlayer() {
                     ctx.getString(R.string.remove_from_recents) to {
                         DataStoreHelper.removeLiveRecent(episode.apiName, episode.id)
                         refreshLiveRecentsOverlay()
-                    }
-                )
-            }
-            add(ctx.getString(R.string.clear_live_recents) to ::clearLiveRecents)
-        }
                     }
                 )
             }

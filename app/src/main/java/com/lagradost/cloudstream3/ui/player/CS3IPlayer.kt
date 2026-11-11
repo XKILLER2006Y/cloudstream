@@ -393,36 +393,51 @@ class CS3IPlayer : IPlayer {
             ?: return
     }
 
-    override fun setPreferredAudioTrack(trackLanguage: String?, id: String?, formatIndex: Int?) {
+    override fun setPreferredAudioTrack(
+        trackLanguage: String?,
+        id: String?,
+        formatIndex: Int?,
+        groupIndex: Int?,
+    ) {
         preferredAudioTrackLanguage = trackLanguage
-        id?.let { trackId ->
-            val trackFormatIndex = formatIndex ?: 0
-            exoPlayer?.currentTracks?.groups
-                ?.filter { it.type == TRACK_TYPE_AUDIO }
-                ?.find { group ->
-                    group.getFormats().any { (format, _) ->
-                        format.id == trackId
+        val audioGroups = exoPlayer?.currentTracks?.groups?.filter { it.type == TRACK_TYPE_AUDIO } ?: emptyList()
+        val targetGroup = if (groupIndex != null && groupIndex in audioGroups.indices) {
+            audioGroups[groupIndex]
+        } else if (id != null) {
+            audioGroups.find { group ->
+                group.getFormats().any { (format, _) -> format.id == id }
+            }
+        } else if (trackLanguage != null) {
+            audioGroups.find { group ->
+                group.getFormats().any { (format, _) -> format.language == trackLanguage }
+            }
+        } else null
+
+        val trackFormatIndex = formatIndex ?: 0
+        if (targetGroup != null) {
+            val trackGroup = targetGroup.mediaTrackGroup
+            val safeFormatIndex = if (trackFormatIndex in 0 until trackGroup.length) trackFormatIndex else 0
+            val override = TrackSelectionOverride(trackGroup, safeFormatIndex)
+            val newParams = exoPlayer?.trackSelectionParameters
+                ?.buildUpon()
+                ?.clearOverridesOfType(TRACK_TYPE_AUDIO)
+                ?.setOverrideForType(override)
+                ?.apply {
+                    if (!trackLanguage.isNullOrBlank()) {
+                        setPreferredAudioLanguage(trackLanguage)
                     }
                 }
-                ?.let { group ->
-                    exoPlayer?.trackSelectionParameters
-                        ?.buildUpon()
-                        ?.setOverrideForType(
-                            TrackSelectionOverride(
-                                group.mediaTrackGroup,
-                                trackFormatIndex
-                            )
-                        )
-                        ?.build()
-                }
-                ?.let { newParams ->
-                    exoPlayer?.trackSelectionParameters = newParams
-                    return
-                }
+                ?.build()
+            if (newParams != null) {
+                exoPlayer?.trackSelectionParameters = newParams
+                return
+            }
         }
+
         // Fallback to language-based selection
         exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters
             ?.buildUpon()
+            ?.clearOverridesOfType(TRACK_TYPE_AUDIO)
             ?.setPreferredAudioLanguage(trackLanguage)
             ?.build() ?: return
     }
@@ -444,7 +459,7 @@ class CS3IPlayer : IPlayer {
         }
     }
 
-    private fun Format.toAudioTrack(formatIndex: Int?): AudioTrack {
+    private fun Format.toAudioTrack(formatIndex: Int?, groupIndex: Int? = null): AudioTrack {
         return AudioTrack(
             this.id,
             this.label,
@@ -452,6 +467,7 @@ class CS3IPlayer : IPlayer {
             this.sampleMimeType,
             this.channelCount,
             formatIndex ?: 0,
+            groupIndex,
         )
     }
 
@@ -482,9 +498,9 @@ class CS3IPlayer : IPlayer {
             .map { it.first.toVideoTrack() }
         var currentAudioTrack: AudioTrack? = null
         val audioTracks = allTrackGroups.filter { it.type == TRACK_TYPE_AUDIO }
-            .flatMap { group ->
+            .flatMapIndexed { groupIndex, group ->
                 group.getFormats().map { (format, formatIndex) ->
-                    val audioTrack = format.toAudioTrack(formatIndex)
+                    val audioTrack = format.toAudioTrack(formatIndex, groupIndex)
                     if (group.isTrackSelected(formatIndex)) {
                         currentAudioTrack = audioTrack
                     }

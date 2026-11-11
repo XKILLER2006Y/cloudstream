@@ -164,7 +164,8 @@ object MainActivityScreen : Screen {
             is GithubUpdateDialogState.UpdateFound -> {
                 val focusRequester = remember { FocusRequester() }
                 LaunchedEffect(Unit) {
-                    focusRequester.requestFocus()
+                    kotlinx.coroutines.delay(100)
+                    runCatching { focusRequester.requestFocus() }
                 }
 
                 cancelable = true
