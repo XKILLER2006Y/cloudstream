@@ -1,9 +1,12 @@
 package com.lagradost.cloudstream3
 
+import com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper.Companion.languagesMatch
 import com.lagradost.cloudstream3.ui.player.SubtitleData
 import com.lagradost.cloudstream3.ui.player.SubtitleOrigin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Ensure partial subtitle language finding is reliable. */
@@ -135,6 +138,29 @@ class SubtitleLanguageTagTest {
         )
 
         assertEquals("en", subtitle.getIETF_tag())
+    }
+
+    @Test
+    fun `languagesMatch matches equivalent ISO and IETF audio language codes`() {
+        assertTrue(languagesMatch("eng", "en"))
+        assertTrue(languagesMatch("en", "eng"))
+        assertTrue(languagesMatch("jpn", "ja"))
+        assertTrue(languagesMatch("ja", "jpn"))
+        assertTrue(languagesMatch("hin", "hi"))
+        assertTrue(languagesMatch("hi", "hin"))
+        assertTrue(languagesMatch("spa", "es"))
+        assertTrue(languagesMatch("fra", "fr"))
+        assertTrue(languagesMatch("en-US", "en"))
+        assertTrue(languagesMatch("ja-JP", "ja"))
+    }
+
+    @Test
+    fun `languagesMatch rejects mismatched and null language codes`() {
+        assertFalse(languagesMatch("eng", "ja"))
+        assertFalse(languagesMatch("hin", "es"))
+        assertFalse(languagesMatch(null, "en"))
+        assertFalse(languagesMatch("en", null))
+        assertFalse(languagesMatch("", ""))
     }
 }
 

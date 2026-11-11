@@ -53,6 +53,20 @@ object SettingsPlayerScreen : SearchableSettings {
                 }
         }
 
+        val audioLanguages = remember(context) {
+            mapOf("" to context.getString(R.string.none)) +
+                com.lagradost.cloudstream3.utils.SubtitleHelper.languages
+                    .distinctBy { it.ISO_639_1.ifBlank { it.IETF_tag } }
+                    .filter { (it.ISO_639_1.ifBlank { it.IETF_tag }).isNotBlank() }
+                    .map {
+                        val code = it.ISO_639_1.ifBlank { it.IETF_tag }
+                        val flag = com.lagradost.cloudstream3.utils.SubtitleHelper.getFlagFromIso(code) ?: "\ud83c\udde6\ud83c\udde6"
+                        code to "$flag ${it.languageName}"
+                    }
+                    .sortedBy { it.second }
+                    .toMap()
+        }
+
         var cacheSize by remember { mutableLongStateOf(0L) }
         var cacheCleared by remember { mutableIntStateOf(0) }
         val cacheDir = LocalContext.current.cacheDir
@@ -64,8 +78,19 @@ object SettingsPlayerScreen : SearchableSettings {
 
         return persistentListOf(
             Preference.PreferenceGroup(
-                title = stringResource(R.string.pref_category_subtitles),
+                title = stringResource(R.string.pref_category_subtitles_audio),
                 preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.ListPreference(
+                        title = stringResource(R.string.preferred_audio_language_title),
+                        subtitle = "%s",
+                        icon = painterResource(R.drawable.audio_capture_24px),
+                        preference = settings.player.preferredAudioLanguage,
+                        entries = audioLanguages,
+                        onValueChanged = { value ->
+                            com.lagradost.cloudstream3.ui.player.CS3IPlayer.preferredAudioTrackLanguage = value.ifBlank { null }
+                            true
+                        }
+                    ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(R.string.player_subtitles_settings),
                         subtitle = stringResource(R.string.player_subtitles_settings_des),

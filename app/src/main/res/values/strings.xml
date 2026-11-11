@@ -152,6 +152,9 @@
     <string name="picture_in_picture_des">Continues playback in a miniature player on top of other apps</string>
     <string name="player_size_settings">Player resize button</string>
     <string name="player_size_settings_des">Remove the black borders</string>
+    <string name="pref_category_subtitles_audio">Subtitles &amp; Audio</string>
+    <string name="preferred_audio_language_title">Preferred Audio Language</string>
+    <string name="preferred_audio_language_summary">Automatically select this audio track language when available</string>
     <string name="player_subtitles_settings">Subtitles</string>
     <string name="player_subtitles_settings_des">Player subtitles settings</string>
     <string name="chromecast_subtitles_settings">Chromecast Subtitles</string>

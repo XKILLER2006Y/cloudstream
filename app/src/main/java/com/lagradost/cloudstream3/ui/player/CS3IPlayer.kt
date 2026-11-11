@@ -83,6 +83,7 @@ import androidx.media3.ui.SubtitleView
 import androidx.preference.PreferenceManager
 import com.lagradost.cloudstream3.APIHolder.getApiFromNameNull
 import com.lagradost.cloudstream3.AudioFile
+import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
 import com.lagradost.cloudstream3.CommonActivity.activity
@@ -412,7 +413,9 @@ class CS3IPlayer : IPlayer {
             }
         } else if (trackLanguage != null) {
             audioGroups.find { group ->
-                group.getFormats().any { (format, _) -> format.language == trackLanguage }
+                group.getFormats().any { (format, _) ->
+                    PlayerSubtitleHelper.languagesMatch(format.language, trackLanguage)
+                }
             }
         } else null
 
@@ -754,15 +757,38 @@ class CS3IPlayer : IPlayer {
          **/
         var preferredAudioTrackLanguage: String? = null
             get() {
-                return field ?: getKey<String>(
+                val accountVal = field ?: getKey<String>(
                     "$currentAccount/$PREFERRED_AUDIO_LANGUAGE_KEY",
                     field
                 )?.also {
                     field = it
                 }
+                if (!accountVal.isNullOrBlank()) return accountVal
+
+                val globalPref = safe {
+                    val ctx = CloudStreamApp.context ?: CommonActivity.activity
+                    ctx?.let {
+                        PreferenceManager.getDefaultSharedPreferences(it)
+                            .getString(PREFERRED_AUDIO_LANGUAGE_KEY, null)
+                    }
+                }
+                if (!globalPref.isNullOrBlank()) {
+                    field = globalPref
+                    return globalPref
+                }
+                return accountVal
             }
             set(value) {
                 setKey("$currentAccount/$PREFERRED_AUDIO_LANGUAGE_KEY", value)
+                safe {
+                    val ctx = CloudStreamApp.context ?: CommonActivity.activity
+                    ctx?.let {
+                        PreferenceManager.getDefaultSharedPreferences(it)
+                            .edit()
+                            .putString(PREFERRED_AUDIO_LANGUAGE_KEY, value)
+                            .apply()
+                    }
+                }
                 field = value
             }
 

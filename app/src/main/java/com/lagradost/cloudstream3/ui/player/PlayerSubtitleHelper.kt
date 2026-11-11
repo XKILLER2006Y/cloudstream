@@ -112,6 +112,23 @@ class PlayerSubtitleHelper {
             }
         }
 
+        fun languagesMatch(lang1: String?, lang2: String?): Boolean {
+            if (lang1.isNullOrBlank() || lang2.isNullOrBlank()) return false
+            if (lang1.equals(lang2, ignoreCase = true)) return true
+            val clean1 = lang1.substringBefore('-').substringBefore('_').trim()
+            val clean2 = lang2.substringBefore('-').substringBefore('_').trim()
+            if (clean1.isNotBlank() && clean1.equals(clean2, ignoreCase = true)) return true
+
+            val tag1 = com.lagradost.cloudstream3.utils.SubtitleHelper.fromCodeToLangTagIETF(clean1)
+                ?: fromLanguageToTagIETF(clean1)
+                ?: clean1
+            val tag2 = com.lagradost.cloudstream3.utils.SubtitleHelper.fromCodeToLangTagIETF(clean2)
+                ?: fromLanguageToTagIETF(clean2)
+                ?: clean2
+
+            return tag1.isNotBlank() && tag1.equals(tag2, ignoreCase = true)
+        }
+
         fun getSubtitleData(subtitleFile: SubtitleFile): SubtitleData {
             return SubtitleData(
                 originalName = subtitleFile.lang,
