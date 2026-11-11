@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import java.util.concurrent.atomic.AtomicBoolean
 
 // 1. Put a download on the queue
 // 2. The queue manager starts a foreground service to handle the queue
@@ -47,13 +48,18 @@ object DownloadQueueManager {
 
     val queue: StateFlow<Array<DownloadQueueWrapper>> by lazy { _queue }
 
+    private val hasInitializedCollector = AtomicBoolean(false)
+    private val popLock = Any()
+
     /** Start the queue, marks all queue objects as in progress.
      * Note that this may run twice without the service restarting
      * because MainActivity may be recreated. */
     fun init(context: Context) {
-        ioSafe {
-            _queue.collect { queue ->
-                setKey(QUEUE_KEY, queue)
+        if (hasInitializedCollector.compareAndSet(false, true)) {
+            ioSafe {
+                _queue.collect { queue ->
+                    setKey(QUEUE_KEY, queue)
+                }
             }
         }
 
@@ -150,9 +156,11 @@ object DownloadQueueManager {
 
     /** Start a real download from the first item in the queue */
     fun popQueue(context: Context): VideoDownloadManager.EpisodeDownloadInstance? {
-        val first = queue.value.firstOrNull() ?: return null
-
-        remove(first.id)
+        val first = synchronized(popLock) {
+            val item = queue.value.firstOrNull() ?: return null
+            remove(item.id)
+            item
+        }
 
         val downloadInstance = VideoDownloadManager.EpisodeDownloadInstance(context, first)
 

@@ -81,7 +81,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [x] **[ISSUE-NAV-03]** Android TV D-Pad Navigation Trap in Downloads Fragment When List is Empty (`fragment_downloads.xml:303-325`, `CommonActivity.kt:472-475`)
 - [x] **[ISSUE-MEM-02]** SubtitlesFragment and ChromecastSubtitlesFragment Leaked Permanently in Static CommonActivity Event (`SubtitlesFragment.kt:425, 450`, `ChromecastSubtitlesFragment.kt:165, 179`)
 - [ ] **[ISSUE-MEM-03]** ViewModels Constructing and Showing Alert Dialogs Directly, Leaking Context and Causing BadTokenException (`ResultViewModel2.kt:1037-1141`, `DownloadViewModel.kt:553-585`)
-- [ ] **[ISSUE-MEM-06]** Dead/Released ExoPlayer Instance Reused Across Fragment View Recreations in ResultFragmentPhone (`ResultFragmentPhone.kt:195, 361, 461`)
+- [x] **[ISSUE-MEM-06]** Dead/Released ExoPlayer Instance Reused Across Fragment View Recreations in ResultFragmentPhone (`ResultFragmentPhone.kt:195, 361, 461`)
 - [ ] **[ISSUE-UI-01]** Synchronous Recursive Directory Traversals and Deletions on Dispatchers.Main in Settings (`SettingsPlayer.kt:337, 347`, `SettingsPlayerScreen.kt:59, 394`)
 - [ ] **[ISSUE-UI-04]** Destructive LiveData Observer Purging in Lifecycle.kt `View.observeNullable` (`Lifecycle.kt:65`, `HomeParentItemAdapterPreview.kt:809-838`)
 - [x] **[ISSUE-PLY-01]** Subtitle Sync Dialog `ConcurrentModificationException` Crash (`FullScreenPlayer.kt:581`, `CustomSubtitleDecoderFactory.kt:286, 302, 368, 396-398`)
@@ -89,7 +89,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [x] **[ISSUE-PLY-03]** `AbstractPlayerFragment` View Destroyed Without Releasing ExoPlayer (`AbstractPlayerFragment.kt:118-135`, `BaseFragment.kt:178-180`)
 - [x] **[ISSUE-PLY-04]** `PlayerGeneratorViewModel.loadLinksPrev()` Increments Instead of Decrementing Episode Index (`PlayerGeneratorViewModel.kt:299-305`)
 - [ ] **[ISSUE-PLY-06]** Account Data Pollution via Stale `UserPreferenceDelegate` Caching (`DataStoreHelper.kt:69-91, 105-172`)
-- [ ] **[ISSUE-COR-25]** `DownloadQueueManager` Redundant Collectors & Non-Atomic `popQueue` Race (`DownloadQueueManager.kt:53-58, 152-160`)
+- [x] **[ISSUE-COR-25]** `DownloadQueueManager` Redundant Collectors & Non-Atomic `popQueue` Race (`DownloadQueueManager.kt:53-58, 152-160`)
 - [ ] **[ISSUE-SEC-20]** Unscoped `mavenLocal()` Artifact Poisoning Exposure (`settings.gradle.kts:14-15`)
 - [ ] **[ISSUE-SEC-21]** BuildConfig Secret Fallbacks Transmit Literal `"null"` String in Cleartext Headers (`library/build.gradle.kts:116, 121`, `app/build.gradle.kts:125, 129`, `MyDramaList.kt:64`, `TraktProvider.kt:53`)
 - [ ] **[ISSUE-NET-02]** OkHttp Dispatcher Thread Starvation & UI Deadlock via `runBlocking` (`WebViewResolver.android.kt:73-78, 152-156`)
@@ -104,8 +104,8 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [x] **[ISSUE-PRP-11]** Unchecked Collection `first` Throws NoSuchElementException in CrossTmdbProvider (`CrossTmdbProvider.kt:85-98`)
 - [x] **[ISSUE-PRP-13]** Broken URL Extraction Logic in SyncRedirector (`SyncRedirector.kt:44-50`)
 - [ ] **[ISSUE-CON-02]** Background Download Detachment During Plugin Update Cancellation (`ExtensionsViewModel2.kt:512-520, 907-913`)
-- [ ] **[ISSUE-CON-03]** Thread-Unsafe Singleton Cache in `MainAPI` (`MainAPI.kt:245, 273-277`)
-- [ ] **[ISSUE-CON-04]** Unsynchronized Iteration on `AtomicList` / `AtomicMutableList` (`AtomicList.kt:30, 55`, `ExtractorApi.kt:1348`)
+- [x] **[ISSUE-CON-03]** Thread-Unsafe Singleton Cache in `MainAPI` (`MainAPI.kt:245, 273-277`)
+- [x] **[ISSUE-CON-04]** Unsynchronized Iteration on `AtomicList` / `AtomicMutableList` (`AtomicList.kt:30, 55`, `ExtractorApi.kt:1348`)
 - [ ] **[ISSUE-BLD-11]** Configuration Cache Invalidation via Wall-Clock Timestamps (`app/build.gradle.kts:120, 179`)
 
 ### 🟡 Medium Priority Checklist (`- [ ]`)
@@ -1459,7 +1459,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-MEM-06] Dead/Released ExoPlayer Instance Reused Across Fragment View Recreations in ResultFragmentPhone
+#### - [x] [ISSUE-MEM-06] Dead/Released ExoPlayer Instance Reused Across Fragment View Recreations in ResultFragmentPhone
 - **File Path & Line Number(s)**: `app/src/main/java/com/lagradost/cloudstream3/ui/result/ResultFragmentPhone.kt:195, 361, 461`
 - **Domain / Category**: UI Components, TV Navigation & Leaks (Lifecycle / Crash)
 - **Severity & Priority**: **High**
@@ -1745,7 +1745,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-COR-25] `DownloadQueueManager` Redundant Collectors & Non-Atomic `popQueue` Race
+#### - [x] [ISSUE-COR-25] `DownloadQueueManager` Redundant Collectors & Non-Atomic `popQueue` Race
 - **File Path & Line Number(s)**: `app/src/main/java/com/lagradost/cloudstream3/utils/downloader/DownloadQueueManager.kt:53-58, 152-160`
 - **Domain / Category**: Core Services, Persistence & Concurrency (Concurrency / Storage)
 - **Severity & Priority**: **High**
@@ -2231,7 +2231,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-CON-03] Thread-Unsafe Singleton Cache in `MainAPI`
+#### - [x] [ISSUE-CON-03] Thread-Unsafe Singleton Cache in `MainAPI`
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/MainAPI.kt:245, 273-277`
 - **Domain / Category**: Shared Concurrency & State Management (Concurrency)
 - **Severity & Priority**: **High**
@@ -2259,7 +2259,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-CON-04] Unsynchronized Iteration on `AtomicList` / `AtomicMutableList`
+#### - [x] [ISSUE-CON-04] Unsynchronized Iteration on `AtomicList` / `AtomicMutableList`
 - **File Path & Line Number(s)**:
   - `library/src/commonMain/kotlin/com/lagradost/cloudstream3/utils/AtomicList.kt:30, 55`
   - `library/src/commonMain/kotlin/com/lagradost/cloudstream3/utils/ExtractorApi.kt:1348`

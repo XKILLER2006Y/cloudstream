@@ -1345,7 +1345,7 @@ val extractorApis: AtomicMutableList<ExtractorApi> = atomicListOf(
 
 
 fun getExtractorApiFromName(name: String): ExtractorApi {
-    for (api in extractorApis) {
+    for (api in extractorApis.toList()) {
         if (api.name == name) return api
     }
     return extractorApis[0]

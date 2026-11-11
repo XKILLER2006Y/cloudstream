@@ -29,6 +29,8 @@ import io.ktor.http.takeFrom
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
@@ -242,6 +244,7 @@ object APIHolder {
         return null
     }
 
+    private val trackerCacheLock = SynchronizedObject()
     private var trackerCache: HashMap<String, AniSearch> = hashMapOf()
 
     /** backwards compatibility, use getTracker4 instead */
@@ -271,10 +274,13 @@ object APIHolder {
 
             val mainTitle = titles[0]
             val search =
-                trackerCache[mainTitle]
-                    ?: searchAnilist(mainTitle)?.also {
+                synchronized(trackerCacheLock) {
+                    trackerCache[mainTitle]
+                } ?: searchAnilist(mainTitle)?.also {
+                    synchronized(trackerCacheLock) {
                         trackerCache[mainTitle] = it
-                    } ?: return null
+                    }
+                } ?: return null
 
             val res = search.data?.page?.media?.find { media ->
                 val matchingYears = year == null || media.seasonYear == year

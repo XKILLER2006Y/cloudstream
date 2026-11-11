@@ -359,6 +359,8 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
         updateUIEvent -= onUpdateUICallback
         playerHostView?.release()
+        playerHostView = null
+        player = CS3IPlayer()
         playerBinding = null
         resultBinding?.resultScroll?.setOnClickListener(null)
         resultBinding = null
@@ -366,6 +368,12 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
         recommendationBinding = null
         activity?.detachBackPressedCallback(this@ResultFragmentPhone.toString())
         super.onDestroyView()
+    }
+
+    override fun onDestroy() {
+        playerHostView?.release()
+        playerHostView = null
+        super.onDestroy()
     }
 
     var loadingDialog: Dialog? = null
