@@ -69,9 +69,9 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [x] **[ISSUE-COR-09]** VideoDownloadService Started via Notification Never Calls stopSelf() (`VideoDownloadService.kt:20-44`)
 - [x] **[ISSUE-COR-10]** BackupWorkManager Marks doWork() Success Immediately While Backup Writes Asynchronously (`BackupWorkManager.kt:93-95`, `BackupUtils.kt:209`)
 - [ ] **[ISSUE-COR-11]** SubscriptionWorkManager Unbounded Parallel Downloads & Memory Pressure (`SubscriptionWorkManager.kt:134-215`)
-- [ ] **[ISSUE-COR-12]** Subtitle Parser Offset and Length Index Corruption (`CustomSubtitleDecoderFactory.kt:287-346`)
+- [x] **[ISSUE-COR-12]** Subtitle Parser Offset and Length Index Corruption (`CustomSubtitleDecoderFactory.kt:287-346`)
 - [x] **[ISSUE-COR-13]** safeApiCall Converts CancellationException to Resource.Failure (`ArchComponentExt.kt:203-207, 214-225`)
-- [ ] **[ISSUE-COR-14]** DownloadedPlayerActivity moveTaskToBack Prevents Player Termination & Leaks Decoders (`DownloadedPlayerActivity.kt:77, 63-76`)
+- [x] **[ISSUE-COR-14]** DownloadedPlayerActivity moveTaskToBack Prevents Player Termination & Leaks Decoders (`DownloadedPlayerActivity.kt:77, 63-76`)
 - [x] **[ISSUE-SEC-04]** Insecure Dynamic Code Loading from Shared External Storage (`/sdcard`) (`PluginManager.kt:186-189, 210-221, 611`)
 - [ ] **[ISSUE-SEC-05]** Default Third-Party Plugin Repository Fetched and Executed Without Signature Verification (`RepositoryManager.kt:109-119`)
 - [x] **[ISSUE-SEC-06]** Biometric Authentication Lock Completely Bypassed on Single-Account Installations (`AccountSelectActivity2.kt:99-125, 131-146`)
@@ -113,9 +113,9 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [ ] **[ISSUE-BLD-06]** Skiko Version Incompatibility in Desktop and Shared Modules (`libs.versions.toml:11,59`, `desktopApp/build.gradle.kts`, `shared/build.gradle.kts`)
 - [x] **[ISSUE-COR-15]** Static ActivityResultLauncher in BackupUtils Leaks FragmentActivity (`BackupUtils.kt:260-264`)
 - [x] **[ISSUE-COR-16]** Main-Thread Recursive Directory Deletion on CronetEngine Initialization (`CS3IPlayer.kt:787-791, 2026`)
-- [ ] **[ISSUE-COR-17]** DynamicRangeCompressor Calculates pow() and ln() Per Sample in Audio Hot Path (`DynamicRangeCompressor.kt:166-175, 178-194, 263-266`)
+- [x] **[ISSUE-COR-17]** DynamicRangeCompressor Calculates pow() and ln() Per Sample in Audio Hot Path (`DynamicRangeCompressor.kt:166-175, 178-194, 263-266`)
 - [ ] **[ISSUE-COR-18]** SharedPreferences Shallow Clone of Entire Map on getKeys() (`DataStore.kt:125-129`)
-- [ ] **[ISSUE-COR-19]** Subtitle Parser Recompiles Regex on Every Subtitle Line Tag (`CustomSubripParser.kt:124, 258`)
+- [x] **[ISSUE-COR-19]** Subtitle Parser Recompiles Regex on Every Subtitle Line Tag (`CustomSubripParser.kt:124, 258`)
 - [x] **[ISSUE-COR-20]** DdosGuardKiller Leaks 403 Response Body Before Bypass Call (`DdosGuardKiller.kt:28-31`)
 - [x] **[ISSUE-COR-21]** DownloaderTestImpl Leaks OkHttp Response on Read Failure (`DownloaderTestImpl.kt:38-49`)
 - [ ] **[ISSUE-COR-22]** BaseAdapter Static layoutManagerStates Map Leaks View States Permanently (`BaseAdapter.kt:188-195, 303`)
@@ -123,7 +123,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [ ] **[ISSUE-SEC-09]** Hardcoded Production API Keys in Source Code for TMDB & OpenSubtitles (`TmdbProvider.kt:67`, `SearchSuggestionApi.kt:16`, `OpenSubtitlesApi.kt:40`)
 - [ ] **[ISSUE-SEC-10]** Global Cleartext HTTP Traffic Enabled Without Network Security Configuration (`AndroidManifest.xml:91`)
 - [ ] **[ISSUE-SEC-11]** In-App Updater Installs Unverified APKs Without Signature or Checksum Verification (`InAppUpdater.kt:201-208, 217-229`)
-- [ ] **[ISSUE-SEC-12]** Unsanitized Subtitle Track Filename Concatenation in Downloader (`DownloadUtils.kt:106-107`, `DownloadManager.kt:1029, 1489-1491`)
+- [x] **[ISSUE-SEC-12]** Unsanitized Subtitle Track Filename Concatenation in Downloader (`DownloadUtils.kt:106-107`, `DownloadManager.kt:1029, 1489-1491`)
 - [ ] **[ISSUE-SEC-13]** OkHttp Thread Starvation & UI Deadlock in Cloudflare & DDoS-Guard `runBlocking` Interceptors (`CloudflareKiller.kt:55-78`, `DdosGuardKiller.kt:24-32`)
 - [ ] **[ISSUE-SEC-14]** Plaintext DNS Query Leakage to Local ISP in Default "Smart Auto-DNS" Mode (`DohProviders.kt:46-63, 81-91`)
 - [ ] **[ISSUE-NAV-04]** Android TV D-Pad Focus Trap in Search Fragment on Empty Search History (`SearchFragment.kt:194, 513`)
@@ -1077,7 +1077,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-COR-12] Subtitle Parser Offset and Length Index Corruption
+#### - [x] [ISSUE-COR-12] Subtitle Parser Offset and Length Index Corruption
 - **Exact File Path & Line Number(s)**: `app/src/main/java/com/lagradost/cloudstream3/ui/player/CustomSubtitleDecoderFactory.kt:287-346`
 - **Domain / Category**: Core Logic, Concurrency & State Management
 - **Severity & Priority**: **High**
@@ -1131,7 +1131,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-COR-14] DownloadedPlayerActivity moveTaskToBack Prevents Player Termination & Leaks Decoders
+#### - [x] [ISSUE-COR-14] DownloadedPlayerActivity moveTaskToBack Prevents Player Termination & Leaks Decoders
 - **Exact File Path & Line Number(s)**: `app/src/main/java/com/lagradost/cloudstream3/ui/player/DownloadedPlayerActivity.kt:77, 63-76`
 - **Domain / Category**: Core Logic, Concurrency & State Management
 - **Severity & Priority**: **High**
@@ -2416,7 +2416,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-COR-17] DynamicRangeCompressor Calculates pow() and ln() Per Sample in Audio Hot Path
+#### - [x] [ISSUE-COR-17] DynamicRangeCompressor Calculates pow() and ln() Per Sample in Audio Hot Path
 - **Exact File Path & Line Number(s)**: `app/src/main/java/com/lagradost/cloudstream3/ui/player/DynamicRangeCompressor.kt:166-175, 178-194, 263-266`
 - **Domain / Category**: Core Logic, Concurrency & State Management
 - **Severity & Priority**: **Medium**
@@ -2459,7 +2459,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-COR-19] Subtitle Parser Recompiles Regex on Every Subtitle Line Tag
+#### - [x] [ISSUE-COR-19] Subtitle Parser Recompiles Regex on Every Subtitle Line Tag
 - **Exact File Path & Line Number(s)**: `app/src/main/java/com/lagradost/cloudstream3/ui/player/CustomSubripParser.kt:124, 258`
 - **Domain / Category**: Core Logic, Concurrency & State Management
 - **Severity & Priority**: **Medium**
@@ -2658,7 +2658,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-SEC-12] Unsanitized Subtitle Track Filename Concatenation in Downloader
+#### - [x] [ISSUE-SEC-12] Unsanitized Subtitle Track Filename Concatenation in Downloader
 - **Exact File Path & Line Number(s)**:
   - `app/src/main/java/com/lagradost/cloudstream3/utils/downloader/DownloadUtils.kt:106-107`
   - `app/src/main/java/com/lagradost/cloudstream3/utils/downloader/DownloadManager.kt:1029, 1489-1491`
