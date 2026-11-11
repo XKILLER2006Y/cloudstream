@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
@@ -174,12 +175,11 @@ data class MultiActiveQuery<T>(
                 }
             } catch (_: Throwable) {
             } finally {
-                // This actually does not need a `withContext(NonCancellable)`, because if this gets
-                // canceled the callee will also clear this key. This means that it is free to skip
-                // in case of cancellation
-                mutex.withLock {
-                    // Clean up the key so we do not leek shit
-                    queries.remove(label)
+                withContext(NonCancellable) {
+                    mutex.withLock {
+                        // Clean up the key so we do not leak
+                        queries.remove(label)
+                    }
                 }
             }
         }

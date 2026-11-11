@@ -328,12 +328,22 @@ fun Response.toWebResourceResponse(): WebResourceResponse {
     val contentTypeValue = this.header("Content-Type")
     // 1. contentType. 2. charset
     val typeRegex = Regex("""(.*);(?:.*charset=(.*)(?:|;)|)""")
+    val rawStream = this.body.byteStream()
+    val trackingStream = object : java.io.FilterInputStream(rawStream) {
+        override fun close() {
+            try {
+                super.close()
+            } finally {
+                this@toWebResourceResponse.close()
+            }
+        }
+    }
     return if (contentTypeValue != null) {
         val found = typeRegex.find(contentTypeValue)
         val contentType = found?.groupValues?.getOrNull(1)?.ifBlank { null } ?: contentTypeValue
         val charset = found?.groupValues?.getOrNull(2)?.ifBlank { null }
-        WebResourceResponse(contentType, charset, this.body.byteStream())
+        WebResourceResponse(contentType, charset, trackingStream)
     } else {
-        WebResourceResponse("application/octet-stream", null, this.body.byteStream())
+        WebResourceResponse("application/octet-stream", null, trackingStream)
     }
 }

@@ -51,11 +51,11 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [x] **[ISSUE-SEC-02]** WebView SSL Certificate Validation Bypass via `handler?.proceed()` (`WebViewResolver.android.kt:257-264`)
 - [x] **[ISSUE-SEC-03]** Drive-By Remote Plugin Repository Injection via WebView Navigation (`WebviewFragment.kt:37-47`, `MainActivity.kt:299-303`, `AppContextUtils.kt:538-556`)
 - [x] **[ISSUE-MEM-01]** Permanent Activity Context Leak via Static BiometricAuthenticator Prompt and Callback (`BiometricAuthenticator.kt:28, 30, 37-40`, `AccountSelectActivity.kt:39, 84-92`, `SettingsAccount.kt:455-463`)
-- [ ] **[ISSUE-SEC-18]** Mutable Process-Wide HTTP Client Overwrite Vulnerability (`MainActivity.kt:30, 37`)
-- [ ] **[ISSUE-SEC-19]** Remote Unauthenticated Cipher Key Ingestion from Third-Party GitHub Repository (`WcoHelper.kt:38-42`)
-- [ ] **[ISSUE-NET-01]** OkHttp Response Stream Leak via `WebResourceResponse` Wrapping (`WebViewResolver.android.kt:235-244, 316-328`)
-- [ ] **[ISSUE-PRP-01]** JVM Multiplatform Desktop Crash via Unimplemented Stub (`WebViewResolver.jvm.kt:67-72`)
-- [ ] **[ISSUE-CON-01]** Mutex Lock Cancellation Leak in `MultiActiveQuery` (`Viewmodel.kt:176-184`)
+- [x] **[ISSUE-SEC-18]** Mutable Process-Wide HTTP Client Overwrite Vulnerability (`MainActivity.kt:30, 37`)
+- [x] **[ISSUE-SEC-19]** Remote Unauthenticated Cipher Key Ingestion from Third-Party GitHub Repository (`WcoHelper.kt:38-42`)
+- [x] **[ISSUE-NET-01]** OkHttp Response Stream Leak via `WebResourceResponse` Wrapping (`WebViewResolver.android.kt:235-244, 316-328`)
+- [x] **[ISSUE-PRP-01]** JVM Multiplatform Desktop Crash via Unimplemented Stub (`WebViewResolver.jvm.kt:67-72`)
+- [x] **[ISSUE-CON-01]** Mutex Lock Cancellation Leak in `MultiActiveQuery` (`Viewmodel.kt:176-184`)
 
 ### 🟠 High Priority Checklist (`- [ ]`)
 - [x] **[ISSUE-BLD-02]** Android Lint `NewApi` Failure in Library Module (`WebViewResolver.android.kt:252`)
@@ -525,7 +525,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-SEC-18] Mutable Process-Wide HTTP Client Overwrite Vulnerability
+#### - [x] [ISSUE-SEC-18] Mutable Process-Wide HTTP Client Overwrite Vulnerability
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/MainActivity.kt:30, 37`
 - **Domain / Category**: Security, Network & Transport Robustness (Security)
 - **Severity & Priority**: **Critical**
@@ -565,7 +565,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-SEC-19] Remote Unauthenticated Cipher Key Ingestion from Third-Party GitHub Repository
+#### - [x] [ISSUE-SEC-19] Remote Unauthenticated Cipher Key Ingestion from Third-Party GitHub Repository
 - **File Path & Line Number(s)**: `library/src/commonMain/kotlin/com/lagradost/cloudstream3/extractors/helper/WcoHelper.kt:38-42`
 - **Domain / Category**: Security, Network & Transport Robustness (Security)
 - **Severity & Priority**: **Critical**
@@ -597,7 +597,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-NET-01] OkHttp Response Stream Leak via `WebResourceResponse` Wrapping
+#### - [x] [ISSUE-NET-01] OkHttp Response Stream Leak via `WebResourceResponse` Wrapping
 - **File Path & Line Number(s)**: `library/src/androidMain/kotlin/com/lagradost/cloudstream3/network/WebViewResolver.android.kt:235-244, 316-328`
 - **Domain / Category**: Security, Network & Transport Robustness (Network)
 - **Severity & Priority**: **Critical**
@@ -644,7 +644,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PRP-01] JVM Multiplatform Desktop Crash via Unimplemented Stub
+#### - [x] [ISSUE-PRP-01] JVM Multiplatform Desktop Crash via Unimplemented Stub
 - **File Path & Line Number(s)**: `library/src/jvmMain/kotlin/com/lagradost/cloudstream3/network/WebViewResolver.jvm.kt:67-72`
 - **Domain / Category**: Multiplatform, Runtime & Parsing (Runtime)
 - **Severity & Priority**: **Critical**
@@ -676,7 +676,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-CON-01] Mutex Lock Cancellation Leak in `MultiActiveQuery`
+#### - [x] [ISSUE-CON-01] Mutex Lock Cancellation Leak in `MultiActiveQuery`
 - **File Path & Line Number(s)**: `shared/src/commonMain/kotlin/com/lagradost/cloudstream4/state/Viewmodel.kt:176-184`
 - **Domain / Category**: Shared Concurrency & State Management (Concurrency)
 - **Severity & Priority**: **Critical**
