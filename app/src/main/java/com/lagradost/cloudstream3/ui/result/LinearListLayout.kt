@@ -190,7 +190,7 @@ open class LinearListLayout(context: Context?) :
             } else {
                 getViewFromPos(lookFor) ?: run {
                     scrollToPosition(lookFor)
-                    null
+                    focused
                 }
             }
         } catch (e: Exception) {

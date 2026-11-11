@@ -80,13 +80,13 @@ import com.lagradost.cloudstream3.ui.player.LOADTYPE_INAPP_DOWNLOAD
 import com.lagradost.cloudstream3.ui.player.RepoLinkGenerator
 import com.lagradost.cloudstream3.ui.player.SubtitleData
 import com.lagradost.cloudstream3.ui.result.EpisodeAdapter.Companion.getPlayerAction
+import com.lagradost.cloudstream3.CloudStreamApp.Companion.getActivity
 import com.lagradost.cloudstream3.utils.AppContextUtils.getNameFull
 import com.lagradost.cloudstream3.utils.AppContextUtils.isConnectedToChromecast
 import com.lagradost.cloudstream3.utils.AppContextUtils.setDefaultFocus
 import com.lagradost.cloudstream3.utils.AppContextUtils.sortSubs
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
 import com.lagradost.cloudstream3.utils.CastHelper.startCast
-import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.Coroutines.ioWork
 import com.lagradost.cloudstream3.utils.Coroutines.ioWorkSafe
 import com.lagradost.cloudstream3.utils.Coroutines.main
@@ -140,6 +140,7 @@ import com.lagradost.cloudstream3.utils.newExtractorLink
 import com.lagradost.cloudstream3.utils.txt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -459,6 +460,17 @@ data class ExtractedTrailerData(
 )
 
 class ResultViewModel2 : ViewModel() {
+    private fun ioSafe(work: suspend CoroutineScope.() -> Unit): Job =
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                logError(t)
+            }
+        }
+
     private var currentResponse: LoadResponse? = null
     var EPISODE_RANGE_SIZE: Int = 20
     fun clear() {
@@ -1113,31 +1125,38 @@ class ResultViewModel2 : ViewModel() {
             context.getString(R.string.duplicate_message_multiple, bulletPoints)
         }
 
-        val builder: AlertDialog.Builder = AlertDialog.Builder(context)
+        val activity = context?.getActivity() ?: (context as? Activity)
+        if (activity?.isFinishing == true || activity?.isDestroyed == true) return
 
-        val dialogClickListener =
-            DialogInterface.OnClickListener { _, which ->
-                when (which) {
-                    DialogInterface.BUTTON_POSITIVE -> {
-                        checkDuplicatesCallback.invoke(true, emptyList())
-                    }
+        try {
+            val builder: AlertDialog.Builder = AlertDialog.Builder(context)
 
-                    DialogInterface.BUTTON_NEGATIVE -> {
-                        checkDuplicatesCallback.invoke(false, emptyList())
-                    }
+            val dialogClickListener =
+                DialogInterface.OnClickListener { _, which ->
+                    when (which) {
+                        DialogInterface.BUTTON_POSITIVE -> {
+                            checkDuplicatesCallback.invoke(true, emptyList())
+                        }
 
-                    DialogInterface.BUTTON_NEUTRAL -> {
-                        checkDuplicatesCallback.invoke(true, duplicateEntries.map { it.id })
+                        DialogInterface.BUTTON_NEGATIVE -> {
+                            checkDuplicatesCallback.invoke(false, emptyList())
+                        }
+
+                        DialogInterface.BUTTON_NEUTRAL -> {
+                            checkDuplicatesCallback.invoke(true, duplicateEntries.map { it.id })
+                        }
                     }
                 }
-            }
 
-        builder.setTitle(R.string.duplicate_title)
-            .setMessage(message)
-            .setPositiveButton(R.string.duplicate_add, dialogClickListener)
-            .setNegativeButton(R.string.duplicate_cancel, dialogClickListener)
-            .setNeutralButton(replaceMessage, dialogClickListener)
-            .show().setDefaultFocus()
+            builder.setTitle(R.string.duplicate_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.duplicate_add, dialogClickListener)
+                .setNegativeButton(R.string.duplicate_cancel, dialogClickListener)
+                .setNeutralButton(replaceMessage, dialogClickListener)
+                .show().setDefaultFocus()
+        } catch (e: Exception) {
+            logError(e)
+        }
     }
 
     private fun getImdbIdFromSyncData(syncData: Map<String, String>?): String? {

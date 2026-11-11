@@ -160,13 +160,13 @@ abstract class BaseFetchButton(context: Context, attributeSet: AttributeSet) :
         val (id, status) = data
         if (id == persistentId) {
             currentMetaData.status = status
-            setStatus(status)
+            post { setStatus(status) }
         }
     }
 
     fun downloadDeleteEvent(data: Int) {
         if (data == persistentId) {
-            resetView()
+            post { resetView() }
         }
     }
 
@@ -181,7 +181,7 @@ abstract class BaseFetchButton(context: Context, attributeSet: AttributeSet) :
             currentMetaData.downloadedLength = bytesDownloaded
             currentMetaData.totalLength = bytesTotal
 
-            setProgress(bytesDownloaded, bytesTotal)
+            post { setProgress(bytesDownloaded, bytesTotal) }
         }
     }
 

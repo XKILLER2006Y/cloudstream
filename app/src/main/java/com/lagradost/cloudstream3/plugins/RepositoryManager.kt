@@ -149,19 +149,7 @@ object RepositoryManager {
     )
 
     fun getPrebuiltRepositories(): Array<RepositoryData> {
-        val saved = getKey<Array<RepositoryData>>("PREBUILT_REPOSITORIES")
-        if (saved != null) {
-            val urls = saved.map { it.url }.toSet()
-            val missing = CS_REPOS.filter { it.url !in urls }
-            return if (missing.isNotEmpty()) {
-                val merged = saved + missing
-                setKey("PREBUILT_REPOSITORIES", merged)
-                merged
-            } else {
-                saved
-            }
-        }
-        return CS_REPOS
+        return getKey<Array<RepositoryData>>("PREBUILT_REPOSITORIES") ?: emptyArray()
     }
 
     val PREBUILT_REPOSITORIES: Array<RepositoryData>

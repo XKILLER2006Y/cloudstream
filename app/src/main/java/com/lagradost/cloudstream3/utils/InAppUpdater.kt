@@ -219,6 +219,14 @@ object InAppUpdater {
             updateLock.withLock {
                 sink.writeAll(app.get(url).body.source())
                 sink.close()
+
+                val archiveInfo = packageManager.getPackageArchiveInfo(downloadedFile.absolutePath, 0)
+                if (archiveInfo == null || archiveInfo.packageName != packageName) {
+                    downloadedFile.delete()
+                    Log.e(LOG_TAG, "Downloaded update verification failed: package mismatch or invalid APK (${archiveInfo?.packageName} vs $packageName)")
+                    return false
+                }
+
                 openApk(this, Uri.fromFile(downloadedFile))
             }
 

@@ -1,5 +1,6 @@
 package com.lagradost.cloudstream3.ui.download
 
+import android.app.Activity
 import android.content.Context
 import android.content.DialogInterface
 import android.os.Environment
@@ -11,6 +12,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lagradost.api.Log
 import com.lagradost.cloudstream3.CloudStreamApp
+import com.lagradost.cloudstream3.CloudStreamApp.Companion.getActivity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.isEpisodeBased
 import com.lagradost.cloudstream3.mvvm.Resource
@@ -550,6 +552,9 @@ class DownloadViewModel : ViewModel() {
         ids: Set<Int>,
         parentIds: Set<Int>
     ) {
+        val activity = context?.getActivity() ?: (context as? Activity)
+        if (activity?.isFinishing == true || activity?.isDestroyed == true) return
+
         val builder = AlertDialog.Builder(context)
         val dialogClickListener =
             DialogInterface.OnClickListener { _, which ->

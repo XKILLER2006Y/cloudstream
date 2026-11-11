@@ -5,6 +5,7 @@ import com.lagradost.cloudstream3.app
 import com.lagradost.nicehttp.Requests
 import com.lagradost.nicehttp.Requests.Companion.await
 import com.lagradost.nicehttp.cookies
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,7 +27,7 @@ class DdosGuardKiller(private val alwaysBypass: Boolean) : Interceptor {
     private val bypassPathLock = Mutex()
     private var ddosBypassPath: String? = null
 
-    override fun intercept(chain: Interceptor.Chain): Response = runBlocking {
+    override fun intercept(chain: Interceptor.Chain): Response = runBlocking(Dispatchers.IO) {
         val request = chain.request()
         if (alwaysBypass) return@runBlocking bypassDdosGuard(request)
 

@@ -14,6 +14,8 @@ import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewbinding.ViewBinding
@@ -458,7 +460,11 @@ class HomeParentItemAdapterPreview(
                         {}) {
                         val newValue = WatchType.entries[it]
 
-                        ResultViewModel2().updateWatchStatus(
+                        val owner = fab.context.getActivity() as? ViewModelStoreOwner
+                        val resultViewModel = owner?.let { ViewModelProvider(it)[ResultViewModel2::class.java] }
+                            ?: ResultViewModel2()
+
+                        resultViewModel.updateWatchStatus(
                             newValue,
                             fab.context,
                             item

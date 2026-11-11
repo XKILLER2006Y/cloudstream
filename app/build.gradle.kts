@@ -148,14 +148,26 @@ android {
             "ANILIST_KEY",
             "\"$anilistKey\""
         )
+        val opensubtitlesKey = (System.getenv("OPENSUBTITLES_KEY") ?: localProperties["opensubtitles.key"] ?: "uyBLgFD17MgrYmA0gSXoKllMJBelOYj2").toString()
+        buildConfigField(
+            "String",
+            "OPEN_SUBTITLES_KEY",
+            "\"$opensubtitlesKey\""
+        )
+        val tmdbKey = (System.getenv("TMDB_API_KEY") ?: localProperties["tmdb.key"] ?: "e6333b32409e02a4a6eba6fb7ff866bb").toString()
+        buildConfigField(
+            "String",
+            "TMDB_API_KEY",
+            "\"$tmdbKey\""
+        )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
             isDebuggable = false
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

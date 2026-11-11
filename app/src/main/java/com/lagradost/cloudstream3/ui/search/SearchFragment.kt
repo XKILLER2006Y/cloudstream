@@ -186,12 +186,13 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         val query = binding.mainSearch.query?.toString()
         val isQueryBlank = query.isNullOrBlank()
         val hasSuggestions = binding.searchSuggestionsRecycler.isVisible
+        val hasHistory = (binding.searchHistoryRecycler.adapter?.itemCount ?: 0) > 0 && binding.searchHistoryRecycler.isVisible
         val isAdvanced = PreferenceManager.getDefaultSharedPreferences(binding.root.context)
             ?.getBoolean("advanced_search", true) ?: true
 
         val targetDownId = when {
             hasSuggestions -> R.id.search_suggestions_recycler
-            isQueryBlank -> R.id.search_history_recycler
+            isQueryBlank && hasHistory -> R.id.search_history_recycler
             isAdvanced -> R.id.search_master_recycler
             else -> R.id.search_autofit_results
         }

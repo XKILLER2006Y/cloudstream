@@ -18,6 +18,14 @@ open class Gofile : ExtractorApi() {
     override val requiresReferer = false
     private val mainApi = "https://api.gofile.io"
 
+    companion object {
+        @kotlin.concurrent.Volatile
+        private var cachedToken: String? = null
+        @kotlin.concurrent.Volatile
+        private var cachedWt: String? = null
+        private val cacheLock = Any()
+    }
+
     override suspend fun getUrl(
         url: String,
         referer: String?,
@@ -25,12 +33,25 @@ open class Gofile : ExtractorApi() {
         callback: (ExtractorLink) -> Unit,
     ) {
         val id = Regex("/(?:\\?c=|d/)([\\da-zA-Z-]+)").find(url)?.groupValues?.get(1) ?: return
-        val token = app.post(
-            "$mainApi/accounts",
-        ).parsedSafe<AccountResponse>()?.data?.token ?: return
+        val (token, wt) = synchronized(cacheLock) {
+            val t = cachedToken
+            val w = cachedWt
+            if (t != null && w != null) {
+                t to w
+            } else null
+        } ?: run {
+            val t = app.post(
+                "$mainApi/accounts",
+            ).parsedSafe<AccountResponse>()?.data?.token ?: return
+            val globalRes = app.get("$mainUrl/dist/js/config.js").text
+            val w = Regex("""appdata\.wt\s*=\s*[\"']([^\"']+)[\"']""").find(globalRes)?.groupValues?.get(1) ?: return
+            synchronized(cacheLock) {
+                cachedToken = t
+                cachedWt = w
+            }
+            t to w
+        }
 
-        val globalRes = app.get("$mainUrl/dist/js/config.js").text
-        val wt = Regex("""appdata\.wt\s*=\s*[\"']([^\"']+)[\"']""").find(globalRes)?.groupValues?.get(1) ?: return
         val headers = mapOf(
             "Authorization" to "Bearer $token",
             "X-Website-Token" to wt,

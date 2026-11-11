@@ -27,3 +27,34 @@ Gate Result: **PASS**
 
 Gate Result: **PASS**
 Milestone 2 completed successfully and signed off.
+
+
+---
+
+## Gate — Codebase Audit Tracker Expansion (Iteration 1)
+| Agent | Role | Verdict | Source |
+|-------|------|---------|--------|
+| worker_issues_audit | Issue Synthesis Specialist | DONE (117 issues documented) | handoff.md |
+| reviewer_issues_1 | Issue Quality Reviewer | APPROVE | handoff.md |
+| reviewer_issues_2 | TV Focus and Security Reviewer | REQUEST_CHANGES | handoff.md |
+| challenger_issues_1 | Issue Empirical Verifier | APPROVE | handoff.md |
+| challenger_issues_2 | Concurrency and Leaks Verifier | APPROVE | handoff.md |
+| auditor_issues_1 | Forensic Integrity Auditor | CLEAN | handoff.md |
+
+Gate Result: **FAIL** (reviewer_issues_2 REQUEST_CHANGES on ISSUE-NAV-03, ISSUE-SEC-20, ISSUE-PLY-05, and ISSUE-MEM-01 citation accuracy)
+
+
+---
+
+## Gate — Codebase Audit Tracker Expansion (Iteration 2)
+| Agent | Role | Verdict | Source |
+|-------|------|---------|--------|
+| worker_issues_audit_2 | Issue Remediation Specialist | DONE (Remediated citations & code) | handoff.md |
+| reviewer_issues_1 | Issue Quality Reviewer | APPROVE | handoff.md |
+| reviewer_issues_2_recheck | TV Focus and Security Reviewer | APPROVE | handoff.md |
+| challenger_issues_1 | Issue Empirical Verifier | APPROVE | handoff.md |
+| challenger_issues_2 | Concurrency and Leaks Verifier | APPROVE | handoff.md |
+| auditor_issues_1 | Forensic Integrity Auditor | CLEAN | handoff.md |
+
+Gate Result: **PASS**
+All 117 issues verified with 100% parity, accurate citations, empirical confirmations, and clean forensic integrity audit.

@@ -42,12 +42,10 @@ fun CloudStreamThemeAppSettings(content: @Composable () -> Unit) {
         mode = perfToMode(mode),
         primaryColor = perfToColor(primaryColor),
     ) {
-        val backDispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current) {
-            "No OnBackPressedDispatcherOwner was provided via LocalOnBackPressedDispatcherOwner"
-        }.onBackPressedDispatcher
+        val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
         CompositionLocalProvider(
-            LocalBackPress provides backDispatcher::onBackPressed,
+            LocalBackPress provides { backDispatcher?.onBackPressed() },
             DeviceLayout.LocalLayout provides layoutFlag
         ) {
             content()

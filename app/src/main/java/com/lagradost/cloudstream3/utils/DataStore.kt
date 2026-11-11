@@ -82,6 +82,7 @@ data class Editor(
 
     fun apply() {
         editor.apply()
+        DataStore.invalidateKeyCache()
     }
 }
 
@@ -122,10 +123,23 @@ object DataStore {
         return PreferenceManager.getDefaultSharedPreferences(this)
     }
 
+    @Volatile
+    private var cachedKeys: Set<String>? = null
+    private val keyCacheLock = Any()
+
+    fun invalidateKeyCache() {
+        synchronized(keyCacheLock) {
+            cachedKeys = null
+        }
+    }
+
     fun Context.getKeys(folder: String): List<String> {
         // Ensure that the folder ends with "/" to prevent matching with other folders
         val fixedFolder = folder.trimEnd('/') + "/"
-        return this.getSharedPrefs().all.keys.filter { it.startsWith(fixedFolder) }
+        val allKeys = synchronized(keyCacheLock) {
+            cachedKeys ?: this.getSharedPrefs().all.keys.also { cachedKeys = it }
+        }
+        return allKeys.filter { it.startsWith(fixedFolder) }
     }
 
     /**
@@ -135,10 +149,12 @@ object DataStore {
     inline fun <reified T : Any> Context.getAllInFolder(folder: String): List<T> {
         val fixedFolder = folder.trimEnd('/') + "/"
         val allEntries = this.getSharedPrefs().all
+        val isSensitive = isSensitivePath(fixedFolder)
         return allEntries.mapNotNull { (key, value) ->
             if (key.startsWith(fixedFolder)) {
                 try {
-                    val json = value as? String ?: return@mapNotNull null
+                    val raw = value as? String ?: return@mapNotNull null
+                    val json = if (isSensitive) SecureStore.decrypt(raw) else raw
                     parseJson<T>(json)
                 } catch (_: Exception) {
                     null
@@ -167,6 +183,7 @@ object DataStore {
                 prefs.edit {
                     remove(path)
                 }
+                invalidateKeyCache()
             }
         } catch (e: Exception) {
             logError(e)
@@ -181,6 +198,7 @@ object DataStore {
                     remove(value)
                 }
             }
+            invalidateKeyCache()
             return keys.size
         } catch (e: Exception) {
             logError(e)
@@ -188,11 +206,21 @@ object DataStore {
         }
     }
 
+    fun isSensitivePath(path: String): Boolean {
+        return path.startsWith("auth_tokens") ||
+               path.startsWith("auth_ids") ||
+               path.contains("/token") ||
+               path.contains("/password")
+    }
+
     fun <T> Context.setKey(path: String, value: T) {
         try {
             getSharedPrefs().edit {
-                putString(path, value?.toJsonLiteral())
+                val raw = value?.toJsonLiteral()
+                val serialized = if (isSensitivePath(path) && raw != null) SecureStore.encrypt(raw) else raw
+                putString(path, serialized)
             }
+            invalidateKeyCache()
         } catch (e: Exception) {
             logError(e)
         }
@@ -200,7 +228,8 @@ object DataStore {
 
     fun <T : Any> Context.getKey(path: String, valueType: Class<T>): T? {
         return try {
-            val json: String = getSharedPrefs().getString(path, null) ?: return null
+            val raw: String = getSharedPrefs().getString(path, null) ?: return null
+            val json = if (isSensitivePath(path)) SecureStore.decrypt(raw) else raw
             parseJson(json, valueType.kotlin)
         } catch (_: Exception) {
             null

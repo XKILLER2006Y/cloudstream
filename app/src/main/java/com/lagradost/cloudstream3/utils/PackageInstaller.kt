@@ -31,7 +31,7 @@ class ApkInstaller(private val service: PackageInstallerService) {
         private const val TAG = "ApkInstaller"
     }
 
-    inner class DelayedInstaller(
+    class DelayedInstaller(
         private val session: PackageInstaller.Session,
         private val intent: IntentSender
     ) {

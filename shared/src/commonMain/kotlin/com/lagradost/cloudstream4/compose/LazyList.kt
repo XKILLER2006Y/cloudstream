@@ -14,13 +14,12 @@ fun LazyGridState.IsScrolling(up : Runnable, down : Runnable) {
         if(lastScrolledForward) down.run()
     }
 }
-@Suppress("FrequentlyChangingValue")
 @Composable
 fun LazyListState.IsScrolling(up : Runnable, down : Runnable) {
-    LaunchedEffect(firstVisibleItemIndex) {
+    LaunchedEffect(lastScrolledBackward) {
         if(lastScrolledBackward) up.run()
     }
-    LaunchedEffect(firstVisibleItemIndex) {
+    LaunchedEffect(lastScrolledForward) {
         if(lastScrolledForward) down.run()
     }
 }

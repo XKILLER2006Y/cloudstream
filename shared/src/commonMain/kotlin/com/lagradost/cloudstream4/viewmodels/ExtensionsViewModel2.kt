@@ -511,6 +511,7 @@ class ExtensionsViewModel2(
 
             ExtensionsAction.CancelPluginsUpdate -> {
                 viewModelScope.launch {
+                    downloadDispatcher.cancelAll()
                     updatePluginsDispatcher.launch {
                         updateState {
                             copy(updateAllPluginsDialog = null)

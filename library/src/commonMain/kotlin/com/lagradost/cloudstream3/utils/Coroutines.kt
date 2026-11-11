@@ -13,10 +13,13 @@ expect val workerDispatcher: CoroutineDispatcher
 internal expect annotation class WorkerThread()
 
 object Coroutines {
+    val mainScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    val workerScope = CoroutineScope(workerDispatcher + SupervisorJob())
+
     @AnyThread
     fun <T> T.main(@MainThread work: suspend ((T) -> Unit)): Job {
         val value = this
-        return CoroutineScope(Dispatchers.Main + SupervisorJob()).launchSafe {
+        return mainScope.launchSafe {
             work(value)
         }
     }
@@ -24,7 +27,7 @@ object Coroutines {
     @AnyThread
     fun <T> T.ioSafe(@WorkerThread work: suspend (CoroutineScope.(T) -> Unit)): Job {
         val value = this
-        return CoroutineScope(workerDispatcher + SupervisorJob()).launchSafe {
+        return workerScope.launchSafe {
             work(value)
         }
     }

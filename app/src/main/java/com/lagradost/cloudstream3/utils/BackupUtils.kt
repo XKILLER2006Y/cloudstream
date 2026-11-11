@@ -232,6 +232,10 @@ object BackupUtils {
             fileStream = stream.openNew()
             printStream = PrintWriter(fileStream)
             printStream.print(backupFile.toJson())
+            printStream.flush()
+            if (printStream.checkError()) {
+                throw IOException("Failed to write backup data to storage")
+            }
             showToast(R.string.backup_success, Toast.LENGTH_LONG)
         } catch (e: Exception) {
             logError(e)

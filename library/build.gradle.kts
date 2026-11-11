@@ -123,6 +123,13 @@ buildkonfig {
             "TRAKT_CLIENT_ID",
             traktId
         )
+
+        val tmdbKey = (System.getenv("TMDB_API_KEY") ?: localProperties["tmdb.key"] ?: "e6333b32409e02a4a6eba6fb7ff866bb").toString()
+        buildConfigField(
+            FieldSpec.Type.STRING,
+            "TMDB_API_KEY",
+            tmdbKey
+        )
     }
 }
 

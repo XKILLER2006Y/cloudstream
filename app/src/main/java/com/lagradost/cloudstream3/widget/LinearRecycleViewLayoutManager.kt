@@ -11,7 +11,8 @@ class LinearRecycleViewLayoutManager(
 ) : LinearLayoutManager(context) {
     override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
         return try {
-            val position = getPosition(focused)
+            val containingView = findContainingItemView(focused) ?: focused
+            val position = getPosition(containingView)
             val count = itemCount
             //println("onInterceptFocusSearch position=$position count=$count focused=$focused direction=$direction")
 

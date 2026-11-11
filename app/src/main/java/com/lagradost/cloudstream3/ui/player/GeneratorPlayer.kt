@@ -893,7 +893,9 @@ class GeneratorPlayer : FullScreenPlayer() {
             ioSafe {
                 val apiResource =
                     Resource.fromResult(api.resource(currentSubtitle))
-                binding.applyBtt.hideProgress()
+                runOnMainThread {
+                    binding.applyBtt.hideProgress()
+                }
                 when (apiResource) {
                     is Resource.Success -> {
                         val subtitles = apiResource.value.getSubtitles().map { resource ->
@@ -914,8 +916,8 @@ class GeneratorPlayer : FullScreenPlayer() {
                             showToast(R.string.no_subtitles)
                             return@ioSafe
                         }
-                        dialog.dismissSafe()
                         runOnMainThread {
+                            dialog.dismissSafe()
                             addAndSelectSubtitles(*subtitles.toTypedArray())
                         }
                     }

@@ -14,23 +14,28 @@ import com.lagradost.cloudstream3.mvvm.Resource
  * */
 open class ConsistentLiveData<T>(initValue : T? = null) : LiveData<T>(initValue) {
     @Volatile private var internalValue : T? = initValue
+    private val lock = Any()
 
     override fun getValue(): T? {
-        return internalValue
+        return synchronized(lock) { internalValue }
     }
 
     /** If someone want the old behavior then good for them */
     val postedValue : T? get() = super.getValue()
 
     public override fun postValue(value : T?) {
+        synchronized(lock) {
+            internalValue = value
+        }
         super.postValue(value)
-        internalValue = value
     }
 
     @MainThread
     public override fun setValue(value: T?) {
+        synchronized(lock) {
+            internalValue = value
+        }
         super.setValue(value)
-        internalValue = value
     }
 }
 

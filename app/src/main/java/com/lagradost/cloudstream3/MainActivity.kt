@@ -881,13 +881,6 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
     /** kinda dirty, however it signals that we should use the watch status as sync or not*/
     var isLocalList: Boolean = false
-    override fun onCreateView(name: String, context: Context, attrs: AttributeSet): View? {
-
-        viewModel = ViewModelProvider(this)[ResultViewModel2::class.java]
-        syncViewModel = ViewModelProvider(this)[SyncViewModel::class.java]
-
-        return super.onCreateView(name, context, attrs)
-    }
 
     private fun hidePreviewPopupDialog() {
         bottomPreviewPopup.dismissSafe(this)
@@ -1213,6 +1206,8 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        viewModel = ViewModelProvider(this)[ResultViewModel2::class.java]
+        syncViewModel = ViewModelProvider(this)[SyncViewModel::class.java]
         app.initClient(this, ignoreSSL = false)
         @OptIn(UnsafeSSL::class)
         insecureApp.initClient(this, ignoreSSL = true)
@@ -1547,9 +1542,23 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             }
         }
 
+        fun setFavoriteStatus(isFavorite: Boolean?) {
+            bottomPreviewBinding?.resultviewPreviewFavorite?.apply {
+                isVisible = isFavorite != null
+                if (isFavorite == null) return@apply
+                val drawable = if (isFavorite) {
+                    R.drawable.ic_baseline_favorite_24
+                } else {
+                    R.drawable.ic_baseline_favorite_border_24
+                }
+                setImageResource(drawable)
+            }
+        }
+
         observe(viewModel.watchStatus, ::setWatchStatus)
         observe(syncViewModel.userData, ::setUserData)
         observeNullable(viewModel.subscribeStatus, ::setSubscribeStatus)
+        observeNullable(viewModel.favoriteStatus, ::setFavoriteStatus)
 
         observeNullable(viewModel.page) { resource ->
             if (resource == null) {
@@ -1601,6 +1610,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                         setUserData(syncViewModel.userData.value)
                         setWatchStatus(viewModel.watchStatus.value)
                         setSubscribeStatus(viewModel.subscribeStatus.value)
+                        setFavoriteStatus(viewModel.favoriteStatus.value)
 
                         resultviewPreviewBookmark.setOnClickListener {
                             //viewModel.updateWatchStatus(WatchType.PLANTOWATCH)
@@ -1635,18 +1645,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                             }
                         }
 
-                        observeNullable(viewModel.favoriteStatus) observeFavoriteStatus@{ isFavorite ->
-                            resultviewPreviewFavorite.isVisible = isFavorite != null
-                            if (isFavorite == null) return@observeFavoriteStatus
 
-                            val drawable = if (isFavorite) {
-                                R.drawable.ic_baseline_favorite_24
-                            } else {
-                                R.drawable.ic_baseline_favorite_border_24
-                            }
-
-                            resultviewPreviewFavorite.setImageResource(drawable)
-                        }
 
                         resultviewPreviewFavorite.setOnClickListener {
                             viewModel.toggleFavoriteStatus(this@MainActivity) { newStatus: Boolean? ->
