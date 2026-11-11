@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.CommonActivity
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
+import android.net.ConnectivityManager
 import android.content.DialogInterface
 import android.graphics.Bitmap
 import android.net.Uri
@@ -1323,23 +1324,54 @@ val factory =
                 .setSeekParameters(SeekParameters(toleranceBeforeUs, toleranceAfterUs))
                 .setLoadControl(
                     run {
-                        val isLowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+                        val actManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                        val memInfo = ActivityManager.MemoryInfo().apply { actManager?.getMemoryInfo(this) }
+                        val isLowRam = actManager?.isLowRamDevice == true || memInfo.lowMemory
+                        val availMemMb = memInfo.availMem / (1024 * 1024)
+
+                        val connManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                        val isMetered = connManager?.isActiveNetworkMetered == true
+
+                        val isAdaptive = currentLink?.isM3u8 == true || currentLink?.isDash == true
+
+                        // Target buffer bytes dynamically scaled by real-time available RAM and connection type
                         val targetBytes = if (cacheSize <= 0) {
-                            if (isLowRam) 32 * 1024 * 1024 else 128 * 1024 * 1024
+                            when {
+                                isLowRam || availMemMb < 256 -> 24 * 1024 * 1024 // 24MB for critically low memory / low-tier TV sticks
+                                isMetered -> 48 * 1024 * 1024                     // 48MB for metered cellular to preserve data
+                                availMemMb > 1024 -> 192 * 1024 * 1024            // 192MB for high-RAM devices
+                                else -> 96 * 1024 * 1024                          // 96MB default
+                            }
                         } else {
                             if (cacheSize > Int.MAX_VALUE) Int.MAX_VALUE else cacheSize.toInt()
                         }
+
+                        // Max buffer duration dynamically adapted to available memory and metered state
                         val maxBuffer = if (videoBufferMs <= 0) {
-                            if (isLowRam) 30000 else 120000
+                            when {
+                                isLowRam || availMemMb < 256 -> 25000  // 25s for low RAM
+                                isMetered -> 45000                     // 45s for metered data
+                                availMemMb > 1024 -> 150000            // 150s for high-RAM devices
+                                else -> 90000                          // 90s standard
+                            }
                         } else {
                             videoBufferMs.toInt()
                         }
-                        val minBuffer = if (isLowRam) minOf(15000, maxBuffer) else minOf(45000, maxBuffer)
-                        val backBuffer = if (isLowRam) 10000 else 45000
 
-                        val isAdaptive = currentLink?.isM3u8 == true || currentLink?.isDash == true
-                        val startBuffer = if (isAdaptive) 600 else 1200
-                        val rebufferMs = if (isLowRam) 2000 else 2500
+                        val minBuffer = when {
+                            isLowRam -> minOf(12000, maxBuffer)
+                            isMetered -> minOf(20000, maxBuffer)
+                            else -> minOf(35000, maxBuffer)
+                        }
+
+                        val backBuffer = when {
+                            isLowRam || availMemMb < 256 -> 5000
+                            isMetered -> 15000
+                            else -> 45000
+                        }
+
+                        val startBuffer = if (isAdaptive) 500 else 1000
+                        val rebufferMs = if (isLowRam) 1500 else 2000
 
                         DefaultLoadControl.Builder()
                             .setTargetBufferBytes(targetBytes)
