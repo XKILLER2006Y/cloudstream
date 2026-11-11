@@ -57,3 +57,12 @@ compose.desktop {
         //}
     }
 }
+
+configurations.all {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.skiko") {
+            useVersion("0.150.1")
+            because("Align Skiko with Compose Multiplatform 1.12.0")
+        }
+    }
+}

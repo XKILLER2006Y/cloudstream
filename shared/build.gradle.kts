@@ -56,6 +56,15 @@ dependencies {
     androidRuntimeClasspath(libs.compose.ui.tooling)
 }
 
+configurations.all {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.skiko") {
+            useVersion("0.150.1")
+            because("Align Skiko with Compose Multiplatform 1.12.0")
+        }
+    }
+}
+
 compose.resources {
     publicResClass = true
     packageOfResClass = "com.lagradost.cloudstream4.generated.resources"

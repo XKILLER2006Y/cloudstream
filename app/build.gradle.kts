@@ -90,7 +90,7 @@ android {
         if (System.getenv("SIGNING_KEY_ALIAS") != null) {
             create("prerelease") {
                 val tmpFilePath = System.getProperty("user.home") + "/work/_temp/keystore/"
-                val prereleaseStoreFile: File? = File(tmpFilePath).listFiles()?.first()
+                val prereleaseStoreFile: File? = File(tmpFilePath).listFiles()?.firstOrNull()
 
                 storeFile = prereleaseStoreFile?.let { file(it) }
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
@@ -101,6 +101,11 @@ android {
     }
 
     compileSdk = libs.versions.compileSdk.get().toInt()
+
+    val buildTimestamp = providers.environmentVariable("BUILD_TIMESTAMP")
+        .map { it.toLong() }
+        .orElse(providers.gradleProperty("buildTimestamp").map { it.toLong() })
+        .orElse(1700000000000L).get()
 
     defaultConfig {
         applicationId = "com.lagradost.cloudstream3"
@@ -117,7 +122,7 @@ android {
         buildConfigField(
             "long",
             "BUILD_DATE",
-            "${System.currentTimeMillis()}"
+            "${buildTimestamp}L"
         )
         val simklId = (System.getenv("SIMKL_CLIENT_ID") ?: localProperties["simkl.id"] ?: "").toString()
         buildConfigField(
@@ -180,7 +185,10 @@ android {
                 logger.warn("No prerelease signing config!")
             }
             versionNameSuffix = "-PRE"
-            versionCode = (System.currentTimeMillis() / 60000).toInt()
+            versionCode = providers.environmentVariable("VERSION_CODE")
+                .map { it.toInt() }
+                .orElse(providers.gradleProperty("versionCode").map { it.toInt() })
+                .orElse((buildTimestamp / 60000).toInt()).get()
         }
     }
 
@@ -308,7 +316,7 @@ tasks.register<Jar>("androidSourcesJar") {
 }
 
 tasks.register<Copy>("copyJar") {
-    dependsOn("build", ":library:jvmJar")
+    dependsOn("bundlePrereleaseDebugClassesToCompileJar", ":library:jvmJar")
     from(
         "build/intermediates/compile_app_classes_jar/prereleaseDebug/bundlePrereleaseDebugClassesToCompileJar",
         "../library/build/libs"
