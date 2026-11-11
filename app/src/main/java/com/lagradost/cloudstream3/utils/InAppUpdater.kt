@@ -24,6 +24,7 @@ import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.services.PackageInstallerService
 import com.lagradost.cloudstream3.utils.AppContextUtils.setDefaultFocus
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
+import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.GitInfo.currentCommitHash
 import kotlinx.coroutines.sync.Mutex
@@ -101,9 +102,10 @@ object InAppUpdater {
     private suspend fun Activity.getReleaseUpdate(): Update {
         val url = "https://api.github.com/repos/$GITHUB_USER_NAME/$GITHUB_REPO/releases"
         val headers = mapOf("Accept" to "application/vnd.github.v3+json")
-        val response = parseJson<Array<GithubRelease>>(
-            app.get(url, headers = headers).text
-        ).toList()
+        val req = app.get(url, headers = headers)
+        if (!req.isSuccessful) return Update(false, null, null, null, null)
+        val response = tryParseJson<Array<GithubRelease>>(req.text)?.toList()
+            ?: return Update(false, null, null, null, null)
 
         val versionRegex = Regex("""(.*?((\d+)\.(\d+)\.(\d+))\.apk)""")
         val versionRegexLocal = Regex("""(.*?((\d+)\.(\d+)\.(\d+)).*)""")
@@ -112,7 +114,9 @@ object InAppUpdater {
         }.sortedWith(compareBy { release ->
             release.assets.firstOrNull { it.contentType == "application/vnd.android.package-archive" }?.name?.let { it1 ->
                 versionRegex.find(it1)?.groupValues?.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
+                    (it.getOrNull(3)?.toIntOrNull() ?: 0) * 100_000_000 +
+                    (it.getOrNull(4)?.toIntOrNull() ?: 0) * 10_000 +
+                    (it.getOrNull(5)?.toIntOrNull() ?: 0)
                 }
             }
         }).toList()
@@ -132,20 +136,27 @@ object InAppUpdater {
         val shouldUpdate = if (foundAsset.browserDownloadUrl.isBlank()) {
             false
         } else {
-            currentVersion?.versionName?.let { versionName ->
+            val localScore = currentVersion?.versionName?.let { versionName ->
                 versionRegexLocal.find(versionName)?.groupValues?.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
+                    (it.getOrNull(3)?.toIntOrNull() ?: 0) * 100_000_000 +
+                    (it.getOrNull(4)?.toIntOrNull() ?: 0) * 10_000 +
+                    (it.getOrNull(5)?.toIntOrNull() ?: 0)
                 }
-            }?.compareTo(
-                foundVersion.groupValues.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
-                })!! < 0
+            }
+            val remoteScore = foundVersion.groupValues.let {
+                (it.getOrNull(3)?.toIntOrNull() ?: 0) * 100_000_000 +
+                (it.getOrNull(4)?.toIntOrNull() ?: 0) * 10_000 +
+                (it.getOrNull(5)?.toIntOrNull() ?: 0)
+            }
+            if (localScore != null) {
+                localScore < remoteScore
+            } else false
         }
 
         return Update(
             shouldUpdate,
             foundAsset.browserDownloadUrl,
-            foundVersion.groupValues[2],
+            foundVersion.groupValues.getOrNull(2) ?: "",
             found.body,
             found.nodeId
         )
@@ -156,9 +167,10 @@ object InAppUpdater {
             "https://api.github.com/repos/$GITHUB_USER_NAME/$GITHUB_REPO/git/ref/tags/pre-release"
         val releaseUrl = "https://api.github.com/repos/$GITHUB_USER_NAME/$GITHUB_REPO/releases"
         val headers = mapOf("Accept" to "application/vnd.github.v3+json")
-        val response = parseJson<Array<GithubRelease>>(
-            app.get(releaseUrl, headers = headers).text
-        ).toList()
+        val req = app.get(releaseUrl, headers = headers)
+        if (!req.isSuccessful) return Update(false, null, null, null, null)
+        val response = tryParseJson<Array<GithubRelease>>(req.text)?.toList()
+            ?: return Update(false, null, null, null, null)
 
         val found = response.lastOrNull { rel ->
             rel.prerelease || rel.tagName == "pre-release"
@@ -172,7 +184,10 @@ object InAppUpdater {
             return Update(false, null, null, null, null)
         }
 
-        val tagResponse = parseJson<GithubTag>(app.get(tagUrl, headers = headers).text)
+        val tagReq = app.get(tagUrl, headers = headers)
+        if (!tagReq.isSuccessful) return Update(false, null, null, null, null)
+        val tagResponse = tryParseJson<GithubTag>(tagReq.text)
+            ?: return Update(false, null, null, null, null)
         val updateCommitHash = tagResponse.githubObject.sha.trim().take(7)
         Log.d(LOG_TAG, "Fetched GitHub tag: $updateCommitHash")
 

@@ -67,7 +67,7 @@ object ShortLink {
 
     suspend fun unshortenAdfly(url: String): String {
         val html = app.get(url).text
-        val ysmm = Regex("""var ysmm =.*;?""").find(html)!!.value
+        val ysmm = Regex("""var ysmm =.*;?""").find(html)?.value ?: return url
         if (ysmm.isNotEmpty()) {
             var left = ""
             var right = ""
@@ -141,7 +141,7 @@ object ShortLink {
         }
         if (url.contains("snip.")) {
             if (url.contains("out_generator")) {
-                url = Regex("url=(.*)\$").find(url)!!.value
+                url = Regex("url=(.*)\$").find(url)?.groupValues?.getOrNull(1) ?: url
             } else if (url.contains("/decode/")) {
                 url = app.get(url, allowRedirects = true).url
             }
@@ -150,7 +150,11 @@ object ShortLink {
     }
 
     fun unshortenLinksafe(url: String): String {
-        return base64Decode(url.split("?url=").last())
+        return try {
+            base64Decode(url.split("?url=").last())
+        } catch (_: Throwable) {
+            url
+        }
     }
 
     suspend fun unshortenNuovoIndirizzo(url: String): String {

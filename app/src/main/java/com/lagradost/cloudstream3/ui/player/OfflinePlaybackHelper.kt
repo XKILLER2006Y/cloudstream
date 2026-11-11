@@ -49,7 +49,9 @@ object OfflinePlaybackHelper {
         val pos = intent.getLongExtra(CloudStreamPackage.POSITION_EXTRA, -1L)
         val dur = intent.getLongExtra(CloudStreamPackage.DURATION_EXTRA, -1L)
 
-        if (id != -1 && pos != -1L) {
+        // Only allow internal calls from self to mutate persisted watch state
+        val isInternalCall = activity.callingPackage == null || activity.callingPackage == activity.packageName
+        if (isInternalCall && id != -1 && pos != -1L) {
             val duration = if (dur != -1L) {
                 dur
             } else DataStoreHelper.getViewPos(id)?.duration ?: pos
