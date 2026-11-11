@@ -892,8 +892,8 @@ object VideoDownloadManager {
         startByte: Long,
         /** how many bytes every connection should be, by default it is 10 MiB */
         chuckSize: Long = (1 shl 20) * 10,
-        /** maximum bytes in the buffer that responds */
-        bufferSize: Int = DEFAULT_BUFFER_SIZE,
+        /** maximum bytes in the buffer that responds (64KB default optimizes throughput on high-speed streams) */
+        bufferSize: Int = 64 * 1024,
         /** how many bytes bytes it should require to use the parallel downloader instead,
          * if we download a very small file we don't want it parallel */
         maximumSmallSize: Long = chuckSize * 2
