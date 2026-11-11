@@ -2058,9 +2058,6 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     override fun nextEpisode() {
-        // Live channels have no next episode, so CH+/CH- open the recent channels overlay.
-        if (openLiveRecentsOverlay()) return
-
         if (viewModel.hasNextEpisode() == true) {
             isNextEpisode = true
             hasAutoBingeFiredForEpisode = false
@@ -2069,12 +2066,15 @@ class GeneratorPlayer : FullScreenPlayer() {
             rememberEpisodePlaybackSelection()
             releasePlayer()
             viewModel.loadLinksNext()
+            notifyChannelZap()
+            return
         }
+
+        // Live channels with no playlist episodes fallback to opening recent channels overlay.
+        openLiveRecentsOverlay()
     }
 
     override fun prevEpisode() {
-        if (openLiveRecentsOverlay()) return
-
         if (viewModel.hasPrevEpisode() == true) {
             isNextEpisode = true
             hasAutoBingeFiredForEpisode = false
@@ -2083,7 +2083,23 @@ class GeneratorPlayer : FullScreenPlayer() {
             rememberEpisodePlaybackSelection()
             releasePlayer()
             viewModel.loadLinksPrev()
+            notifyChannelZap()
+            return
         }
+
+        // Live channels with no playlist episodes fallback to opening recent channels overlay.
+        openLiveRecentsOverlay()
+    }
+
+    private fun notifyChannelZap() {
+        val isLive = (currentMeta as? ResultEpisode)?.tvType?.isLiveStream() == true
+        if (!isLive && !isLayout(TV)) return
+
+        val allMeta = viewModel.state.generatorState?.allMeta as? List<*> ?: return
+        val targetIndex = viewModel.episodeIndex
+        val targetEpisode = allMeta.getOrNull(targetIndex) as? ResultEpisode ?: return
+        val channelName = targetEpisode.name ?: targetEpisode.headerName ?: "Channel ${targetIndex + 1}"
+        showToast(channelName, Toast.LENGTH_SHORT)
     }
 
     /**
