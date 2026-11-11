@@ -250,7 +250,9 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
                 ignoreCase = true
             )) -> SsaParser(fallbackFormat?.initializationData)
 
-            trimmedText.startsWith("1", ignoreCase = true) -> CustomSubripParser()
+            trimmedText.startsWith("1", ignoreCase = true) ||
+            trimmedText.startsWith("0", ignoreCase = true) ||
+            (trimmedText.take(200).contains("-->") && !trimmedText.take(20).contains("WEBVTT", ignoreCase = true)) -> CustomSubripParser()
             fallbackFormat != null -> {
                 when (fallbackFormat.sampleMimeType) {
                     MimeTypes.TEXT_VTT -> WebvttParser()

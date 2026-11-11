@@ -1691,8 +1691,13 @@ val factory =
                     // This is to switch mirrors automatically if the stream has not been fetched, but
                     // allow playing the buffer without internet as then the duration is fetched.
                     when {
-                        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                        (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                         error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)
                                 && exoPlayer?.duration != TIME_UNSET -> {
+                            val currentPos = exoPlayer?.currentPosition ?: TIME_UNSET
+                            if (currentPos != TIME_UNSET && currentPos > 2000L) {
+                                exoPlayer?.seekTo(currentPos - 1500L)
+                            }
                             exoPlayer?.prepare()
                         }
 
