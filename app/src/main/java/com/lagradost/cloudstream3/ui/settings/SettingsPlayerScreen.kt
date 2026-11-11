@@ -16,6 +16,8 @@ import androidx.compose.ui.res.stringResource
 import com.lagradost.cloudstream3.CommonActivity.activity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.actions.VideoClickActionHolder
+import com.lagradost.cloudstream3.ui.APIRepository
+import com.lagradost.cloudstream3.ui.player.RepoLinkGenerator
 import com.lagradost.cloudstream3.ui.player.source_priority.QualityProfileDialog
 import com.lagradost.cloudstream3.ui.settings.SettingsFragment.Companion.getFolderSize
 import com.lagradost.cloudstream3.ui.subtitles.ChromecastSubtitlesFragment
@@ -392,6 +394,8 @@ object SettingsPlayerScreen : SearchableSettings {
                         onClick = {
                             ioSafe {
                                 cacheDir.deleteRecursively()
+                                APIRepository.clearCache()
+                                RepoLinkGenerator.cache.clear()
                                 cacheCleared += 1
                             }
                         })

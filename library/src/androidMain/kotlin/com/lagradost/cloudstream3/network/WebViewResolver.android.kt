@@ -18,8 +18,11 @@ import com.lagradost.cloudstream3.utils.Coroutines.runOnMainThread
 import com.lagradost.nicehttp.requestCreator
 import io.ktor.http.Url
 import io.ktor.http.decodeURLPart
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -53,18 +56,13 @@ actual class WebViewResolver actual constructor(
         @JvmName("getWebViewUserAgent1")
         fun getWebViewUserAgent(): String? {
             return webViewUserAgent ?: (getContext() as? Context)?.let { ctx ->
-                if (Looper.myLooper() == Looper.getMainLooper()) {
-                    WebView(ctx).settings.userAgentString.also { userAgent ->
+                try {
+                    WebSettings.getDefaultUserAgent(ctx).also { userAgent ->
                         webViewUserAgent = userAgent
                     }
-                } else {
-                    runBlocking {
-                        mainWork {
-                            WebView(ctx).settings.userAgentString.also { userAgent ->
-                                webViewUserAgent = userAgent
-                            }
-                        }
-                    }
+                } catch (e: Exception) {
+                    logError(e)
+                    null
                 }
             }
         }
@@ -72,9 +70,11 @@ actual class WebViewResolver actual constructor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        return runBlocking {
-            val fixedRequest = resolveUsingWebView(request).first
-            return@runBlocking chain.proceed(fixedRequest ?: request)
+        return runBlocking(Dispatchers.IO) {
+            val fixedRequest = withTimeoutOrNull(timeout) {
+                resolveUsingWebView(request).first
+            }
+            chain.proceed(fixedRequest ?: request)
         }
     }
 
@@ -113,16 +113,20 @@ actual class WebViewResolver actual constructor(
         val headers = request.headers
         Log.i(TAG, "Initial web-view request: $url")
         var webView: WebView? = null
-        // Extra assurance it exits as it should.
         var shouldExit = false
+        val deferred = CompletableDeferred<Request?>()
 
         fun destroyWebView() {
             main {
-                webView?.stopLoading()
-                webView?.destroy()
-                webView = null
-                shouldExit = true
-                Log.i(TAG, "Destroyed webview")
+                try {
+                    webView?.stopLoading()
+                    webView?.destroy()
+                    webView = null
+                    shouldExit = true
+                    Log.i(TAG, "Destroyed webview")
+                } catch (e: Exception) {
+                    logError(e)
+                }
             }
         }
 
@@ -138,6 +142,8 @@ actual class WebViewResolver actual constructor(
                     // Bare minimum to bypass captcha
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
 
                     webViewUserAgent = settings.userAgentString
                     // Don't set user agent, setting user agent will make cloudflare break.
@@ -152,7 +158,7 @@ actual class WebViewResolver actual constructor(
                     override fun shouldInterceptRequest(
                         view: WebView,
                         request: WebResourceRequest
-                    ): WebResourceResponse? = runBlocking {
+                    ): WebResourceResponse? {
                         val webViewUrl = request.url.toString()
                         Log.i(TAG, "Loading WebView URL: $webViewUrl")
 
@@ -164,17 +170,22 @@ actual class WebViewResolver actual constructor(
                         }
 
                         if (interceptUrl.containsMatchIn(webViewUrl)) {
-                            fixedRequest = request.toRequest()?.also {
+                            val req = request.toRequest()?.also {
                                 requestCallBack(it)
                             }
+                            fixedRequest = req
                             Log.i(TAG, "Web-view request finished: $webViewUrl")
                             destroyWebView()
-                            return@runBlocking null
+                            deferred.complete(req)
+                            return null
                         }
 
                         if (additionalUrls.any { it.containsMatchIn(webViewUrl) }) {
                             request.toRequest()?.also {
-                                if (requestCallBack(it)) destroyWebView()
+                                if (requestCallBack(it)) {
+                                    destroyWebView()
+                                    deferred.complete(fixedRequest)
+                                }
                             }?.let(extraRequestList::add)
                         }
 
@@ -217,7 +228,7 @@ actual class WebViewResolver actual constructor(
                          *  Overriding with okhttp might fuck up otherwise working requests,
                          *  e.g the recaptcha request.
                          * */
-                        return@runBlocking try {
+                        return try {
                             when {
                                 blacklistedFiles.any { Url(webViewUrl).encodedPath.decodeURLPart().contains(it) } || webViewUrl.endsWith(
                                     "/favicon.ico"
@@ -232,15 +243,19 @@ actual class WebViewResolver actual constructor(
                                     request
                                 )
 
-                                useOkhttp && request.method == "GET" -> app.get(
-                                    webViewUrl,
-                                    headers = request.requestHeaders
-                                ).okhttpResponse.toWebResourceResponse()
+                                useOkhttp && request.method == "GET" -> runBlocking(Dispatchers.IO) {
+                                    app.get(
+                                        webViewUrl,
+                                        headers = request.requestHeaders
+                                    ).okhttpResponse.toWebResourceResponse()
+                                }
 
-                                useOkhttp && request.method == "POST" -> app.post(
-                                    webViewUrl,
-                                    headers = request.requestHeaders
-                                ).okhttpResponse.toWebResourceResponse()
+                                useOkhttp && request.method == "POST" -> runBlocking(Dispatchers.IO) {
+                                    app.post(
+                                        webViewUrl,
+                                        headers = request.requestHeaders
+                                    ).okhttpResponse.toWebResourceResponse()
+                                }
 
                                 else -> super.shouldInterceptRequest(
                                     view,
@@ -261,6 +276,7 @@ actual class WebViewResolver actual constructor(
                         } else null
                         Log.e(TAG, "WebView render process gone: didCrash=$didCrash")
                         destroyWebView()
+                        deferred.complete(null)
                         return true
                     }
 
@@ -271,30 +287,25 @@ actual class WebViewResolver actual constructor(
                     ) {
                         Log.e(TAG, "SSL certificate validation error in WebView: $error")
                         handler?.cancel()
+                        destroyWebView()
+                        deferred.complete(null)
                     }
                 }
                 webView?.loadUrl(url, headers.toMap())
             } catch (e: Exception) {
                 logError(e)
+                deferred.complete(null)
             }
         }
 
-        var loop = 0
-        // Timeouts after this amount, 60s
-        val totalTime = timeout
-
-        val delayTime = 100L
-
-        // A bit sloppy, but couldn't find a better way
-        while (loop < totalTime / delayTime && !shouldExit) {
-            if (fixedRequest != null) return fixedRequest to extraRequestList
-            delay(delayTime)
-            loop += 1
+        val res = withTimeoutOrNull(timeout) {
+            deferred.await()
         }
-
-        Log.i(TAG, "Web-view timeout after ${totalTime / 1000}s")
+        if (res == null) {
+            Log.i(TAG, "Web-view timeout after ${timeout / 1000}s")
+        }
         destroyWebView()
-        return fixedRequest to extraRequestList
+        return (res ?: fixedRequest) to extraRequestList
     }
 }
 
@@ -321,8 +332,8 @@ fun Response.toWebResourceResponse(): WebResourceResponse {
         val found = typeRegex.find(contentTypeValue)
         val contentType = found?.groupValues?.getOrNull(1)?.ifBlank { null } ?: contentTypeValue
         val charset = found?.groupValues?.getOrNull(2)?.ifBlank { null }
-        WebResourceResponse(contentType, charset, this.body?.byteStream())
+        WebResourceResponse(contentType, charset, this.body.byteStream())
     } else {
-        WebResourceResponse("application/octet-stream", null, this.body?.byteStream())
+        WebResourceResponse("application/octet-stream", null, this.body.byteStream())
     }
 }

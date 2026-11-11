@@ -72,9 +72,18 @@ class UserPreferenceDelegate<T : Any>(
 ) {
     private val klass: KClass<out T> = default::class
     private var cache: T? = null
+    private var cachedAccount: String? = null
     private val realKey get() = "${DataStoreHelper.currentAccount}/$key"
-    operator fun getValue(self: Any?, property: KProperty<*>) =
-        cache ?: getKeyClass(realKey, klass.java).also { newCache -> cache = newCache } ?: default
+
+    operator fun getValue(self: Any?, property: KProperty<*>): T {
+        val currentAccount = DataStoreHelper.currentAccount
+        if (cachedAccount != currentAccount || cache == null) {
+            val loaded = getKeyClass(realKey, klass.java)
+            cache = loaded
+            cachedAccount = currentAccount
+        }
+        return cache ?: default
+    }
 
     operator fun setValue(
         self: Any?,
@@ -82,6 +91,7 @@ class UserPreferenceDelegate<T : Any>(
         t: T?,
     ) {
         cache = t
+        cachedAccount = DataStoreHelper.currentAccount
         if (t == null) {
             removeKey(realKey)
         } else {

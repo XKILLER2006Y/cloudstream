@@ -26,6 +26,7 @@ import com.lagradost.cloudstream3.ui.settings.SettingsFragment.Companion.setUpTo
 import com.lagradost.cloudstream3.ui.subtitles.ChromecastSubtitlesFragment
 import com.lagradost.cloudstream3.ui.subtitles.SubtitlesFragment
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
+import com.lagradost.cloudstream3.utils.Coroutines.main
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialog
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showDialog
@@ -333,23 +334,34 @@ class SettingsPlayer : BasePreferenceFragmentCompat() {
             val cacheDir = context?.cacheDir ?: return@let
 
             fun updateSummary() {
-                try {
-                    pref.summary = formatShortFileSize(pref.context, getFolderSize(cacheDir))
-                } catch (e: Exception) {
-                    logError(e)
+                ioSafe {
+                    try {
+                        val size = getFolderSize(cacheDir)
+                        main {
+                            try {
+                                pref.summary = formatShortFileSize(pref.context, size)
+                            } catch (e: Exception) {
+                                logError(e)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        logError(e)
+                    }
                 }
             }
 
             updateSummary()
 
             pref.setOnPreferenceClickListener {
-                try {
-                    cacheDir.deleteRecursively()
-                    APIRepository.clearCache()
-                    RepoLinkGenerator.cache.clear()
-                    updateSummary()
-                } catch (e: Exception) {
-                    logError(e)
+                ioSafe {
+                    try {
+                        cacheDir.deleteRecursively()
+                        APIRepository.clearCache()
+                        RepoLinkGenerator.cache.clear()
+                        updateSummary()
+                    } catch (e: Exception) {
+                        logError(e)
+                    }
                 }
                 return@setOnPreferenceClickListener true
             }

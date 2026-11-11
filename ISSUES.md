@@ -82,17 +82,17 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 - [x] **[ISSUE-MEM-02]** SubtitlesFragment and ChromecastSubtitlesFragment Leaked Permanently in Static CommonActivity Event (`SubtitlesFragment.kt:425, 450`, `ChromecastSubtitlesFragment.kt:165, 179`)
 - [ ] **[ISSUE-MEM-03]** ViewModels Constructing and Showing Alert Dialogs Directly, Leaking Context and Causing BadTokenException (`ResultViewModel2.kt:1037-1141`, `DownloadViewModel.kt:553-585`)
 - [x] **[ISSUE-MEM-06]** Dead/Released ExoPlayer Instance Reused Across Fragment View Recreations in ResultFragmentPhone (`ResultFragmentPhone.kt:195, 361, 461`)
-- [ ] **[ISSUE-UI-01]** Synchronous Recursive Directory Traversals and Deletions on Dispatchers.Main in Settings (`SettingsPlayer.kt:337, 347`, `SettingsPlayerScreen.kt:59, 394`)
-- [ ] **[ISSUE-UI-04]** Destructive LiveData Observer Purging in Lifecycle.kt `View.observeNullable` (`Lifecycle.kt:65`, `HomeParentItemAdapterPreview.kt:809-838`)
+- [x] **[ISSUE-UI-01]** Synchronous Recursive Directory Traversals and Deletions on Dispatchers.Main in Settings (`SettingsPlayer.kt:337, 347`, `SettingsPlayerScreen.kt:59, 394`)
+- [x] **[ISSUE-UI-04]** Destructive LiveData Observer Purging in Lifecycle.kt `View.observeNullable` (`Lifecycle.kt:65`, `HomeParentItemAdapterPreview.kt:809-838`)
 - [x] **[ISSUE-PLY-01]** Subtitle Sync Dialog `ConcurrentModificationException` Crash (`FullScreenPlayer.kt:581`, `CustomSubtitleDecoderFactory.kt:286, 302, 368, 396-398`)
 - [x] **[ISSUE-PLY-02]** Complete Lack of Audio Focus Loss Handling & Audio Focus Leak (`AppContextUtils.kt:842-857`, `PlayerView.kt:687-691, 863`)
 - [x] **[ISSUE-PLY-03]** `AbstractPlayerFragment` View Destroyed Without Releasing ExoPlayer (`AbstractPlayerFragment.kt:118-135`, `BaseFragment.kt:178-180`)
 - [x] **[ISSUE-PLY-04]** `PlayerGeneratorViewModel.loadLinksPrev()` Increments Instead of Decrementing Episode Index (`PlayerGeneratorViewModel.kt:299-305`)
-- [ ] **[ISSUE-PLY-06]** Account Data Pollution via Stale `UserPreferenceDelegate` Caching (`DataStoreHelper.kt:69-91, 105-172`)
+- [x] **[ISSUE-PLY-06]** Account Data Pollution via Stale `UserPreferenceDelegate` Caching (`DataStoreHelper.kt:69-91, 105-172`)
 - [x] **[ISSUE-COR-25]** `DownloadQueueManager` Redundant Collectors & Non-Atomic `popQueue` Race (`DownloadQueueManager.kt:53-58, 152-160`)
 - [ ] **[ISSUE-SEC-20]** Unscoped `mavenLocal()` Artifact Poisoning Exposure (`settings.gradle.kts:14-15`)
 - [ ] **[ISSUE-SEC-21]** BuildConfig Secret Fallbacks Transmit Literal `"null"` String in Cleartext Headers (`library/build.gradle.kts:116, 121`, `app/build.gradle.kts:125, 129`, `MyDramaList.kt:64`, `TraktProvider.kt:53`)
-- [ ] **[ISSUE-NET-02]** OkHttp Dispatcher Thread Starvation & UI Deadlock via `runBlocking` (`WebViewResolver.android.kt:73-78, 152-156`)
+- [x] **[ISSUE-NET-02]** OkHttp Dispatcher Thread Starvation & UI Deadlock via `runBlocking` (`WebViewResolver.android.kt:73-78, 152-156`)
 - [ ] **[ISSUE-NET-03]** AES Key Stream Resource Leak on Download Failure (`M3u8Helper.kt:351-353`)
 - [ ] **[ISSUE-NET-04]** Overly Broad Substring Regex Matches JavaScript Assets as Video Streams (`StreamWishExtractor.kt:190-195`)
 - [x] **[ISSUE-PRP-02]** Regular Expression Denial of Service (ReDoS) via Nested Alternation (`Streamhub.kt:23`, `Maxstream.kt:14, 16`, `Supervideo.kt:22`, `Userload.kt:64, 74`, `UnshortenUrl.kt:120`, `Mp4Upload.kt:14`)
@@ -1489,7 +1489,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-UI-01] Synchronous Recursive Directory Traversals and Deletions on Dispatchers.Main in Settings
+#### - [x] [ISSUE-UI-01] Synchronous Recursive Directory Traversals and Deletions on Dispatchers.Main in Settings
 - **File Path & Line Number(s)**:
   - `app/src/main/java/com/lagradost/cloudstream3/ui/settings/SettingsPlayer.kt:337, 347`
   - `app/src/main/java/com/lagradost/cloudstream3/ui/settings/SettingsPlayerScreen.kt:59, 394`
@@ -1525,7 +1525,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-UI-04] Destructive LiveData Observer Purging in Lifecycle.kt `View.observeNullable`
+#### - [x] [ISSUE-UI-04] Destructive LiveData Observer Purging in Lifecycle.kt `View.observeNullable`
 - **File Path & Line Number(s)**:
   - `app/src/main/java/com/lagradost/cloudstream3/mvvm/Lifecycle.kt:65`
   - `app/src/main/java/com/lagradost/cloudstream3/ui/home/HomeParentItemAdapterPreview.kt:809-838`
@@ -1695,7 +1695,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-PLY-06] Account Data Pollution via Stale `UserPreferenceDelegate` Caching
+#### - [x] [ISSUE-PLY-06] Account Data Pollution via Stale `UserPreferenceDelegate` Caching
 - **File Path & Line Number(s)**: `app/src/main/java/com/lagradost/cloudstream3/utils/DataStoreHelper.kt:69-91, 105-172`
 - **Domain / Category**: Media Playback, ExoPlayer & Audio Focus (Concurrency / Storage)
 - **Severity & Priority**: **High**
@@ -1854,7 +1854,7 @@ This checklist organizes all 117 issues by severity to facilitate systematic, on
 
 ---
 
-#### - [ ] [ISSUE-NET-02] OkHttp Dispatcher Thread Starvation & UI Deadlock via `runBlocking`
+#### - [x] [ISSUE-NET-02] OkHttp Dispatcher Thread Starvation & UI Deadlock via `runBlocking`
 - **File Path & Line Number(s)**: `library/src/androidMain/kotlin/com/lagradost/cloudstream3/network/WebViewResolver.android.kt:73-78, 152-156`
 - **Domain / Category**: Security, Network & Transport Robustness (Network / Concurrency)
 - **Severity & Priority**: **High**
