@@ -318,7 +318,14 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
         }
         Log.i(TAG, "Parse subtitle, current parser: $realDecoder")
         try {
-            val inputString = getStr(data).first
+            val slicedData = if (offset == 0 && length == data.size) {
+                data
+            } else {
+                val safeOffset = offset.coerceIn(0, data.size)
+                val safeLength = length.coerceIn(0, data.size - safeOffset)
+                data.copyOfRange(safeOffset, safeOffset + safeLength)
+            }
+            val inputString = getStr(slicedData).first
             Log.i(TAG, "Subtitle preview: ${inputString.take(30)}")
             if (inputString.isNotBlank()) {
                 var str: String = trimStr(inputString)
@@ -341,8 +348,8 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
                 val array = str.toByteArray()
                 realDecoder?.parse(
                     array,
-                    minOf(array.size, offset),
-                    minOf(array.size, length),
+                    0,
+                    array.size,
                     outputOptions,
                     customOutput
                 )

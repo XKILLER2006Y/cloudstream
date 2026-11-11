@@ -117,6 +117,8 @@ class DynamicRangeCompressor : AudioProcessor {
     private var lastAttackMs   = -1f
     private var lastReleaseMs  = -1f
     private var lastSampleRate = -1
+    private var lastRatio      = -1f
+    private var compressionSlope = 0.5f
 
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
     private var inputEnded = false
@@ -232,11 +234,10 @@ class DynamicRangeCompressor : AudioProcessor {
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private fun computeGain(threshLinear: Float): Float {
-        return if (envelope <= threshLinear) {
+        return if (envelope <= threshLinear || envelope <= 0f) {
             1f
         } else {
-            val overDb = linearToDb(envelope) - threshold
-            dbToLinear(-(overDb * (1f - 1f / ratio)))
+            (threshLinear / envelope).pow(compressionSlope)
         }
     }
 
@@ -250,6 +251,11 @@ class DynamicRangeCompressor : AudioProcessor {
     }
 
     private fun updateCoefficients() {
+        if (ratio != lastRatio) {
+            lastRatio = ratio
+            compressionSlope = (1f - 1f / ratio.coerceAtLeast(1f))
+        }
+
         if (attackMs  == lastAttackMs  &&
             releaseMs == lastReleaseMs &&
             sampleRate == lastSampleRate) return

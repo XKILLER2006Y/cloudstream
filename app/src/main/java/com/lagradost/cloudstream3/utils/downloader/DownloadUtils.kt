@@ -17,6 +17,7 @@ import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.UiText
 import com.lagradost.cloudstream3.utils.downloader.DownloadFileManagement.getFileName
 import com.lagradost.cloudstream3.utils.downloader.DownloadFileManagement.getFolder
+import com.lagradost.cloudstream3.utils.downloader.DownloadFileManagement.sanitizeFilename
 import com.lagradost.cloudstream3.utils.txt
 import kotlinx.coroutines.Job
 import java.util.concurrent.ConcurrentHashMap
@@ -103,7 +104,7 @@ object DownloadUtils {
             VideoDownloadManager.downloadThing(
                 context ?: return@ioSafe,
                 link,
-                "$fileName ${link.name}",
+                sanitizeFilename("$fileName ${link.name}"),
                 folder,
                 if (link.url.contains(".srt")) "srt" else "vtt",
                 false,

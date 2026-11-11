@@ -74,7 +74,7 @@ class DownloadedPlayerActivity : AppCompatActivity() {
          * recents entry always reflects the current state, ensuring we load the
          * correct file.
          */
-        attachBackPressedCallback("DownloadedPlayerActivity") { moveTaskToBack(true) }
+        attachBackPressedCallback("DownloadedPlayerActivity") { finishAndRemoveTask() }
     }
 
     private fun handleIntent(intent: Intent) {
