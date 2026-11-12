@@ -223,12 +223,23 @@
 
                     <TextView
                         android:id="@+id/player_video_title_rez"
-                        android:layout_width="match_parent"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="2.5dp"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginBottom="4dp"
+                        android:background="@drawable/bg_player_source_pill"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="3dp"
+                        android:paddingBottom="3dp"
                         android:textColor="@color/white"
-                        tools:text="1920x1080" />
+                        android:textSize="12sp"
+                        android:tag="@string/tv_no_focus_tag"
+                        android:contentDescription="@string/video_source"
+                        tools:text="SuperStream • Server 1 • 1080p" />
 
 
                     <TextView

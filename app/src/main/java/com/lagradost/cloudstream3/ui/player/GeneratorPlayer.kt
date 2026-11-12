@@ -2565,13 +2565,20 @@ class GeneratorPlayer : FullScreenPlayer() {
     fun setPlayerDimen(widthHeight: Pair<Int, Int>?) {
         val resolution = widthHeight?.let { "${it.first}x${it.second}" }
         val name = currentSelectedLink?.first?.name ?: currentSelectedLink?.second?.name
+        val source = currentSelectedLink?.first?.source
         val title = getHeaderName()
+
+        val displayName = when {
+            name.isNullOrBlank() -> source
+            source.isNullOrBlank() || name.contains(source, ignoreCase = true) -> name
+            else -> "$source • $name"
+        }
 
         val result = listOfNotNull(
             title?.takeIf { showTitle && it.isNotBlank() },
-            name?.takeIf { showName && it.isNotBlank() },
+            displayName?.takeIf { showName && it.isNotBlank() },
             resolution?.takeIf { showResolution && it.isNotBlank() },
-        ).joinToString(" - ")
+        ).joinToString(" • ")
 
         playerBinding?.playerVideoTitleRez?.apply {
             text = result

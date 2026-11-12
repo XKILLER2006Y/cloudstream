@@ -1658,6 +1658,10 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 activity?.popCurrentPage("FullScreenPlayer")
             }
 
+            playerVideoTitleRez.setOnClickListener {
+                showMirrorsDialogue()
+            }
+
             playerSourcesBtt.setOnClickListener {
                 showMirrorsDialogue()
             }
