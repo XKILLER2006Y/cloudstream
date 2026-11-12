@@ -914,4 +914,10 @@
     <!-- Dim Completed Media -->
     <string name="dim_completed_media_title">Dim Completed Media</string>
     <string name="dim_completed_media_desc">Subtly dim posters of finished movies and series on home and search grids</string>
+
+    <!-- Fast-Switch Mirror & Stream Diagnostics -->
+    <string name="player_switched_mirror">Switched to: %s</string>
+    <string name="player_no_alternate_mirrors">No alternate healthy mirrors available</string>
+    <string name="stream_diagnostics_title">Stream Diagnostics (Stats for Nerds)</string>
+    <string name="stream_diagnostics_desc">Display real-time decoder, bitrate, frame drops, and buffer telemetry</string>
 </resources>

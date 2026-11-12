@@ -1151,6 +1151,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             playerEpisodesButton.isVisible = showPlayerEpisodes
             playerVideoTitleHolder.isGone = togglePlayerTitleGone || playerVideoTitle.text.isBlank()
             playerVideoTitleRez.isGone = isInfoGone || playerVideoTitleRez.text.isBlank()
+            playerVideoInfo.isGone = isInfoGone || playerVideoInfo.text.isBlank()
             playerEpisodeFiller.isGone = isGone
             playerCenterMenu.isGone = isGone
             playerLock.isGone = !isShowing
@@ -1405,6 +1406,12 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         val keyCode = event.keyCode
 
         if (event.action == KeyEvent.ACTION_DOWN) {
+            if ((keyCode == KeyEvent.KEYCODE_S || keyCode == KeyEvent.KEYCODE_NUMPAD_9 || keyCode == KeyEvent.KEYCODE_9) &&
+                (event.isShiftPressed || event.isAltPressed)
+            ) {
+                nextMirror()
+                return true
+            }
             val value = handleKeyDownEvent(keyCode)
             if (value != null) {
                 return value
@@ -1661,9 +1668,17 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             playerVideoTitleRez.setOnClickListener {
                 showMirrorsDialogue()
             }
+            playerVideoTitleRez.setOnLongClickListener {
+                nextMirror()
+                true
+            }
 
             playerSourcesBtt.setOnClickListener {
                 showMirrorsDialogue()
+            }
+            playerSourcesBtt.setOnLongClickListener {
+                nextMirror()
+                true
             }
 
             playerTracksBtt.setOnClickListener {

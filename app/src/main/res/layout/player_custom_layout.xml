@@ -249,6 +249,8 @@
                         android:gravity="center"
                         android:layout_marginBottom="2.5dp"
                         android:textColor="@color/white"
+                        android:textSize="12sp"
+                        android:lineSpacingExtra="2dp"
                         android:visibility="gone"
                         tools:text="HEVC" />
 

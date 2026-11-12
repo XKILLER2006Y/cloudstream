@@ -178,6 +178,7 @@ class PlayerPreferences(preferences: PreferenceStore) {
     val showName = preferences.getBoolean("show_name", true)
     val showResolution = preferences.getBoolean("show_resolution", true)
     val showMediaInfo = preferences.getBoolean("show_media_info", false)
+    val streamDiagnostics = preferences.getBoolean("stream_diagnostics_hud_key", false)
     val pipEnabled = preferences.getBoolean("pip_enabled_key", true)
     val resizeEnabled = preferences.getBoolean("player_resize_enabled_key", true)
     val speedEnabled = preferences.getBoolean("playback_speed_enabled_key", true)

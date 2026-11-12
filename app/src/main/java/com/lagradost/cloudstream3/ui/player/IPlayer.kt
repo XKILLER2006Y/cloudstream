@@ -202,6 +202,18 @@ data class CurrentTracks(
     val allTextTracks: List<TextTrack>,
 )
 
+data class PlayerStatsInfo(
+    val videoDecoder: String? = null,
+    val audioDecoder: String? = null,
+    val resolution: String? = null,
+    val bitrate: String? = null,
+    val fps: Float? = null,
+    val droppedFrames: Int = 0,
+    val bufferHeadwayMs: Long = 0L,
+    val playbackSpeed: Float = 1.0f,
+    val liveBandwidthEstimate: Long? = null,
+)
+
 //http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4
 const val ACTION_MEDIA_CONTROL = "media_control"
 const val EXTRA_CONTROL_TYPE = "control_type"
@@ -292,4 +304,7 @@ interface IPlayer {
 
     /** Get the current subtitle cues, for use with syncing */
     fun getSubtitleCues(): List<SubtitleCue>
+
+    /** Get real-time stream diagnostic metrics for telemetry / HUD */
+    fun getPlayerStats(): PlayerStatsInfo? = null
 }

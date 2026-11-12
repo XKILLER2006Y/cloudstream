@@ -355,6 +355,12 @@ object SettingsPlayerScreen : SearchableSettings {
                         title = stringResource(R.string.video_info),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.player.streamDiagnostics,
+                        icon = painterResource(R.drawable.ic_outline_info_24),
+                        title = stringResource(R.string.stream_diagnostics_title),
+                        subtitle = stringResource(R.string.stream_diagnostics_desc),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = settings.player.showInfoWhenLocked,
                         title = stringResource(R.string.show_info_when_locked),
                         subtitle = stringResource(R.string.show_info_when_locked_desc),

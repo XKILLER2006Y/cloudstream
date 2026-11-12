@@ -633,6 +633,10 @@ class CS3IPlayer : IPlayer {
 
         currentTextRenderer = null
         currentSubtitleDecoder = null
+        lastVideoDecoderName = null
+        lastAudioDecoderName = null
+        totalDroppedVideoFrames = 0
+        lastBandwidthEstimate = null
 
         exoPlayer?.apply {
             playWhenReady = false
@@ -2178,7 +2182,79 @@ val factory =
         }
     }
 
+    private var lastVideoDecoderName: String? = null
+    private var lastAudioDecoderName: String? = null
+    private var totalDroppedVideoFrames: Int = 0
+    private var lastBandwidthEstimate: Long? = null
+
+    override fun getPlayerStats(): PlayerStatsInfo? {
+        val exo = exoPlayer ?: return null
+        val vFormat = exo.videoFormat
+        val aFormat = exo.audioFormat
+        val currentPos = exo.currentPosition
+        val bufferedPos = exo.bufferedPosition
+        val headway = (bufferedPos - currentPos).coerceAtLeast(0L)
+        val speed = exo.playbackParameters.speed
+
+        val res = if (vFormat != null && vFormat.width > 0 && vFormat.height > 0) {
+            "${vFormat.width}x${vFormat.height}"
+        } else null
+
+        val bitrateStr = if (vFormat != null && vFormat.bitrate > 0) {
+            "${vFormat.bitrate / 1000} kbps"
+        } else if (lastBandwidthEstimate != null && lastBandwidthEstimate!! > 0) {
+            "est. ${lastBandwidthEstimate!! / 1000} kbps"
+        } else null
+
+        return PlayerStatsInfo(
+            videoDecoder = lastVideoDecoderName ?: vFormat?.codecs ?: vFormat?.sampleMimeType,
+            audioDecoder = lastAudioDecoderName ?: aFormat?.codecs ?: aFormat?.sampleMimeType,
+            resolution = res,
+            bitrate = bitrateStr,
+            fps = vFormat?.frameRate?.takeIf { it > 0f },
+            droppedFrames = totalDroppedVideoFrames,
+            bufferHeadwayMs = headway,
+            playbackSpeed = speed,
+            liveBandwidthEstimate = lastBandwidthEstimate
+        )
+    }
+
     private val tracksAnalyticsListener = object : AnalyticsListener {
+
+        override fun onVideoDecoderInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            decoderName: String,
+            initializedTimestampMs: Long,
+            initializationDurationMs: Long
+        ) {
+            lastVideoDecoderName = decoderName
+        }
+
+        override fun onAudioDecoderInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            decoderName: String,
+            initializedTimestampMs: Long,
+            initializationDurationMs: Long
+        ) {
+            lastAudioDecoderName = decoderName
+        }
+
+        override fun onDroppedVideoFrames(
+            eventTime: AnalyticsListener.EventTime,
+            droppedFrames: Int,
+            elapsedMs: Long
+        ) {
+            totalDroppedVideoFrames += droppedFrames
+        }
+
+        override fun onBandwidthEstimate(
+            eventTime: AnalyticsListener.EventTime,
+            totalDurationMs: Int,
+            totalBytesTransferred: Long,
+            bitrateEstimate: Long
+        ) {
+            lastBandwidthEstimate = bitrateEstimate
+        }
 
         override fun onVideoInputFormatChanged(
             eventTime: AnalyticsListener.EventTime,

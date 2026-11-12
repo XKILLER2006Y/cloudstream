@@ -196,6 +196,7 @@ class GeneratorPlayer : FullScreenPlayer() {
     private var showName = false
     private var showResolution = false
     private var showMediaInfo = false
+    private var isDiagnosticHudActive = false
 
     private lateinit var viewModel: PlayerGeneratorViewModel //by activityViewModels()
     private lateinit var sync: SyncViewModel
@@ -2246,17 +2247,26 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     private fun getNextLink(): DisplayLink? {
-        val links = viewModel.state.sortLinks(currentQualityProfile)
-        val currentIndex = links.indexOfFirst { it.link == currentSelectedLink }
-        val nextPotentialLink =
-            links.withIndex().firstOrNull {
-                it.index > currentIndex &&
-                it.value.shouldUseLink &&
-                !com.lagradost.cloudstream3.network.GhostScanner.isDead(it.value.link.first?.url)
+        val links = viewModel.state.sortLinks(currentQualityProfile).filter { it.shouldUseLink }
+        if (links.isEmpty()) return null
+        val currentIndex = links.indexOfFirst {
+            it.link == currentSelectedLink ||
+                    (it.link.first?.url != null && it.link.first?.url == currentSelectedLink?.first?.url)
+        }
+
+        // Circular search prioritizing next healthy (non-dead) mirror
+        for (offset in 1 until links.size) {
+            val candidateIdx = (if (currentIndex >= 0) currentIndex + offset else offset) % links.size
+            val candidate = links[candidateIdx]
+            val url = candidate.link.first?.url
+            if (!com.lagradost.cloudstream3.network.GhostScanner.isDead(url)) {
+                return candidate
             }
-        return nextPotentialLink?.value ?: links.withIndex().firstOrNull {
-            it.index > currentIndex && it.value.shouldUseLink
-        }?.value
+        }
+
+        // Fallback to the next mirror even if unprobed or degraded
+        val fallbackIdx = (if (currentIndex >= 0) currentIndex + 1 else 0) % links.size
+        return links[fallbackIdx]
     }
 
     override fun hasNextMirror(): Boolean {
@@ -2264,6 +2274,16 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     override fun nextMirror() {
+        val allSorted = viewModel.state.sortLinks(currentQualityProfile).filter { it.shouldUseLink }
+        if (allSorted.isEmpty()) {
+            noLinksFound()
+            return
+        }
+        if (allSorted.size == 1) {
+            showToast(R.string.player_no_alternate_mirrors)
+            return
+        }
+
         val nextLink = getNextLink()
         if (nextLink == null) {
             noLinksFound()
@@ -2271,6 +2291,8 @@ class GeneratorPlayer : FullScreenPlayer() {
         }
 
         loadLink(nextLink.link, true)
+        val formatted = com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(nextLink.link.first, nextLink.link.second)
+        showToast(getString(R.string.player_switched_mirror, formatted))
     }
 
     override fun onDestroy() {
@@ -2584,6 +2606,7 @@ class GeneratorPlayer : FullScreenPlayer() {
             text = result
             isVisible = result.isNotBlank()
         }
+        updatePlayerInfo()
     }
 
 
@@ -2631,6 +2654,7 @@ class GeneratorPlayer : FullScreenPlayer() {
         val ctx = context ?: return
         val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
         showMediaInfo = prefs.getBoolean(ctx.getString(R.string.show_media_info_key), false)
+        val streamDiagnostics = prefs.getBoolean(ctx.getString(R.string.stream_diagnostics_key), false)
 
         val videoCodec = videoCodecName(videoTrack?.sampleMimeType)
         val audioCodec = audioCodecName(audioTrack?.sampleMimeType)
@@ -2662,9 +2686,29 @@ class GeneratorPlayer : FullScreenPlayer() {
             audioCodec
         ).filter { !it.isNullOrBlank() }.joinToString(" • ")
 
+        val shouldShowDiagnostics = isDiagnosticHudActive || streamDiagnostics
+        val diagnosticText = if (shouldShowDiagnostics) {
+            val statsInfo = player.getPlayerStats()
+            if (statsInfo != null) {
+                val dec = statsInfo.videoDecoder?.substringAfterLast(".") ?: videoCodec ?: "Default"
+                val fpsStr = statsInfo.fps?.let { " @ ${it.toInt()}fps" } ?: ""
+                val resStr = statsInfo.resolution?.let { " • $it$fpsStr" } ?: ""
+                val bitStr = statsInfo.bitrate?.let { " • $it" } ?: ""
+                val bufStr = " • Buf: ${"%.1f".format(statsInfo.bufferHeadwayMs / 1000f)}s"
+                val dropStr = if (statsInfo.droppedFrames > 0) " • Drops: ${statsInfo.droppedFrames}" else ""
+                val speedStr = if (statsInfo.playbackSpeed != 1.0f) " • ${statsInfo.playbackSpeed}x" else ""
+                val header = if (stats.isNotBlank()) "$stats\n" else ""
+                "${header}[NERD STATS] Dec: $dec$resStr$bitStr$bufStr$dropStr$speedStr"
+            } else stats
+        } else stats
+
         playerBinding?.playerVideoInfo?.apply {
-            text = stats
-            isVisible = showMediaInfo && stats.isNotBlank()
+            text = diagnosticText
+            isVisible = (showMediaInfo || shouldShowDiagnostics) && text.isNotBlank()
+            setOnClickListener {
+                isDiagnosticHudActive = !isDiagnosticHudActive
+                updatePlayerInfo()
+            }
         }
     }
 
