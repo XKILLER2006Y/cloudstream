@@ -2116,7 +2116,12 @@ class GeneratorPlayer : FullScreenPlayer() {
 
         val firstAvailableLink = links.firstOrNull { it.shouldUseLink && !com.lagradost.cloudstream3.network.GhostScanner.isDead(it.link.first?.url) }?.link
             ?: links.firstOrNull { it.shouldUseLink }?.link
+            ?: links.firstOrNull { !viewModel.state.erroredLinks.contains(it.link) }?.link
+            ?: links.firstOrNull()?.link
         if (firstAvailableLink == null) {
+            if (viewModel.state.loading is Resource.Loading) {
+                return
+            }
             noLinksFound()
             return
         }

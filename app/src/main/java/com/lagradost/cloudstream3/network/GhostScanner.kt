@@ -5,6 +5,7 @@ import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeys
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
 import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
@@ -63,12 +64,12 @@ object GhostScanner {
     private const val GHOST_SCANNER_FOLDER = "ghost_scanner_health_v1"
     private val healthCache = ConcurrentHashMap<String, ProviderHealth>()
 
-    const val PROBE_TIMEOUT_MS = 1200L
-    const val HARD_TIMEOUT_MS = 1500L
+    const val PROBE_TIMEOUT_MS = 2500L
+    const val HARD_TIMEOUT_MS = 3000L
     const val HTTP_FAILURE_PENALTY = 100_000
     const val PROBE_CACHE_TTL_MS = 300_000L // 5 minutes
 
-    val DEAD_HTTP_CODES = setOf(403, 404)
+    val DEAD_HTTP_CODES = setOf(404, 410)
 
     private val streamProbeCache = ConcurrentHashMap<String, CachedStreamProbe>()
     private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -308,6 +309,7 @@ object GhostScanner {
 
         val probeResult = try {
             val headReqBuilder = Request.Builder().url(url).head()
+            headReqBuilder.header("User-Agent", USER_AGENT)
             headers.forEach { (k, v) -> headReqBuilder.header(k, v) }
             if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
                 headReqBuilder.header("Referer", referer)
@@ -317,11 +319,12 @@ object GhostScanner {
             var code = response.code
             response.close()
 
-            // 405 Method Not Allowed or 400 Bad Request fallback to GET Range: bytes=0-1024
-            if (code == 405 || code == 400) {
+            // 405 Method Not Allowed, 400 Bad Request, or 403 Forbidden fallback to GET Range: bytes=0-1024
+            if (code == 405 || code == 400 || code == 403) {
                 val getReqBuilder = Request.Builder()
                     .url(url)
                     .get()
+                    .header("User-Agent", USER_AGENT)
                     .header("Range", "bytes=0-1024")
                 headers.forEach { (k, v) -> getReqBuilder.header(k, v) }
                 if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
@@ -333,7 +336,7 @@ object GhostScanner {
             }
 
             val rttMs = ((System.nanoTime() - startNano) / 1_000_000L).coerceAtLeast(1L)
-            val isDead = code in DEAD_HTTP_CODES || code >= 500 || rttMs > HARD_TIMEOUT_MS
+            val isDead = code in DEAD_HTTP_CODES
             val penalty = if (isDead) HTTP_FAILURE_PENALTY else 0
             val score = calculateScore(quality, rttMs, isDead, code)
 
@@ -347,8 +350,8 @@ object GhostScanner {
             )
         } catch (e: Exception) {
             val rttMs = ((System.nanoTime() - startNano) / 1_000_000L).coerceAtLeast(1L)
-            val isDead = true
-            val penalty = HTTP_FAILURE_PENALTY
+            val isDead = false
+            val penalty = 0
             val score = calculateScore(quality, rttMs, isDead, -1)
 
             StreamProbeResult(

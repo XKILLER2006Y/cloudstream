@@ -86,24 +86,25 @@ class StreamProberTest {
     }
 
     @Test
-    fun purge_criteria_detects_http_404_403_and_5xx() {
-        val codes = listOf(403, 404, 500, 502, 503)
-        for (code in codes) {
-            val isDead = code in GhostScanner.DEAD_HTTP_CODES || code >= 500
+    fun purge_criteria_detects_http_404_and_410() {
+        val deadCodes = listOf(404, 410)
+        for (code in deadCodes) {
+            val isDead = code in GhostScanner.DEAD_HTTP_CODES
             val score = GhostScanner.calculateScore(Qualities.P1080.value, 500L, isDead = isDead, httpCode = code)
             assertTrue("HTTP $code must trigger dead status", isDead)
             assertTrue("HTTP $code score must be penalized below 0", score < 0)
         }
+        // HTTP 403 on CDN probe must NOT be marked dead
+        assertFalse("HTTP 403 must NOT be marked dead", 403 in GhostScanner.DEAD_HTTP_CODES)
     }
 
     @Test
-    fun timeout_exceeding_hard_cap_marks_dead() {
-        val rtt = 1600L // Exceeds HARD_TIMEOUT_MS (1500ms)
-        val isDead = rtt > GhostScanner.HARD_TIMEOUT_MS
-        val score = GhostScanner.calculateScore(Qualities.P1080.value, rtt, isDead = isDead, httpCode = 200)
+    fun timeout_exceeding_hard_cap_penalizes_score() {
+        val rtt = 3200L // Exceeds HARD_TIMEOUT_MS (3000ms)
+        val score = GhostScanner.calculateScore(Qualities.P1080.value, rtt, isDead = false, httpCode = 200)
+        val normalScore = GhostScanner.calculateScore(Qualities.P1080.value, 200L, isDead = false, httpCode = 200)
 
-        assertTrue("RTT exceeding 1500ms must be marked dead", isDead)
-        assertTrue("Dead timeout score must reflect failure penalty", score < 0)
+        assertTrue("High RTT must reduce probe score", score < normalScore)
     }
 
     // =========================================================================

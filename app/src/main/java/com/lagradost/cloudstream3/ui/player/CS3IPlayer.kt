@@ -149,6 +149,8 @@ const val toleranceAfterUs = 300_000L
 class CS3IPlayer : IPlayer {
     private var playerListener: Player.Listener? = null
     private var isPlaying = false
+    private var forceOkHttp = false
+    private var currentContext: Context? = null
     private var exoPlayer: ExoPlayer? = null
         set(value) {
             // If the old value is not null then the player has not been properly released.
@@ -299,6 +301,7 @@ class CS3IPlayer : IPlayer {
         preview: Boolean,
     ) {
         Log.i(TAG, "loadPlayer")
+        currentContext = context
         if (sameEpisode) {
             saveData()
         } else {
@@ -819,10 +822,10 @@ class CS3IPlayer : IPlayer {
         }
 
         fun tryCreateEngine(context: Context, diskCacheSize: Long): CronetEngine? {
-            // Android TV: skip Cronet entirely and fall back to OkHttp instead.
+            // Android TV and Emulators (like BlueStacks): skip Cronet entirely and fall back to OkHttp instead.
             // Cronet manages its own native networking stack independent of OkHttp,
-            // failing on TV boxes with broken IPv6 or blocked UDP (ExoPlayer 2004/2001).
-            if (isLayout(TV)) {
+            // failing on TV boxes and emulators with broken IPv6, blocked UDP, or missing DoH (ExoPlayer 2004/2001).
+            if (isLayout(TV or EMULATOR)) {
                 return null
             }
 
@@ -1726,6 +1729,19 @@ val factory =
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
+                    val isNetworkIoError = error.errorCode in 2000..2999
+                    val ctx = currentContext
+                    if (isNetworkIoError && !forceOkHttp && currentLink != null && ctx != null) {
+                        Log.w(TAG, "Cronet/IO error ${error.errorCode}, falling back to OkHttpDataSource")
+                        forceOkHttp = true
+                        val resumePos = exoPlayer?.currentPosition?.takeIf { it > 0 }
+                        loadOnlinePlayer(ctx, currentLink!!, retry = true)
+                        resumePos?.let { pos ->
+                            exoPlayer?.seekTo(pos)
+                        }
+                        return
+                    }
+
                     // If the Network fails then ignore the exception if the duration is set.
                     // This is to switch mirrors automatically if the stream has not been fetched, but
                     // allow playing the buffer without internet as then the duration is fetched.
@@ -2135,10 +2151,15 @@ val factory =
             val provider = getApiFromNameNull(link.source)
             val interceptor: Interceptor? = provider?.getVideoInterceptor(link)
 
+            if (!retry) {
+                forceOkHttp = false
+            }
+            val engine = if (forceOkHttp) null else tryCreateEngine(context, simpleCacheSize)
+
             val onlineSourceFactory =
                 createVideoSource(
                     link = link,
-                    engine = tryCreateEngine(context, simpleCacheSize),
+                    engine = engine,
                     interceptor = interceptor
                 )
 
