@@ -10,6 +10,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
+import android.text.InputType
+import android.widget.EditText
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AlphaAnimation
@@ -1448,6 +1450,52 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                         viewModel.changeRange(names[itemId].first)
                     }
                 }
+            }
+
+            resultBinding?.resultEpisodeSelect?.setOnLongClickListener { view ->
+                val ctx = view?.context ?: return@setOnLongClickListener false
+                val currentRanges = range.map { it.second }
+                if (currentRanges.isEmpty()) return@setOnLongClickListener false
+
+                val editText = EditText(ctx).apply {
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    hint = ctx.getString(R.string.enter_episode_number)
+                    setSingleLine(true)
+                    val padding = (16 * resources.displayMetrics.density).toInt()
+                    setPadding(padding, padding, padding, padding)
+                }
+
+                AlertDialog.Builder(ctx, R.style.AlertDialogCustom)
+                    .setTitle(R.string.jump_to_episode)
+                    .setView(editText)
+                    .setPositiveButton(R.string.search) { _, _ ->
+                        val targetEp = editText.text.toString().trim().toIntOrNull()
+                        if (targetEp == null) return@setPositiveButton
+
+                        val targetRange = currentRanges.find { r ->
+                            val minEp = minOf(r.startEpisode, r.endEpisode)
+                            val maxEp = maxOf(r.startEpisode, r.endEpisode)
+                            targetEp in minEp..maxEp
+                        } ?: currentRanges.firstOrNull()
+
+                        if (targetRange != null) {
+                            viewModel.changeRange(targetRange)
+                            showToast(ctx.getString(R.string.jumped_to_episode, targetEp), Toast.LENGTH_SHORT)
+                            resultBinding?.resultEpisodes?.postDelayed({
+                                val adapter = resultBinding?.resultEpisodes?.adapter as? EpisodeAdapter
+                                val episodesList: List<ResultEpisode> = adapter?.currentList ?: emptyList()
+                                val targetIndex = episodesList.indexOfFirst { it.episode == targetEp }
+                                if (targetIndex >= 0) {
+                                    resultBinding?.resultEpisodes?.scrollToPosition(targetIndex)
+                                }
+                            }, 300)
+                        } else {
+                            showToast(ctx.getString(R.string.episode_not_found, targetEp), Toast.LENGTH_SHORT)
+                        }
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+                true
             }
         }
 

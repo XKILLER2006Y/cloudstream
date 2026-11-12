@@ -920,4 +920,12 @@
     <string name="player_no_alternate_mirrors">No alternate healthy mirrors available</string>
     <string name="stream_diagnostics_title">Stream Diagnostics (Stats for Nerds)</string>
     <string name="stream_diagnostics_desc">Display real-time decoder, bitrate, frame drops, and buffer telemetry</string>
+
+    <!-- Provider Chips & Jump-to-Episode -->
+    <string name="search_isolated_provider">Isolated search to %s</string>
+    <string name="search_reset_providers">All providers enabled</string>
+    <string name="jump_to_episode">Jump to Episode</string>
+    <string name="enter_episode_number">Enter episode number</string>
+    <string name="episode_not_found">Episode %d not found</string>
+    <string name="jumped_to_episode">Jumped to Episode %d</string>
 </resources>

@@ -85,6 +85,20 @@
                         app:tint="?attr/textColor" />
 
                     <ImageView
+                        android:id="@+id/resultview_preview_watched"
+                        android:layout_width="25dp"
+                        android:layout_height="25dp"
+                        android:layout_gravity="end|center_vertical"
+
+                        android:layout_margin="5dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/action_mark_as_watched"
+                        android:elevation="10dp"
+                        android:nextFocusDown="@id/resultview_preview_bookmark"
+                        android:src="@drawable/ic_baseline_check_circle_outline_24"
+                        app:tint="?attr/textColor" />
+
+                    <ImageView
                         android:id="@+id/resultview_preview_hide"
                         android:layout_width="25dp"
                         android:layout_height="25dp"

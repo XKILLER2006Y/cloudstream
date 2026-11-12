@@ -117,6 +117,28 @@
         <include
             android:id="@+id/tvtypes_chips_scroll"
             layout="@layout/tvtypes_chips_scroll" />
+
+        <HorizontalScrollView
+            android:id="@+id/provider_chips_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fadingEdge="horizontal"
+            android:requiresFadingEdge="horizontal"
+            android:scrollbars="none"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/provider_chips_group"
+                style="@style/ChipParent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:descendantFocusability="afterDescendants"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                app:singleSelection="false" />
+        </HorizontalScrollView>
     </LinearLayout>
 
 

@@ -77,6 +77,7 @@ abstract class BaseAdapter<
     open val headers: Int = 0
 
     val immutableCurrentList: List<T> get() = mDiffer.currentList
+    val currentList: List<T> get() = mDiffer.currentList
 
     fun getItem(position: Int): T {
         return mDiffer.currentList[position]

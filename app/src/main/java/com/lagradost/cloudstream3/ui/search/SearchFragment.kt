@@ -27,6 +27,8 @@ import androidx.core.view.doOnLayout
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipDrawable
 import com.lagradost.cloudstream3.APIHolder.getApiFromNameNull
 import com.lagradost.cloudstream3.AllLanguagesName
 import com.lagradost.cloudstream3.AnimeSearchResponse
@@ -263,6 +265,77 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         }
     }
 
+    private fun bindProviderChips(validAPIs: List<MainAPI>) {
+        val binding = binding ?: return
+        val ctx = context ?: return
+        if (validAPIs.size <= 1) {
+            binding.providerChipsScroll.isVisible = false
+            return
+        }
+
+        binding.providerChipsScroll.isVisible = true
+        val chipGroup = binding.providerChipsGroup
+        chipGroup.removeAllViews()
+
+        for (api in validAPIs) {
+            val chip = Chip(ctx)
+            val chipDrawable = ChipDrawable.createFromAttributes(
+                ctx,
+                null,
+                0,
+                R.style.ChipFilled
+            )
+            chip.setChipDrawable(chipDrawable)
+            chip.text = api.name
+            chip.isCheckable = true
+            chip.isFocusable = true
+            chip.isClickable = true
+            chip.isChecked = selectedApis.isEmpty() || selectedApis.contains(api.name)
+
+            chip.setOnClickListener {
+                if (selectedApis.isEmpty()) {
+                    selectedApis.addAll(validAPIs.map { it.name })
+                    selectedApis.remove(api.name)
+                } else {
+                    if (selectedApis.contains(api.name)) {
+                        selectedApis.remove(api.name)
+                    } else {
+                        selectedApis.add(api.name)
+                    }
+                    if (selectedApis.containsAll(validAPIs.map { it.name })) {
+                        selectedApis.clear()
+                    }
+                }
+                DataStoreHelper.searchPreferenceProviders = selectedApis.toList()
+                updateFilterBadge()
+                updateProviderChipsState(validAPIs)
+                search(binding.mainSearch.query?.toString())
+            }
+
+            chip.setOnLongClickListener {
+                selectedApis.clear()
+                selectedApis.add(api.name)
+                DataStoreHelper.searchPreferenceProviders = selectedApis.toList()
+                updateFilterBadge()
+                updateProviderChipsState(validAPIs)
+                showToast(getString(R.string.search_isolated_provider, api.name))
+                search(binding.mainSearch.query?.toString())
+                true
+            }
+
+            chipGroup.addView(chip)
+        }
+    }
+
+    private fun updateProviderChipsState(validAPIs: List<MainAPI>) {
+        val chipGroup = binding?.providerChipsGroup ?: return
+        for (i in 0 until chipGroup.childCount) {
+            val chip = chipGroup.getChildAt(i) as? Chip ?: continue
+            val apiName = chip.text?.toString() ?: continue
+            chip.isChecked = selectedApis.isEmpty() || selectedApis.contains(apiName)
+        }
+    }
+
     // Null if defined as a variable
     // This needs to be run after view created
 
@@ -281,6 +354,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                     search(binding?.mainSearch?.query?.toString())
                 }
             }
+            bindProviderChips(validAPIs)
             updateFocusTargets()
         }
     }
@@ -463,6 +537,9 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                         DataStoreHelper.searchPreferenceProviders = currentSelectedApis.toList()
                         selectedApis = currentSelectedApis
                         updateFilterBadge()
+                        ctx.filterProviderByPreferredMedia(hasHomePageIsRequired = false).let { valid ->
+                            updateProviderChipsState(valid)
+                        }
 
                         // run search when dialog is close
                         if (previousSelectedApis != selectedApis.toSet() || previousSelectedSearchTypes != selectedSearchTypes.toSet()) {

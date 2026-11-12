@@ -168,6 +168,7 @@ import com.lagradost.cloudstream3.utils.SnackbarHelper.showSnackbar
 import com.lagradost.cloudstream3.utils.TvChannelUtils
 import com.lagradost.cloudstream3.utils.UIHelper.changeStatusBarState
 import com.lagradost.cloudstream3.utils.UIHelper.checkWrite
+import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UIHelper.enableEdgeToEdgeCompat
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
@@ -1485,6 +1486,10 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                         resultviewPreviewBookmark.isEnabled = true
                         resultviewPreviewBookmark.setText(status.value.status.stringRes)
                         resultviewPreviewBookmark.setIconResource(status.value.status.iconRes)
+                        val isCompleted = status.value.status == SyncWatchType.COMPLETED
+                        resultviewPreviewWatched.setImageResource(if (isCompleted) R.drawable.ic_baseline_check_circle_24 else R.drawable.ic_baseline_check_circle_outline_24)
+                        val color = if (isCompleted) this@MainActivity.colorFromAttribute(R.attr.colorPrimary) else this@MainActivity.colorFromAttribute(R.attr.textColor)
+                        resultviewPreviewWatched.setColorFilter(color)
                     }
 
                     is Resource.Failure -> {
@@ -1504,11 +1509,15 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         }
 
         fun setWatchStatus(state: WatchType?) {
-            if (!isLocalList || state == null) return
-
-            bottomPreviewBinding?.resultviewPreviewBookmark?.apply {
-                setIconResource(state.iconRes)
-                setText(state.stringRes)
+            bottomPreviewBinding?.apply {
+                if (isLocalList && state != null) {
+                    resultviewPreviewBookmark.setIconResource(state.iconRes)
+                    resultviewPreviewBookmark.setText(state.stringRes)
+                    val isCompleted = state == WatchType.COMPLETED
+                    resultviewPreviewWatched.setImageResource(if (isCompleted) R.drawable.ic_baseline_check_circle_24 else R.drawable.ic_baseline_check_circle_outline_24)
+                    val color = if (isCompleted) this@MainActivity.colorFromAttribute(R.attr.colorPrimary) else this@MainActivity.colorFromAttribute(R.attr.textColor)
+                    resultviewPreviewWatched.setColorFilter(color)
+                }
             }
         }
 
@@ -1648,6 +1657,21 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                         }
 
 
+
+                        resultviewPreviewWatched.setOnClickListener {
+                            if (isLocalList) {
+                                val current = viewModel.watchStatus.value ?: WatchType.NONE
+                                val newStatus = if (current == WatchType.COMPLETED) WatchType.NONE else WatchType.COMPLETED
+                                viewModel.updateWatchStatus(newStatus, this@MainActivity)
+                                showToast(if (newStatus == WatchType.COMPLETED) R.string.action_mark_as_watched else R.string.action_remove_from_watched, Toast.LENGTH_SHORT)
+                            } else {
+                                val currentStatus = (syncViewModel.userData.value as? Resource.Success)?.value?.status ?: SyncWatchType.NONE
+                                val newStatus = if (currentStatus == SyncWatchType.COMPLETED) SyncWatchType.NONE else SyncWatchType.COMPLETED
+                                syncViewModel.setStatus(newStatus.internalId)
+                                syncViewModel.publishUserData()
+                                showToast(if (newStatus == SyncWatchType.COMPLETED) R.string.action_mark_as_watched else R.string.action_remove_from_watched, Toast.LENGTH_SHORT)
+                            }
+                        }
 
                         resultviewPreviewFavorite.setOnClickListener {
                             viewModel.toggleFavoriteStatus(this@MainActivity) { newStatus: Boolean? ->
