@@ -174,6 +174,29 @@ object PluginManager {
         }
     }
 
+    /**
+     * Removes cached .cs3, .jar, and .dex plugin files that are no longer registered in the active plugins registry.
+     */
+    fun pruneOrphanedPluginFiles(context: Context) {
+        safe {
+            val validPaths = (getPluginsOnline().map { it.filePath } + getPluginsLocal().map { it.filePath }).toSet()
+            val pluginsDir = File("${context.filesDir}/${ONLINE_PLUGINS_FOLDER}")
+            if (!pluginsDir.exists()) return@safe
+            pluginsDir.listFiles()?.forEach { repo ->
+                if (repo.isDirectory) {
+                    repo.listFiles { file ->
+                        file.isFile && (file.extension == "cs3" || file.extension == "jar" || file.extension == "dex")
+                    }?.forEach { file ->
+                        if (!validPaths.contains(file.absolutePath)) {
+                            val success = file.delete()
+                            Log.i(TAG, "Pruned orphaned plugin file: ${file.name} Success=$success")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 
     fun getPluginsOnline(): Array<PluginData> {
         return getKey<Array<PluginData>>(PLUGINS_KEY) ?: emptyArray()

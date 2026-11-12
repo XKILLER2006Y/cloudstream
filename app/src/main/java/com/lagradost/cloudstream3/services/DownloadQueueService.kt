@@ -47,6 +47,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class DownloadQueueService : Service() {
     private var queueJob: kotlinx.coroutines.Job? = null
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
     companion object {
         const val TAG = "DownloadQueueService"
         const val DOWNLOAD_QUEUE_CHANNEL_ID = "cloudstream3.download.queue"
@@ -146,6 +147,16 @@ class DownloadQueueService : Service() {
     override fun onCreate() {
         isRunning = true
         val context: Context = this // To make code more readable
+
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            wakeLock = pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "cloudstream3:download_queue")?.apply {
+                setReferenceCounted(false)
+                acquire(10 * 60 * 1000L)
+            }
+        } catch (e: Exception) {
+            logError(e)
+        }
 
         Log.d(TAG, "Download queue service started.")
         this.createNotificationChannel(
@@ -259,6 +270,14 @@ class DownloadQueueService : Service() {
 
     override fun onDestroy() {
         Log.d(TAG, "Download queue service stopped.")
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+            }
+        } catch (e: Exception) {
+            logError(e)
+        }
+        wakeLock = null
         queueJob?.cancel()
         queueJob = null
         downloadEvent -= downloadEventListener

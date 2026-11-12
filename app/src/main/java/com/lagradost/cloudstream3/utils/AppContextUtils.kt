@@ -320,7 +320,8 @@ object AppContextUtils {
     @Throws
     @WorkerThread
     suspend fun Context.addProgramsToContinueWatching(data: List<DataStoreHelper.ResumeWatchingResult>) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return
         val context = this
         continueWatchingLock.withLock {
             // Map last watched by both parentId and episodeId for accurate lookup

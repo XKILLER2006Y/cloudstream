@@ -161,17 +161,23 @@ data class VideoState(
         // Dead links are pushed strictly to the bottom (-1,000,000 base).
         val sorted = if (regex != null && regexPriority > 0) {
             displayLinks.sortedByDescending { link ->
-                val isMatch = link.shouldUseLink && regex.containsMatchIn(link.link.first?.name ?: "")
-                val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link.link.first?.url)
-                val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(link.link.first?.quality, 500L, false, 200)
-                val base = if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore
+                val firstLink = link.link.first
+                val isMatch = link.shouldUseLink && regex.containsMatchIn(firstLink?.name ?: "")
+                val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(firstLink?.url)
+                val isAdaptive = firstLink?.isM3u8 == true || firstLink?.isDash == true
+                val adaptiveBonus = if (isAdaptive) 500 else 0
+                val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(firstLink?.quality, 500L, false, 200)
+                val base = if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore + adaptiveBonus
                 base + if (isMatch) regexPriority * 1000 else 0
             }
         } else {
             displayLinks.sortedByDescending { link ->
-                val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link.link.first?.url)
-                val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(link.link.first?.quality, 500L, false, 200)
-                if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore
+                val firstLink = link.link.first
+                val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(firstLink?.url)
+                val isAdaptive = firstLink?.isM3u8 == true || firstLink?.isDash == true
+                val adaptiveBonus = if (isAdaptive) 500 else 0
+                val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(firstLink?.quality, 500L, false, 200)
+                if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore + adaptiveBonus
             }
         }
 

@@ -1178,7 +1178,8 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
 
     protected fun autoHide() {
         metadataVisibilityToken++
-        playerHostView?.scheduleAutoHide()
+        val hideDelay = if (isLayout(TV or EMULATOR)) 4500L else 3000L
+        playerHostView?.scheduleAutoHide(hideDelay)
         scheduleMetadataVisibility()
     }
 

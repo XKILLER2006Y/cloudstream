@@ -1256,8 +1256,9 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     backup(this)
                 }
                 safe {
-                    // Recompile oat on new version
+                    // Recompile oat on new version and sweep orphaned plugin cache
                     PluginManager.deleteAllOatFiles(this)
+                    PluginManager.pruneOrphanedPluginFiles(this)
                 }
             }
         }

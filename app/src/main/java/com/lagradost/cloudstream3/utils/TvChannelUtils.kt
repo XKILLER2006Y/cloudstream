@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.tvprovider.media.tv.Channel
@@ -38,6 +40,8 @@ object TvChannelUtils {
 
 
     fun getChannelId(context: Context, channelName: String): Long? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return null
         return try {
             context.contentResolver.query(
                 TvContractCompat.Channels.CONTENT_URI,
@@ -69,6 +73,8 @@ object TvChannelUtils {
     /** Insert programs into a channel */
     @SuppressLint("RestrictedApi")
     fun addPrograms(context: Context, channelId: Long, items: List<SearchResponse>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return
         for (item in items) {
             try {
                 val nameBase64 = base64Encode(item.apiName.toByteArray(Charsets.UTF_8))
@@ -116,6 +122,8 @@ object TvChannelUtils {
     }
 
     fun deleteStoredPrograms(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return
         val programIds = context.getStoredProgramIds()
 
         for (id in programIds) {
@@ -136,6 +144,8 @@ object TvChannelUtils {
     }
 
     fun createTvChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return
         val componentName = ComponentName(context, MainActivity::class.java)
         val iconUri = "android.resource://${context.packageName}/mipmap/ic_launcher".toUri()
         val inputId = TvContractCompat.buildInputId(componentName)
