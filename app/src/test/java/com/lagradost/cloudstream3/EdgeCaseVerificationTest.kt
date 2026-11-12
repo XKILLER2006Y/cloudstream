@@ -451,4 +451,26 @@ class EdgeCaseVerificationTest {
         assertEquals("My Hero Academia", encodedResult["title"])
         assertEquals("1+2", encodedResult["season"])
     }
+
+    // =========================================================================
+    // 16. Source Size Parsing & External Player Verification
+    // =========================================================================
+
+    @Test
+    fun parseSizeInMb_extracts_correct_megabytes() {
+        assertEquals(1024, com.lagradost.cloudstream3.ui.player.parseSizeInMb("Torrent 1080p (1.0 GB)"))
+        assertEquals(2560, com.lagradost.cloudstream3.ui.player.parseSizeInMb("[RD] 2.5GB 1080p HDR"))
+        assertEquals(700, com.lagradost.cloudstream3.ui.player.parseSizeInMb("Movie.Rip.700MB.x264"))
+        assertEquals(40960, com.lagradost.cloudstream3.ui.player.parseSizeInMb("40 GiB Remux 2160p"))
+        assertNull(com.lagradost.cloudstream3.ui.player.parseSizeInMb("StreamTape 1080p"))
+        assertNull(com.lagradost.cloudstream3.ui.player.parseSizeInMb(null))
+        assertNull(com.lagradost.cloudstream3.ui.player.parseSizeInMb(""))
+    }
+
+    @Test
+    fun rexPlayerPackage_metadata_is_correct() {
+        val rex = com.lagradost.cloudstream3.actions.temp.RexPlayerPackage()
+        assertEquals("xyz.mpv.rex", rex.packageName)
+        assertEquals("REX-Player", rex.appName.toString())
+    }
 }

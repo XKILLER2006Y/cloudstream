@@ -897,13 +897,20 @@ object AppContextUtils {
     }
 
     /**
-     * Sets the focus to the negative button when in TV and Emulator layout.
+     * Sets the focus to the specified button when in TV and Emulator layout.
      **/
     fun AlertDialog.setDefaultFocus(buttonFocus: Int = DialogInterface.BUTTON_NEGATIVE) {
         if (!Globals.isLayout(Globals.TV or Globals.EMULATOR)) return
-        this.getButton(buttonFocus).run {
-            isFocusableInTouchMode = true
-            requestFocus()
+        val applyFocus = {
+            this.getButton(buttonFocus)?.run {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                requestFocus()
+            }
+        }
+        applyFocus()
+        this.window?.decorView?.post {
+            applyFocus()
         }
     }
 

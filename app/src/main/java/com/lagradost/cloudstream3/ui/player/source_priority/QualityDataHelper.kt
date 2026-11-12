@@ -265,4 +265,5 @@ sealed class ProfileSettings<T>(val key: String, val defaultValue: T) {
     object HideNegativeSources : ProfileSettings<Boolean>("hide_negative_sources", false)
     object SourceRegex : ProfileSettings<String>("source_regex", "")
     object SourceRegexPriority : ProfileSettings<Int>("source_regex_priority", 0)
+    object MaxFileSizeMb : ProfileSettings<Int>("max_file_size_mb", 0)
 }

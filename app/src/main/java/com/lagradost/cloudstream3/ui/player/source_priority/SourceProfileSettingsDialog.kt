@@ -4,6 +4,8 @@ import android.app.Dialog
 import android.content.Context
 import android.view.LayoutInflater
 import androidx.annotation.StyleRes
+import androidx.appcompat.app.AlertDialog
+import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.databinding.SourceProfileSettingsDialogBinding
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
@@ -22,6 +24,24 @@ class SourceProfileSettingsDialog(
          binding.apply {
              var hideErrorSources = QualityDataHelper.getProfileSetting(profile, ProfileSettings.HideErrorSources)
              var hideNegativeSources = QualityDataHelper.getProfileSetting(profile, ProfileSettings.HideNegativeSources)
+             var maxFileSizeMb = QualityDataHelper.getProfileSetting(profile, ProfileSettings.MaxFileSizeMb)
+
+             val sizeOptions = listOf(
+                 0 to ctx.getString(R.string.profile_max_file_size_unlimited),
+                 1024 to "1 GB",
+                 2048 to "2 GB",
+                 4096 to "4 GB",
+                 8192 to "8 GB",
+                 15360 to "15 GB",
+                 30720 to "30 GB",
+                 51200 to "50 GB"
+             )
+
+             fun updateSizeText() {
+                 val label = sizeOptions.firstOrNull { it.first == maxFileSizeMb }?.second
+                     ?: if (maxFileSizeMb > 0) "${maxFileSizeMb / 1024} GB" else ctx.getString(R.string.profile_max_file_size_unlimited)
+                 profileMaxFileSize.text = ctx.getString(R.string.profile_max_file_size_format, label)
+             }
 
              profileHideErrorSources.isChecked = hideErrorSources
              profileHideErrorSources.setOnCheckedChangeListener { _, bool ->
@@ -33,9 +53,26 @@ class SourceProfileSettingsDialog(
                  hideNegativeSources = bool
              }
 
+             updateSizeText()
+
+             profileMaxFileSize.setOnClickListener {
+                 val items = sizeOptions.map { it.second }.toTypedArray()
+                 val checkedIndex = sizeOptions.indexOfFirst { it.first == maxFileSizeMb }.coerceAtLeast(0)
+                 AlertDialog.Builder(ctx, R.style.AlertDialogCustom)
+                     .setTitle(R.string.profile_max_file_size)
+                     .setSingleChoiceItems(items, checkedIndex) { dialog, which ->
+                         maxFileSizeMb = sizeOptions[which].first
+                         updateSizeText()
+                         dialog.dismiss()
+                     }
+                     .setNegativeButton(R.string.sort_cancel, null)
+                     .show()
+             }
+
              applyBtt.setOnClickListener {
                  QualityDataHelper.setProfileSetting(profile, ProfileSettings.HideErrorSources, hideErrorSources)
                  QualityDataHelper.setProfileSetting(profile, ProfileSettings.HideNegativeSources, hideNegativeSources)
+                 QualityDataHelper.setProfileSetting(profile, ProfileSettings.MaxFileSizeMb, maxFileSizeMb)
                  dismissSafe()
              }
 

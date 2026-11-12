@@ -28,6 +28,7 @@ import com.lagradost.cloudstream3.actions.temp.NextPlayerPackage
 import com.lagradost.cloudstream3.actions.temp.OnlyPlayer
 import com.lagradost.cloudstream3.actions.temp.PlayInBrowserAction
 import com.lagradost.cloudstream3.actions.temp.PlayMirrorAction
+import com.lagradost.cloudstream3.actions.temp.RexPlayerPackage
 import com.lagradost.cloudstream3.actions.temp.ViewM3U8Action
 import com.lagradost.cloudstream3.actions.temp.VlcNightlyPackage
 import com.lagradost.cloudstream3.actions.temp.VlcPackage
@@ -57,6 +58,7 @@ object VideoClickActionHolder {
         VlcPackage(),
         MpvPackage(),
         MpvExPackage(),
+        RexPlayerPackage(),
         NextPlayerPackage(),
         JustPlayerPackage(),
         FcastAction(),

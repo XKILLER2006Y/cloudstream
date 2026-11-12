@@ -60,6 +60,21 @@ data class DisplayLink(
     val priority: Int
 )
 
+private val FILE_SIZE_REGEX = Regex("""(?i)\b(\d+(?:\.\d+)?)\s*(GB|GIB|MB|MIB|TB|TIB)\b""")
+
+fun parseSizeInMb(name: String?): Int? {
+    if (name.isNullOrBlank()) return null
+    val match = FILE_SIZE_REGEX.find(name) ?: return null
+    val (numStr, unit) = match.destructured
+    val num = numStr.toDoubleOrNull() ?: return null
+    return when (unit.uppercase()) {
+        "GB", "GIB" -> (num * 1024).toInt()
+        "MB", "MIB" -> num.toInt()
+        "TB", "TIB" -> (num * 1024 * 1024).toInt()
+        else -> null
+    }
+}
+
 /** Immutable state of all current links relevant to displaying the video */
 // @MustUseReturnValues
 // @Immutable
@@ -92,12 +107,18 @@ data class VideoState(
     private fun VideoLink.toDisplayLink(
         qualityProfile: Int,
         hideNegativeSources: Boolean,
-        hideErrorSources: Boolean
+        hideErrorSources: Boolean,
+        maxFileSizeMb: Int = 0
     ): DisplayLink {
-        val priority = getLinkPriority(qualityProfile, this.first)
+        var priority = getLinkPriority(qualityProfile, this.first)
         val isDead = com.lagradost.cloudstream3.network.GhostScanner.isDead(this.first?.url)
+        val parsedSizeMb = parseSizeInMb(this.first?.name)
+        val isOverSize = maxFileSizeMb > 0 && parsedSizeMb != null && parsedSizeMb > maxFileSizeMb
+        if (isOverSize) {
+            priority -= 500_000
+        }
         val shouldHideLink =
-            (hideNegativeSources && priority < 0) || (hideErrorSources && (hasLinkErrored(this) || isDead))
+            (hideNegativeSources && priority < 0) || (hideErrorSources && (hasLinkErrored(this) || isDead)) || isOverSize
         val displayLink = DisplayLink(this, !shouldHideLink, priority)
 
         return displayLink
@@ -113,6 +134,8 @@ data class VideoState(
             QualityDataHelper.getProfileSetting(qualityProfile, ProfileSettings.HideNegativeSources)
         val hideErrorSources =
             QualityDataHelper.getProfileSetting(qualityProfile, ProfileSettings.HideErrorSources)
+        val maxFileSizeMb =
+            QualityDataHelper.getProfileSetting(qualityProfile, ProfileSettings.MaxFileSizeMb)
         // Read regex pattern and priority boost from profile. Priority 0 = disabled.
         val sourceRegex =
             QualityDataHelper.getProfileSetting(qualityProfile, ProfileSettings.SourceRegex)
@@ -125,12 +148,12 @@ data class VideoState(
             runCatching { Regex(joined, RegexOption.IGNORE_CASE) }.getOrNull()
         }
 
-        // Cache key includes regex + priority to avoid stale results.
-        val cacheKey = if (regex != null) "$qualityProfile|${sourceRegex.trim()}|$regexPriority" else qualityProfile.toString()
+        // Cache key includes regex + priority + max file size to avoid stale results.
+        val cacheKey = if (regex != null) "$qualityProfile|${sourceRegex.trim()}|$regexPriority|$maxFileSizeMb" else "$qualityProfile|$maxFileSizeMb"
         sortedLinks[cacheKey]?.let { return it }
 
         val displayLinks = links.map { link ->
-            link.toDisplayLink(qualityProfile, hideNegativeSources, hideErrorSources)
+            link.toDisplayLink(qualityProfile, hideNegativeSources, hideErrorSources, maxFileSizeMb)
         }
 
         // Boost matching sources by regexPriority*1000 so they sort first.

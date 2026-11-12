@@ -20,6 +20,9 @@ import com.lagradost.cloudstream3.utils.ExtractorLinkType
 //https://github.com/marlboro-advance/mpvEx
 class MpvExPackage: MpvPackage("mpvEx","app.marlboroadvance.mpvex","app.marlboroadvance.mpvex.ui.player.PlayerActivity")
 
+// https://github.com/mpvRex/REX-Player
+class RexPlayerPackage : MpvPackage("REX-Player", "xyz.mpv.rex", "is.xyz.mpv.MPVActivity")
+
 class MpvYTDLPackage : MpvPackage("MPV YTDL", "is.xyz.mpv.ytdl") {
     override val sourceTypes = setOf(
         ExtractorLinkType.VIDEO,
