@@ -149,6 +149,8 @@ const val toleranceAfterUs = 300_000L
 class CS3IPlayer : IPlayer {
     private var playerListener: Player.Listener? = null
     private var isPlaying = false
+    private var isUsingCronet = false
+    private var forceOkHttp = false
     private var exoPlayer: ExoPlayer? = null
         set(value) {
             // If the old value is not null then the player has not been properly released.
@@ -637,6 +639,10 @@ class CS3IPlayer : IPlayer {
         lastAudioDecoderName = null
         totalDroppedVideoFrames = 0
         lastBandwidthEstimate = null
+        if (saveTime) {
+            forceOkHttp = false
+            isUsingCronet = false
+        }
 
         exoPlayer?.apply {
             playWhenReady = false
@@ -819,10 +825,10 @@ class CS3IPlayer : IPlayer {
         }
 
         fun tryCreateEngine(context: Context, diskCacheSize: Long): CronetEngine? {
-            // Android TV: skip Cronet entirely and fall back to OkHttp instead.
+            // Android TV and Emulators (like BlueStacks): skip Cronet entirely and fall back to OkHttp instead.
             // Cronet manages its own native networking stack independent of OkHttp,
-            // failing on TV boxes with broken IPv6 or blocked UDP (ExoPlayer 2004/2001).
-            if (isLayout(TV)) {
+            // failing on TV boxes and emulators with broken IPv6, blocked UDP, or missing DoH (ExoPlayer 2004/2001).
+            if (isLayout(TV or EMULATOR)) {
                 return null
             }
 
@@ -863,7 +869,8 @@ class CS3IPlayer : IPlayer {
             engine: CronetEngine?,
             interceptor: Interceptor?,
         ): HttpDataSource.Factory {
-            val userAgent = link.headers.entries.find {
+            val allHeaders = link.getAllHeaders()
+            val userAgent = allHeaders.entries.find {
                 it.key.equals("User-Agent", ignoreCase = true)
             }?.value ?: USER_AGENT
 
@@ -888,17 +895,8 @@ class CS3IPlayer : IPlayer {
                 OkHttpDataSource.Factory(client).setUserAgent(userAgent)
             }
 
-            // Do no include empty referer, if the provider wants those they can use the header map.
-            val refererMap =
-                if (link.referer.isBlank()) emptyMap() else mapOf("referer" to link.referer)
-
-            // These are extra headers the browser like to insert, not sure if we want to include them
-            // for WIDEVINE/drm as well? Do that if someone gets 404 and creates an issue.
-            val headers =
-                refererMap + link.headers // Adds the headers from the provider, e.g Authorization
-
             return source.apply {
-                setDefaultRequestProperties(headers)
+                setDefaultRequestProperties(allHeaders)
             }
         }
 
@@ -1647,26 +1645,29 @@ val factory =
                             }.flatten()
 
                         val exoPlayerReportedTracks =
-                            tracks.groups.filter { it.type == TRACK_TYPE_TEXT }.getFormats()
-                                .mapNotNull { (format, _) ->
-                                    // Filter out non subs, already used subs and subs without languages
-                                    if (format.id == null ||
-                                        format.language == null ||
-                                        format.language?.startsWith("-") == true
-                                    ) return@mapNotNull null
+                            tracks.groups.filter { it.type == TRACK_TYPE_TEXT }
+                                .flatMapIndexed { groupIndex, group ->
+                                    group.getFormats().mapIndexedNotNull { formatIndex, (format, _) ->
+                                        // Filter out non subs and subs with invalid track markings
+                                        if (format.language?.startsWith("-") == true) return@mapIndexedNotNull null
 
-                                    return@mapNotNull SubtitleData(
-                                        // Nicer looking displayed names
-                                        fromTagToLanguageName(format.language)
-                                            ?: format.language!!,
-                                        format.label ?: "",
-                                        // See setPreferredTextLanguage
-                                        format.id!!.stripTrackId(),
-                                        SubtitleOrigin.EMBEDDED_IN_VIDEO,
-                                        format.sampleMimeType ?: MimeTypes.APPLICATION_SUBRIP,
-                                        emptyMap(),
-                                        format.language,
-                                    )
+                                        val trackId = format.id?.stripTrackId()
+                                            ?: "embedded_${groupIndex}_$formatIndex"
+                                        val langTag = format.language ?: format.label ?: "und"
+                                        val displayName = fromTagToLanguageName(langTag)
+                                            ?: format.label?.takeIf { it.isNotBlank() }
+                                            ?: langTag
+
+                                        return@mapIndexedNotNull SubtitleData(
+                                            originalName = displayName,
+                                            nameSuffix = format.label ?: "",
+                                            url = trackId,
+                                            origin = SubtitleOrigin.EMBEDDED_IN_VIDEO,
+                                            mimeType = format.sampleMimeType ?: MimeTypes.APPLICATION_SUBRIP,
+                                            headers = emptyMap<String, String>(),
+                                            languageCode = langTag,
+                                        )
+                                    }
                                 }
 
                         event(EmbeddedSubtitlesFetchedEvent(tracks = exoPlayerReportedTracks))
@@ -1726,6 +1727,30 @@ val factory =
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
+                    // If CronetDataSource fails, transparently fall back to OkHttpDataSource
+                    val isCronetNetworkError = isUsingCronet && !forceOkHttp && (
+                        error.errorCode in 2000..2999 || // All ERROR_CODE_IO_* (timeout, connection failed, bad status, etc.)
+                        error.errorCode in 3000..3999 || // Parsing errors often caused by HTML/CDN error responses
+                        error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT ||
+                        error.errorCode == PlaybackException.ERROR_CODE_REMOTE_ERROR ||
+                        error.cause is java.io.IOException ||
+                        error.cause is androidx.media3.datasource.HttpDataSource.HttpDataSourceException
+                    )
+                    if (isCronetNetworkError) {
+                        Log.w(TAG, "CronetDataSource failed with ${error.errorCodeName} (${error.errorCode}), falling back to OkHttpDataSource")
+                        val currentPos = exoPlayer?.currentPosition ?: playbackPosition
+                        if (currentPos > 0L) {
+                            playbackPosition = currentPos
+                        }
+                        isUsingCronet = false
+                        forceOkHttp = true
+                        releasePlayer(false)
+                        currentLink?.let { link ->
+                            loadOnlinePlayer(context, link, retry = true)
+                            return
+                        }
+                    }
+
                     // If the Network fails then ignore the exception if the duration is set.
                     // This is to switch mirrors automatically if the stream has not been fetched, but
                     // allow playing the buffer without internet as then the duration is fetched.
@@ -1788,11 +1813,37 @@ val factory =
                 //    super.onCues(cues.map { cue -> cue.buildUpon().setText("Hello world").setSize(Cue.DIMEN_UNSET).build() })
                 //}
 
+                override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                    super.onPlaybackSuppressionReasonChanged(playbackSuppressionReason)
+                    exoPlayer?.let { exo ->
+                        val nowPlaying = exo.isPlaying
+                        if (this@CS3IPlayer.isPlaying != nowPlaying) {
+                            this@CS3IPlayer.isPlaying = nowPlaying
+                            event(
+                                StatusEvent(
+                                    wasPlaying = if (nowPlaying) CSPlayerLoading.IsPaused else CSPlayerLoading.IsPlaying,
+                                    isPlaying = if (nowPlaying) CSPlayerLoading.IsPlaying else CSPlayerLoading.IsPaused
+                                )
+                            )
+                        }
+                    }
+                }
+
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     super.onIsPlayingChanged(isPlaying)
+                    val was = this@CS3IPlayer.isPlaying
+                    this@CS3IPlayer.isPlaying = isPlaying
                     if (isPlaying) {
                         event(RequestAudioFocusEvent())
                         onRenderFirst()
+                    }
+                    if (was != isPlaying) {
+                        event(
+                            StatusEvent(
+                                wasPlaying = if (was) CSPlayerLoading.IsPlaying else CSPlayerLoading.IsPaused,
+                                isPlaying = if (isPlaying) CSPlayerLoading.IsPlaying else CSPlayerLoading.IsPaused
+                            )
+                        )
                     }
                 }
 
@@ -1931,7 +1982,7 @@ val factory =
                 .setSelectionFlags(0)
                 .build()
             when (sub.origin) {
-                SubtitleOrigin.DOWNLOADED_FILE, SubtitleOrigin.EMBEDDED_IN_VIDEO -> {
+                SubtitleOrigin.DOWNLOADED_FILE -> {
                     if (offlineSourceFactory != null) {
                         activeSubtitles.add(sub)
                         SingleSampleMediaSource.Factory(offlineSourceFactory)
@@ -1939,6 +1990,11 @@ val factory =
                     } else {
                         null
                     }
+                }
+
+                SubtitleOrigin.EMBEDDED_IN_VIDEO -> {
+                    // Embedded subtitles are handled directly by ExoPlayer from the media container
+                    null
                 }
 
                 SubtitleOrigin.URL -> {
@@ -1961,11 +2017,25 @@ val factory =
         audioTracks: List<AudioFile>,
         interceptor: Interceptor?,
     ): List<MediaSource> {
+        val extractorFactory = UpdatedDefaultExtractorsFactory()
+            .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_MERGE_FRAGMENTED_SIDX)
         return audioTracks.mapNotNull { audio ->
             try {
-                val mediaItem = getMediaItem(MimeTypes.AUDIO_UNKNOWN, audio.url)
+                val cleanUrl = audio.url.substringBefore('?').lowercase()
+                val mime = when {
+                    cleanUrl.endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
+                    cleanUrl.endsWith(".mpd") -> MimeTypes.APPLICATION_MPD
+                    cleanUrl.endsWith(".aac") -> MimeTypes.AUDIO_AAC
+                    cleanUrl.endsWith(".mp3") -> MimeTypes.AUDIO_MPEG
+                    cleanUrl.endsWith(".m4a") -> MimeTypes.AUDIO_MP4
+                    cleanUrl.endsWith(".ogg") || cleanUrl.endsWith(".opus") -> MimeTypes.AUDIO_OGG
+                    cleanUrl.endsWith(".flac") -> MimeTypes.AUDIO_FLAC
+                    cleanUrl.endsWith(".wav") -> MimeTypes.AUDIO_WAV
+                    else -> MimeTypes.AUDIO_UNKNOWN
+                }
+                val mediaItem = getMediaItem(mime, audio.url)
                 val dataSourceFactory = createOnlineSource(audio.headers, interceptor)
-                DefaultMediaSourceFactory(dataSourceFactory).createMediaSource(mediaItem)
+                DefaultMediaSourceFactory(dataSourceFactory, extractorFactory).createMediaSource(mediaItem)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to create audio source for ${audio.url}: ${e.message}")
                 null
@@ -2010,7 +2080,19 @@ val factory =
             val mime = when (link.type) {
                 ExtractorLinkType.M3U8 -> MimeTypes.APPLICATION_M3U8
                 ExtractorLinkType.DASH -> MimeTypes.APPLICATION_MPD
-                ExtractorLinkType.VIDEO -> MimeTypes.VIDEO_MP4
+                ExtractorLinkType.VIDEO -> {
+                    val cleanUrl = link.url.substringBefore('?').lowercase()
+                    when {
+                        cleanUrl.endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
+                        cleanUrl.endsWith(".mpd") -> MimeTypes.APPLICATION_MPD
+                        cleanUrl.endsWith(".mkv") -> MimeTypes.VIDEO_MATROSKA
+                        cleanUrl.endsWith(".webm") -> MimeTypes.VIDEO_WEBM
+                        cleanUrl.endsWith(".ts") -> MimeTypes.VIDEO_MP2T
+                        cleanUrl.endsWith(".flv") -> MimeTypes.VIDEO_FLV
+                        cleanUrl.endsWith(".avi") -> MimeTypes.VIDEO_AVI
+                        else -> MimeTypes.VIDEO_MP4
+                    }
+                }
                 ExtractorLinkType.TORRENT, ExtractorLinkType.MAGNET -> {
                     // we check settings first, todo cleanup
                     val default = TvType.entries.toTypedArray()
@@ -2135,10 +2217,16 @@ val factory =
             val provider = getApiFromNameNull(link.source)
             val interceptor: Interceptor? = provider?.getVideoInterceptor(link)
 
+            if (!retry) {
+                forceOkHttp = false
+            }
+            val engine = if (forceOkHttp) null else tryCreateEngine(context, simpleCacheSize)
+            isUsingCronet = engine != null && interceptor == null
+
             val onlineSourceFactory =
                 createVideoSource(
                     link = link,
-                    engine = tryCreateEngine(context, simpleCacheSize),
+                    engine = engine,
                     interceptor = interceptor
                 )
 

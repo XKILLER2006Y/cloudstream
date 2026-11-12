@@ -31,8 +31,12 @@ fun buildDefaultClient(context: Context): OkHttpClient {
     return buildDefaultClient(context, false)
 }
 
-private val conscryptInstalled by lazy {
+internal val conscryptInstalled by lazy {
     safe { Security.insertProviderAt(Conscrypt.newProvider(), 1) }
+}
+
+fun ensureSecurityProviders() {
+    conscryptInstalled
 }
 
 @Volatile
@@ -49,13 +53,44 @@ private fun getOrCreateCache(context: Context): Cache {
     }
 }
 
-private val sharedConnectionPool by lazy {
+internal val sharedConnectionPool by lazy {
     okhttp3.ConnectionPool(maxIdleConnections = 32, keepAliveDuration = 5, timeUnit = java.util.concurrent.TimeUnit.MINUTES)
+}
+
+/**
+ * Handles SNI and TLS alignment across CDN edge reverse proxies.
+ * If an HTTPS request fails with SSLHandshakeException when a custom Host header is present,
+ * retries with the URL host set to the Host header so SNI and certificate SAN match.
+ */
+class TlsSniFallbackInterceptor : okhttp3.Interceptor {
+    override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
+        val request = chain.request()
+        val hostHeader = request.header("Host") ?: request.header("host")
+        val urlHost = request.url.host
+
+        return try {
+            chain.proceed(request)
+        } catch (sslEx: javax.net.ssl.SSLHandshakeException) {
+            if (hostHeader != null &&
+                !hostHeader.equals(urlHost, ignoreCase = true) &&
+                !ResilientDnsResolver.isNumericIpAddress(hostHeader)
+            ) {
+                try {
+                    val fixedUrl = request.url.newBuilder().host(hostHeader).build()
+                    val fixedRequest = request.newBuilder().url(fixedUrl).build()
+                    return chain.proceed(fixedRequest)
+                } catch (_: Throwable) {
+                    // Fall through to rethrow original SSL exception
+                }
+            }
+            throw sslEx
+        }
+    }
 }
 
 /** Only use ignoreSSL if you know what you are doing*/
 fun buildDefaultClient(context: Context, ignoreSSL: Boolean = false): OkHttpClient {
-    conscryptInstalled
+    ensureSecurityProviders()
     
     val settingsManager = PreferenceManager.getDefaultSharedPreferences(context)
     val dns = settingsManager.getInt(context.getString(R.string.dns_key), 2) // Default to Cloudflare DoH (2)
@@ -67,6 +102,15 @@ fun buildDefaultClient(context: Context, ignoreSSL: Boolean = false): OkHttpClie
         .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
         .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .connectionSpecs(
+            listOf(
+                okhttp3.ConnectionSpec.MODERN_TLS,
+                okhttp3.ConnectionSpec.COMPATIBLE_TLS,
+                okhttp3.ConnectionSpec.CLEARTEXT
+            )
+        )
+        .addInterceptor(TlsSniFallbackInterceptor())
         .apply {
             if (ignoreSSL) {
                 ignoreAllSSLErrors()

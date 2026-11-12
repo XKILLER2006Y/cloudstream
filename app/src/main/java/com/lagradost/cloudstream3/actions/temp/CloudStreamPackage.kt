@@ -71,7 +71,7 @@ class CloudStreamPackage : OpenInAppAction(
                 url = link.url,
                 name = link.name,
                 mimeType = link.type.getMimeType(),
-                headers = if (link.referer.isBlank()) emptyMap() else mapOf("referer" to link.referer) + link.headers,
+                headers = link.getAllHeaders(),
                 quality = link.quality
             )
         }

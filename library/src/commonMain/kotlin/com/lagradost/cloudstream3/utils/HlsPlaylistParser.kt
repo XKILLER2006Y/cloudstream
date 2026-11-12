@@ -1863,13 +1863,23 @@ object HlsPlaylistParser {
                             baseUri,
                             parseStringAttr(line, REGEX_URI, variableDefinitions)
                         )
-                } else if (!iterator.hasNext()) {
-                    throw ParserException.createForMalformedManifest(
-                        "#EXT-X-STREAM-INF must be followed by another line",  /* cause= */null
-                    )
                 } else {
                     // The following line contains #EXT-X-STREAM-INF's URL.
-                    line = replaceVariableReferences(iterator.next(), variableDefinitions)
+                    // Per RFC 8216 Section 4.3.4.2: Blank lines and comments MAY precede the URI line.
+                    var uriLine: String? = null
+                    while (iterator.hasNext()) {
+                        val next = iterator.next().trim()
+                        if (next.isNotEmpty() && (!next.startsWith("#") || next.startsWith("#EXT"))) {
+                            uriLine = next
+                            break
+                        }
+                    }
+                    if (uriLine == null) {
+                        throw ParserException.createForMalformedManifest(
+                            "#EXT-X-STREAM-INF must be followed by a URI line",  /* cause= */null
+                        )
+                    }
+                    line = replaceVariableReferences(uriLine, variableDefinitions)
                     url = UrlUtil.resolveToUrl(baseUri, line)
                 }
 

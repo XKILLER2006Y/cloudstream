@@ -111,17 +111,22 @@ data class VideoState(
         maxFileSizeMb: Int = 0
     ): DisplayLink {
         var priority = getLinkPriority(qualityProfile, this.first)
-        val isDead = com.lagradost.cloudstream3.network.GhostScanner.isDead(this.first?.url)
+        val isDownloaded = this.second != null
         val parsedSizeMb = parseSizeInMb(this.first?.name)
-        val isOverSize = maxFileSizeMb > 0 && parsedSizeMb != null && parsedSizeMb > maxFileSizeMb
+        val isOverSize = !isDownloaded && maxFileSizeMb > 0 && parsedSizeMb != null && parsedSizeMb > maxFileSizeMb
         if (isOverSize) {
             priority -= 500_000
         }
-        val shouldHideLink =
-            (hideNegativeSources && priority < 0) || (hideErrorSources && (hasLinkErrored(this) || isDead)) || isOverSize
-        val displayLink = DisplayLink(this, !shouldHideLink, priority)
-
-        return displayLink
+        val isInvalid = this.first == null && this.second == null
+        val shouldHideLink = isInvalid ||
+            (!isDownloaded && (
+                (hideNegativeSources && priority < 0) ||
+                (hideErrorSources && hasLinkErrored(this)) ||
+                isOverSize
+            )) ||
+            (isDownloaded && hideErrorSources && hasLinkErrored(this))
+        val displayPriority = if (isDownloaded) priority + 10_000_000 else priority
+        return DisplayLink(this, !shouldHideLink, displayPriority)
     }
 
     // Modifying sortedLinks is not considered a "visible" side effect, and rerunning it does not change the result
@@ -148,8 +153,8 @@ data class VideoState(
             runCatching { Regex(joined, RegexOption.IGNORE_CASE) }.getOrNull()
         }
 
-        // Cache key includes regex + priority + max file size to avoid stale results.
-        val cacheKey = if (regex != null) "$qualityProfile|${sourceRegex.trim()}|$regexPriority|$maxFileSizeMb" else "$qualityProfile|$maxFileSizeMb"
+        // Cache key includes regex + priority + max file size + source visibility flags to avoid stale results.
+        val cacheKey = "$qualityProfile|$hideNegativeSources|$hideErrorSources|$maxFileSizeMb|${sourceRegex.trim()}|$regexPriority"
         sortedLinks[cacheKey]?.let { return it }
 
         val displayLinks = links.map { link ->
@@ -162,15 +167,17 @@ data class VideoState(
         val sorted = if (regex != null && regexPriority > 0) {
             displayLinks.sortedByDescending { link ->
                 val isMatch = link.shouldUseLink && regex.containsMatchIn(link.link.first?.name ?: "")
-                val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link.link.first?.url)
-                val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(link.link.first?.quality, 500L, false, 200)
+                val isDownloaded = link.link.second != null
+                val probe = if (isDownloaded) null else com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link.link.first?.url)
+                val probeScore = if (isDownloaded) 100_000 else (probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(link.link.first?.quality, 500L, false, 200))
                 val base = if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore
                 base + if (isMatch) regexPriority * 1000 else 0
             }
         } else {
             displayLinks.sortedByDescending { link ->
-                val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link.link.first?.url)
-                val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(link.link.first?.quality, 500L, false, 200)
+                val isDownloaded = link.link.second != null
+                val probe = if (isDownloaded) null else com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(link.link.first?.url)
+                val probeScore = if (isDownloaded) 100_000 else (probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(link.link.first?.quality, 500L, false, 200))
                 if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore
             }
         }
@@ -384,11 +391,8 @@ class PlayerGeneratorViewModel : ViewModel() {
             val requestBuilder = okhttp3.Request.Builder()
                 .url(link.url)
                 .header("Range", "bytes=0-262143")
-            link.headers.forEach { (k, v) ->
+            link.getAllHeaders().forEach { (k, v) ->
                 requestBuilder.header(k, v)
-            }
-            if (!link.referer.isNullOrBlank()) {
-                requestBuilder.header("Referer", link.referer)
             }
             val request = requestBuilder.build()
             val call = app.baseClient.newCall(request)

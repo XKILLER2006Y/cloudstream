@@ -443,17 +443,36 @@ enum class ExtractorLinkType {
 }
 
 private fun inferTypeFromUrl(url: String): ExtractorLinkType {
+    val trimmed = url.trim()
+    if (trimmed.startsWith("magnet:", ignoreCase = true)) return ExtractorLinkType.MAGNET
+
+    val cleanUrl = httpsify(trimmed)
     val path = try {
-        Url(url).encodedPath.decodeURLPart()
+        Url(cleanUrl).encodedPath.decodeURLPart()
     } catch (_: Throwable) {
-        // don't log magnet links as errors
-        null
+        cleanUrl.substringBefore('?').substringBefore('#')
     }
+
+    val cleanPath = path.trimEnd('/')
+    val query = cleanUrl.substringAfter('?', "")
+
     return when {
-        path?.endsWith(".m3u8") == true -> ExtractorLinkType.M3U8
-        path?.endsWith(".mpd") == true -> ExtractorLinkType.DASH
-        path?.endsWith(".torrent") == true -> ExtractorLinkType.TORRENT
-        url.startsWith("magnet:") -> ExtractorLinkType.MAGNET
+        cleanPath.endsWith(".m3u8", ignoreCase = true) ||
+            cleanPath.contains(".m3u8/", ignoreCase = true) ||
+            cleanPath.contains(".m3u8", ignoreCase = true) ||
+            query.contains(".m3u8", ignoreCase = true) ||
+            query.contains("m3u8", ignoreCase = true) -> ExtractorLinkType.M3U8
+
+        cleanPath.endsWith(".mpd", ignoreCase = true) ||
+            cleanPath.contains(".mpd/", ignoreCase = true) ||
+            cleanPath.contains(".mpd", ignoreCase = true) ||
+            query.contains(".mpd", ignoreCase = true) ||
+            query.contains("format=mpd", ignoreCase = true) ||
+            query.contains("type=mpd", ignoreCase = true) -> ExtractorLinkType.DASH
+
+        cleanPath.endsWith(".torrent", ignoreCase = true) ||
+            query.contains(".torrent", ignoreCase = true) -> ExtractorLinkType.TORRENT
+
         else -> ExtractorLinkType.VIDEO
     }
 }
@@ -503,17 +522,23 @@ suspend fun newExtractorLink(
     type: ExtractorLinkType? = null,
     initializer: suspend ExtractorLink.() -> Unit = { }
 ): ExtractorLink {
-
+    val cleanUrl = httpsify(url.trim())
     @Suppress("DEPRECATION_ERROR")
     val builder =
         ExtractorLink(
             source = source,
             name = name,
-            url = url,
-            type = type ?: INFER_TYPE
+            url = cleanUrl,
+            type = type ?: inferTypeFromUrl(cleanUrl)
         )
 
     builder.initializer()
+    if (type == null && builder.type == ExtractorLinkType.VIDEO) {
+        val inferred = inferTypeFromUrl(builder.url)
+        if (inferred != ExtractorLinkType.VIDEO) {
+            builder.type = inferred
+        }
+    }
     return builder
 }
 
@@ -530,17 +555,24 @@ suspend fun newDrmExtractorLink(
     uuid: java.util.UUID,
     initializer: suspend DrmExtractorLink.() -> Unit = { }
 ): DrmExtractorLink {
+    val cleanUrl = httpsify(url.trim())
     @Suppress("DEPRECATION_ERROR")
     val builder =
         DrmExtractorLink(
             source = source,
             name = name,
-            url = url,
+            url = cleanUrl,
             uuid = uuid.toKotlinUuid(),
-            type = type ?: INFER_TYPE
+            type = type ?: inferTypeFromUrl(cleanUrl)
         )
 
     builder.initializer()
+    if (type == null && builder.type == ExtractorLinkType.VIDEO) {
+        val inferred = inferTypeFromUrl(builder.url)
+        if (inferred != ExtractorLinkType.VIDEO) {
+            builder.type = inferred
+        }
+    }
     return builder
 }
 
@@ -552,17 +584,24 @@ suspend fun newDrmExtractorLink(
     uuid: Uuid,
     initializer: suspend DrmExtractorLink.() -> Unit = {},
 ): DrmExtractorLink {
+    val cleanUrl = httpsify(url.trim())
     @Suppress("DEPRECATION_ERROR")
     val builder =
         DrmExtractorLink(
             source = source,
             name = name,
-            url = url,
+            url = cleanUrl,
             uuid = uuid,
-            type = type ?: INFER_TYPE
+            type = type ?: inferTypeFromUrl(cleanUrl)
         )
 
     builder.initializer()
+    if (type == null && builder.type == ExtractorLinkType.VIDEO) {
+        val inferred = inferTypeFromUrl(builder.url)
+        if (inferred != ExtractorLinkType.VIDEO) {
+            builder.type = inferred
+        }
+    }
     return builder
 }
 
@@ -735,12 +774,26 @@ constructor(
 
     @JsonIgnore
     fun getAllHeaders(): Map<String, String> {
-        if (referer.isBlank()) {
-            return headers
-        } else if (headers.keys.none { it.equals("referer", ignoreCase = true) }) {
-            return headers + mapOf("referer" to referer)
+        val sanitizedHeaders = LinkedHashMap<String, String>()
+        for ((k, v) in headers) {
+            val trimmedKey = k.trim()
+            if (trimmedKey.isNotEmpty()) {
+                val cleanKey = trimmedKey.replace("\r", "").replace("\n", "")
+                val cleanValue = v.replace("\r", "").replace("\n", "").trim()
+                sanitizedHeaders[cleanKey] = cleanValue
+            }
         }
-        return headers
+
+        val cleanReferer = referer.replace("\r", "").replace("\n", "").trim()
+        if (cleanReferer.isNotBlank()) {
+            val existingRefererKey = sanitizedHeaders.keys.firstOrNull { it.equals("referer", ignoreCase = true) }
+            if (existingRefererKey == null) {
+                sanitizedHeaders["referer"] = cleanReferer
+            } else if (sanitizedHeaders[existingRefererKey].isNullOrBlank()) {
+                sanitizedHeaders[existingRefererKey] = cleanReferer
+            }
+        }
+        return sanitizedHeaders
     }
 
     @Suppress("DEPRECATION")

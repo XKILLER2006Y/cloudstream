@@ -473,4 +473,61 @@ class EdgeCaseVerificationTest {
         assertEquals("xyz.mpv.rex", rex.packageName)
         assertEquals("REX-Player", rex.appName.toString())
     }
+
+    // =========================================================================
+    // 17. Video Extractor & Link Loading Pipeline Verification
+    // =========================================================================
+
+    @Test
+    fun extractor_playlist_link_is_valid_and_not_dropped() {
+        val playlist = listOf(
+            com.lagradost.cloudstream3.utils.PlayListItem("https://cdn.example.com/part1.ts", 10_000_000L),
+            com.lagradost.cloudstream3.utils.PlayListItem("https://cdn.example.com/part2.ts", 12_000_000L)
+        )
+        val link = com.lagradost.cloudstream3.utils.ExtractorLinkPlayList(
+            source = "TestProvider",
+            name = "Segmented Stream",
+            playlist = playlist,
+            referer = "https://cdn.example.com/",
+            quality = Qualities.P1080.value,
+        )
+
+        // URL is empty for PlayList links, but playlist items are valid
+        assertEquals("", link.url)
+        assertEquals(2, link.playlist.size)
+        assertTrue(link.playlist.all { it.url.isNotBlank() })
+        assertEquals(Qualities.P1080.value, link.quality)
+        assertEquals("https://cdn.example.com/", link.getAllHeaders()["referer"])
+    }
+
+    @Test
+    fun extractor_headers_merging_prevents_duplicate_referer_and_cleans_crlf() {
+        @Suppress("DEPRECATION")
+        val link = com.lagradost.cloudstream3.utils.ExtractorLink(
+            source = "Provider",
+            name = "Stream 1",
+            url = "https://cdn.example.com/video.mp4",
+            referer = "https://my-referer.com\r\n",
+            quality = Qualities.P720.value,
+            headers = mapOf(
+                "Referer" to "https://header-referer.com",
+                "User-Agent\r\n" to "CustomUA\r\n",
+                "" to "invalid_key",
+                "   " to "invalid_key2",
+                "Authorization" to "Bearer token123"
+            ),
+            type = com.lagradost.cloudstream3.utils.ExtractorLinkType.VIDEO
+        )
+
+        val headers = link.getAllHeaders()
+        // No duplicate referer keys (case-insensitive deduplication)
+        assertEquals(1, headers.keys.count { it.equals("referer", ignoreCase = true) })
+        assertEquals("https://header-referer.com", headers["Referer"])
+        assertNull(headers["referer"])
+        // Stripped control chars and filtered empty keys
+        assertEquals("CustomUA", headers["User-Agent"])
+        assertEquals("Bearer token123", headers["Authorization"])
+        assertFalse(headers.containsKey(""))
+        assertFalse(headers.containsKey("   "))
+    }
 }

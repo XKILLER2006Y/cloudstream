@@ -2113,10 +2113,17 @@ class GeneratorPlayer : FullScreenPlayer() {
         }
 
         val links = viewModel.state.sortLinks(currentQualityProfile)
+            .filter { it.link.first != null || it.link.second != null }
 
         val firstAvailableLink = links.firstOrNull { it.shouldUseLink && !com.lagradost.cloudstream3.network.GhostScanner.isDead(it.link.first?.url) }?.link
             ?: links.firstOrNull { it.shouldUseLink }?.link
+            ?: links.firstOrNull { !viewModel.state.erroredLinks.contains(it.link) }?.link
+            ?: links.firstOrNull()?.link
         if (firstAvailableLink == null) {
+            // Never terminate or trigger noLinksFound while links are still loading in background
+            if (viewModel.state.loading is Resource.Loading) {
+                return
+            }
             noLinksFound()
             return
         }
@@ -2246,47 +2253,68 @@ class GeneratorPlayer : FullScreenPlayer() {
         return (currentMeta as? ResultEpisode)?.tvType?.isLiveStream() != true
     }
 
-    private fun getNextLink(): DisplayLink? {
-        val links = viewModel.state.sortLinks(currentQualityProfile).filter { it.shouldUseLink }
-        if (links.isEmpty()) return null
+    private fun getNextLink(onlyUnerrored: Boolean = false): DisplayLink? {
+        val allSorted = viewModel.state.sortLinks(currentQualityProfile)
+            .filter { it.link.first != null || it.link.second != null }
+        val usableLinks = allSorted.filter { it.shouldUseLink }
+        val links = if (usableLinks.isNotEmpty()) usableLinks else allSorted
+        if (links.size <= 1) return null
         val currentIndex = links.indexOfFirst {
             it.link == currentSelectedLink ||
                     (it.link.first?.url != null && it.link.first?.url == currentSelectedLink?.first?.url)
         }
 
-        // Circular search prioritizing next healthy (non-dead) mirror
+        // 1. Circular search prioritizing next healthy (non-errored, non-dead) mirror
         for (offset in 1 until links.size) {
             val candidateIdx = (if (currentIndex >= 0) currentIndex + offset else offset) % links.size
             val candidate = links[candidateIdx]
+            val isErrored = viewModel.state.erroredLinks.contains(candidate.link)
             val url = candidate.link.first?.url
-            if (!com.lagradost.cloudstream3.network.GhostScanner.isDead(url)) {
+            val isDead = com.lagradost.cloudstream3.network.GhostScanner.isDead(url)
+            if (!isErrored && !isDead) {
                 return candidate
             }
         }
 
-        // Fallback to the next mirror even if unprobed or degraded
+        // 2. Fallback to un-errored mirror even if unprobed or slow
+        for (offset in 1 until links.size) {
+            val candidateIdx = (if (currentIndex >= 0) currentIndex + offset else offset) % links.size
+            val candidate = links[candidateIdx]
+            val isErrored = viewModel.state.erroredLinks.contains(candidate.link)
+            if (!isErrored) {
+                return candidate
+            }
+        }
+
+        if (onlyUnerrored) return null
+
+        // 3. Manual user override fallback: cycle to next mirror in list
         val fallbackIdx = (if (currentIndex >= 0) currentIndex + 1 else 0) % links.size
         return links[fallbackIdx]
     }
 
     override fun hasNextMirror(): Boolean {
-        return getNextLink() != null
+        return getNextLink(onlyUnerrored = true) != null
     }
 
     override fun nextMirror() {
-        val allSorted = viewModel.state.sortLinks(currentQualityProfile).filter { it.shouldUseLink }
-        if (allSorted.isEmpty()) {
+        val allSorted = viewModel.state.sortLinks(currentQualityProfile)
+            .filter { it.link.first != null || it.link.second != null }
+        val usable = allSorted.filter { it.shouldUseLink }
+        val links = if (usable.isNotEmpty()) usable else allSorted
+        if (links.isEmpty()) {
+            if (viewModel.state.loading is Resource.Loading) return
             noLinksFound()
             return
         }
-        if (allSorted.size == 1) {
+        if (links.size == 1) {
             showToast(R.string.player_no_alternate_mirrors)
             return
         }
 
-        val nextLink = getNextLink()
+        val nextLink = getNextLink(onlyUnerrored = false)
         if (nextLink == null) {
-            noLinksFound()
+            showToast(R.string.player_no_alternate_mirrors)
             return
         }
 

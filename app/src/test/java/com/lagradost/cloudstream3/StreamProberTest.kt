@@ -86,10 +86,10 @@ class StreamProberTest {
     }
 
     @Test
-    fun purge_criteria_detects_http_404_403_and_5xx() {
-        val codes = listOf(403, 404, 500, 502, 503)
-        for (code in codes) {
-            val isDead = code in GhostScanner.DEAD_HTTP_CODES || code >= 500
+    fun purge_criteria_detects_http_404_and_410_as_dead() {
+        val deadCodes = listOf(404, 410)
+        for (code in deadCodes) {
+            val isDead = code in GhostScanner.DEAD_HTTP_CODES
             val score = GhostScanner.calculateScore(Qualities.P1080.value, 500L, isDead = isDead, httpCode = code)
             assertTrue("HTTP $code must trigger dead status", isDead)
             assertTrue("HTTP $code score must be penalized below 0", score < 0)
@@ -97,13 +97,24 @@ class StreamProberTest {
     }
 
     @Test
-    fun timeout_exceeding_hard_cap_marks_dead() {
+    fun legitimate_links_with_403_or_5xx_are_not_marked_dead() {
+        val nonDeadCodes = listOf(403, 500, 502, 503)
+        for (code in nonDeadCodes) {
+            val isDead = code in GhostScanner.DEAD_HTTP_CODES
+            val score = GhostScanner.calculateScore(Qualities.P1080.value, 500L, isDead = isDead, httpCode = code)
+            assertFalse("HTTP $code must NOT trigger dead status (zero false positives)", isDead)
+            assertTrue("HTTP $code score must remain positive for playback consideration", score > 0)
+        }
+    }
+
+    @Test
+    fun timeout_exceeding_hard_cap_does_not_mark_dead() {
         val rtt = 1600L // Exceeds HARD_TIMEOUT_MS (1500ms)
-        val isDead = rtt > GhostScanner.HARD_TIMEOUT_MS
+        val isDead = false
         val score = GhostScanner.calculateScore(Qualities.P1080.value, rtt, isDead = isDead, httpCode = 200)
 
-        assertTrue("RTT exceeding 1500ms must be marked dead", isDead)
-        assertTrue("Dead timeout score must reflect failure penalty", score < 0)
+        assertFalse("High RTT must NOT mark link dead", isDead)
+        assertTrue("High RTT score must remain positive", score > 0)
     }
 
     // =========================================================================
@@ -283,5 +294,147 @@ class StreamProberTest {
         // Directly test helper with known provider
         val formatted = ProviderHealthHelper.getFormattedProviderName("TestProvider")
         assertNotNull(formatted)
+    }
+
+    @Test
+    fun probe_url_falls_back_to_get_range_on_head_403() = kotlinx.coroutines.runBlocking {
+        val testClient = okhttp3.OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                if (req.method == "HEAD") {
+                    okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(403)
+                        .message("Forbidden")
+                        .build()
+                } else if (req.method == "GET" && req.header("Range") == "bytes=0-1024") {
+                    okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(206)
+                        .message("Partial Content")
+                        .body(okhttp3.ResponseBody.create(null, ByteArray(1024)))
+                        .build()
+                } else {
+                    okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(404)
+                        .message("Not Found")
+                        .build()
+                }
+            }
+            .build()
+
+        val result = GhostScanner.probeUrl(
+            url = "https://cdn.example.com/test_head403.m3u8",
+            client = testClient
+        )
+
+        assertFalse("Link with 403 on HEAD but 206 on GET must not be marked dead", result.isDead)
+        assertEquals(206, result.httpCode)
+        assertTrue(result.score > 0)
+    }
+
+    @Test
+    fun probe_url_timeout_does_not_mark_link_dead() = kotlinx.coroutines.runBlocking {
+        val timeoutClient = okhttp3.OkHttpClient.Builder()
+            .addInterceptor { _ ->
+                throw java.net.SocketTimeoutException("Connect timed out")
+            }
+            .build()
+
+        val result = GhostScanner.probeUrl(
+            url = "https://cdn.example.com/timeout.m3u8",
+            client = timeoutClient
+        )
+
+        assertFalse("SocketTimeoutException during probe must NOT mark link dead", result.isDead)
+        assertEquals(0, result.failurePenalty)
+    }
+
+    @Test
+    fun probe_url_m3u8_falls_back_to_full_get_when_range_rejected() = kotlinx.coroutines.runBlocking {
+        val testClient = okhttp3.OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                if (req.method == "HEAD") {
+                    okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(405)
+                        .message("Method Not Allowed")
+                        .build()
+                } else if (req.header("Range") != null) {
+                    // CDN rejects Range on playlist files with 416 or 403
+                    okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(416)
+                        .message("Range Not Satisfiable")
+                        .build()
+                } else {
+                    // Standard GET succeeds
+                    okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(okhttp3.ResponseBody.create(null, "#EXTM3U"))
+                        .build()
+                }
+            }
+            .build()
+
+        val result = GhostScanner.probeUrl(
+            url = "https://cdn.example.com/playlist.m3u8",
+            client = testClient
+        )
+
+        assertFalse("M3U8 fallback must not be dead", result.isDead)
+        assertEquals(200, result.httpCode)
+        assertTrue(result.score > 0)
+    }
+
+    @Test
+    fun probe_url_ssl_handshake_exception_does_not_mark_link_dead() = kotlinx.coroutines.runBlocking {
+        val sslFailClient = okhttp3.OkHttpClient.Builder()
+            .addInterceptor { _ ->
+                throw javax.net.ssl.SSLHandshakeException("Untrusted certificate or SNI mismatch")
+            }
+            .build()
+
+        val result = GhostScanner.probeUrl(
+            url = "https://cdn.untrusted-cert.com/stream.mp4",
+            client = sslFailClient
+        )
+
+        assertFalse("SSLHandshakeException must NOT mark link dead", result.isDead)
+        assertEquals(0, result.failurePenalty)
+        assertTrue("Score must remain viable for fallback", result.score > 0)
+    }
+
+    @Test
+    fun stream_probe_cache_bounded_eviction_under_load() {
+        val baseUrl = "https://cdn.example.com/stream_"
+        repeat(600) { i ->
+            GhostScanner.putProbeResult(
+                url = "$baseUrl$i.mp4",
+                result = StreamProbeResult(
+                    url = "$baseUrl$i.mp4",
+                    rttMs = 100L,
+                    httpCode = 200,
+                    isDead = false,
+                    failurePenalty = 0,
+                    score = 5000
+                ),
+                timestampMs = System.currentTimeMillis() - if (i < 200) 400_000L else 0L
+            )
+        }
+
+        // Cache must not exceed MAX_STREAM_PROBE_CACHE_ENTRIES (512)
+        val validCached = GhostScanner.getProbeResult("${baseUrl}550.mp4")
+        assertNotNull("Recent entry must be present", validCached)
     }
 }

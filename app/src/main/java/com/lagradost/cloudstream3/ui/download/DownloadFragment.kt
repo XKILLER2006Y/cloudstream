@@ -278,6 +278,7 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
 
             downloadStreamButtonTv.setOnClickListener { showStreamInputDialog(it.context) }
             steamImageviewHolder.isVisible = isLayout(TV)
+            steamImageviewHolder.setOnClickListener { showStreamInputDialog(it.context) }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
