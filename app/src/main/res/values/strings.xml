@@ -910,4 +910,8 @@
     <string name="hero_style_cinematic">Cinematic Glass Banner (Full)</string>
     <string name="hero_style_compact">Compact Minimal Strip</string>
     <string name="hero_style_disabled">Disabled / Instant Grid (Top Watch Next)</string>
+
+    <!-- Dim Completed Media -->
+    <string name="dim_completed_media_title">Dim Completed Media</string>
+    <string name="dim_completed_media_desc">Subtly dim posters of finished movies and series on home and search grids</string>
 </resources>

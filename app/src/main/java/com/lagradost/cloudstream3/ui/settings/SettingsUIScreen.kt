@@ -26,6 +26,7 @@ import com.lagradost.cloudstream3.ui.clear
 import com.lagradost.cloudstream3.ui.home.HomeChildItemAdapter
 import com.lagradost.cloudstream3.ui.home.ParentItemAdapter
 import com.lagradost.cloudstream3.ui.search.SearchAdapter
+import com.lagradost.cloudstream3.ui.search.SearchResultBuilder
 import com.lagradost.cloudstream3.ui.settings.Globals.updateTv
 import com.lagradost.cloudstream3.utils.UIHelper.toPx
 import com.lagradost.cloudstream4.compose.TV
@@ -278,6 +279,20 @@ object SettingsUIScreen : SearchableSettings {
                                 }
                                 builder.show()
                             }
+                        }
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.ui.dimCompletedMedia,
+                        title = stringResource(R.string.dim_completed_media_title),
+                        subtitle = stringResource(R.string.dim_completed_media_desc),
+                        icon = painterResource(R.drawable.ic_baseline_check_24),
+                        onValueChanged = { newValue ->
+                            settings.ui.dimCompletedMedia.set(newValue)
+                            SearchResultBuilder.updateCache(activity)
+                            HomeChildItemAdapter.sharedPool.clear()
+                            ParentItemAdapter.sharedPool.clear()
+                            SearchAdapter.sharedPool.clear()
+                            return@SwitchPreference false
                         }
                     ),
                 )

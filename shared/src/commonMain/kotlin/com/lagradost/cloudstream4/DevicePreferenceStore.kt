@@ -79,6 +79,9 @@ class UIPreferences(preferences: PreferenceStore) {
     val heroCarouselStyle = preferences.getInt(
         "hero_carousel_style_key", 0
     )
+    val dimCompletedMedia = preferences.getBoolean(
+        "dim_completed_media_key", false
+    )
     val bottomTitle = preferences.getBoolean(
         "bottom_title_key", true
     )

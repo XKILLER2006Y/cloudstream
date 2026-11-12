@@ -19,6 +19,7 @@ import com.lagradost.cloudstream3.SearchQuality
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.isMovieType
 import com.lagradost.cloudstream3.syncproviders.SyncAPI
+import com.lagradost.cloudstream3.ui.WatchType
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.getNameFull
@@ -40,6 +41,7 @@ object SearchResultBuilder {
         for (k in context.resources.getStringArray(R.array.poster_ui_options_values)) {
             showCache[k] = settingsManager.getBoolean(k, showCache[k] ?: true)
         }
+        showCache["dim_completed_media_key"] = settingsManager.getBoolean("dim_completed_media_key", false)
     }
 
     @SuppressLint("StringFormatInvalid")
@@ -143,6 +145,16 @@ object SearchResultBuilder {
         cardText?.text = card.name
         cardText?.isVisible = showTitle
         cardView.isVisible = true
+
+        val dimCompleted = showCache["dim_completed_media_key"] ?: false
+        val targetId = card.id ?: (card.apiName + card.url).hashCode()
+        val isCompleted = DataStoreHelper.getResultWatchState(targetId) == WatchType.COMPLETED ||
+            (card as? DataStoreHelper.ResumeWatchingResult)?.let { rw ->
+                val pos = rw.watchPos?.fixVisual()
+                pos != null && pos.duration > 0 && (pos.position * 100 / pos.duration >= 90)
+            } == true
+        cardView.alpha = if (dimCompleted && isCompleted) 0.5f else 1.0f
+
         if (!card.posterUrl.isNullOrEmpty()) {
             cardView.loadImage(card.posterUrl, card.posterHeaders) {
                 error { getImageFromDrawable(itemView.context, R.drawable.default_cover) }
