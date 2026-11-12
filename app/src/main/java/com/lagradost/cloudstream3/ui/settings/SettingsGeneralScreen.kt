@@ -109,13 +109,8 @@ object SettingsGeneralScreen : SearchableSettings {
             )
         }
 
-        val default = AllLanguagesName to stringResource(R.string.all_languages_preference)
-        val languages = APIHolder.apis.withLock {
-            APIHolder.apis.map { api -> api.lang }.distinct()
-        }.sortedBy { fromTagToLanguageName(it) ?: it }
-
         return persistentListOf(
-            Preference.PreferenceGroup(title = stringResource(R.string.extension_language), preferenceItems = persistentListOf(
+            Preference.PreferenceGroup(title = stringResource(R.string.app_language), preferenceItems = persistentListOf(
                 Preference.PreferenceItem.ListPreference(
                     preference = settings.general.locale,
                     entries = appLanguages.associate { (name, code) -> (code to (name to code).nameNextToFlagEmoji()) },
@@ -128,30 +123,6 @@ object SettingsGeneralScreen : SearchableSettings {
                     },
                     subtitleProvider = { v, e -> e[v] ?: getCurrentLocale(LocalContext.current) }
                 ),
-                Preference.PreferenceItem.MultiSelectListPreference(
-                    title = stringResource(R.string.provider_lang_settings),
-                    icon = painterResource(R.drawable.plugin_lang),
-                    entries = mapOf(default) + languages.associateWith { lang ->
-                        (getNameNextToFlagEmoji(
-                            lang
-                        ) ?: lang)
-                    },
-                    preference = settings.provider.extensionLanguages
-                ),
-                Preference.PreferenceItem.MultiSelectListPreference(
-                    title = stringResource(R.string.preferred_media_settings),
-                    icon = painterResource(R.drawable.movie_edit_24px),
-                    preference = settings.provider.preferredMedia,
-                    entries = TvType.entries.filter { it != TvType.AnimeMovie }.associate {
-                        it.ordinal.toString() to stringResource(it.toStringRes())
-                    }.toPersistentMap(), onValueChanged = { diff ->
-                        if(diff.contains(TvType.Movie.ordinal.toString())) {
-                            settings.provider.preferredMedia.set(diff + TvType.AnimeMovie.ordinal.toString())
-                        } else {
-                            settings.provider.preferredMedia.set(diff - TvType.AnimeMovie.ordinal.toString())
-                        }
-                        return@MultiSelectListPreference false
-                    }),
             )),
 
             Preference.PreferenceGroup(

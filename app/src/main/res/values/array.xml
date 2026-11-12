@@ -444,4 +444,15 @@
         <item>VISCII</item>
         <item>Windows-1258</item>
     </string-array>
+
+    <string-array name="hero_carousel_style_entries">
+        <item>@string/hero_style_cinematic</item>
+        <item>@string/hero_style_compact</item>
+        <item>@string/hero_style_disabled</item>
+    </string-array>
+    <integer-array name="hero_carousel_style_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </integer-array>
 </resources>

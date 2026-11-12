@@ -63,7 +63,9 @@ import com.lagradost.cloudstream3.utils.UIHelper.fixPaddingStatusbarMargin
 import com.lagradost.cloudstream3.utils.UIHelper.fixPaddingStatusbarView
 import com.lagradost.cloudstream3.utils.UIHelper.populateChips
 import androidx.core.graphics.toColorInt
+import androidx.preference.PreferenceManager
 import com.lagradost.cloudstream3.ui.setRecycledViewPool
+import com.lagradost.cloudstream3.utils.UIHelper.toPx
 
 class HomeParentItemAdapterPreview(
     private val viewModel: HomeViewModel,
@@ -700,36 +702,90 @@ class HomeParentItemAdapterPreview(
                 }
             } else fixPaddingStatusbarView(homeNonePadding)
 
+            val heroStyle = runCatching {
+                PreferenceManager.getDefaultSharedPreferences(itemView.context)
+                    .getInt("hero_carousel_style_key", 0)
+            }.getOrDefault(0)
+
             when (preview) {
                 is Resource.Success -> {
                     homePreviewShimmer?.stopShimmer()
                     homePreviewShimmer?.isGone = true
                     previewAdapter.submitList(preview.value.second)
                     previewAdapter.hasMoreItems = preview.value.first
-                    previewViewpager.isVisible = true
-                    previewViewpagerText.isVisible = true
-                    alternativeAccountPadding?.isVisible = false
-                    (binding as? FragmentHomeHeadTvBinding)?.apply {
-                        homePreviewInfoBtt.isVisible = true
-                    }
-                    (binding as? FragmentHomeHeadBinding)?.apply {
-                        homePreviewTitleHolder.isVisible = true
-                    }
-                    // Explicitly bind the current item to ensure instant loading
-                    val currentPos = previewViewpager.currentItem
-                    val item = preview.value.second.getOrNull(currentPos)
-                    if (item != null) {
-                        onSelect(item, currentPos)
+
+                    if (heroStyle == 2) {
+                        previewViewpager.isVisible = false
+                        previewViewpagerText.isVisible = false
+                        alternativeAccountPadding?.isVisible = true
+                        (binding as? FragmentHomeHeadTvBinding)?.apply {
+                            homePreviewInfoBtt.isVisible = false
+                        }
+                    } else {
+                        val heightPx = if (heroStyle == 1) 300.toPx else 500.toPx
+                        previewViewpagerText.apply {
+                            val params = layoutParams
+                            if (params != null && params.height != heightPx) {
+                                params.height = heightPx
+                                layoutParams = params
+                            }
+                        }
+                        (binding as? FragmentHomeHeadTvBinding)?.apply {
+                            val tvHeightPx = if (heroStyle == 1) 260.toPx else 400.toPx
+                            val params = homePreviewInfoBtt.layoutParams
+                            if (params != null && params.height != tvHeightPx) {
+                                params.height = tvHeightPx
+                                homePreviewInfoBtt.layoutParams = params
+                            }
+                            homePreviewInfoBtt.isVisible = true
+                        }
+                        previewViewpager.isVisible = true
+                        previewViewpagerText.isVisible = true
+                        alternativeAccountPadding?.isVisible = false
+                        (binding as? FragmentHomeHeadBinding)?.apply {
+                            homePreviewTitleHolder.isVisible = true
+                        }
+                        // Explicitly bind the current item to ensure instant loading
+                        val currentPos = previewViewpager.currentItem
+                        val item = preview.value.second.getOrNull(currentPos)
+                        if (item != null) {
+                            onSelect(item, currentPos)
+                        }
                     }
                 }
 
                 is Resource.Loading -> {
-                    previewAdapter.submitList(listOf())
-                    previewViewpager.setCurrentItem(0, false)
-                    previewViewpager.isInvisible = true
-                    previewViewpagerText.isVisible = true
-                    alternativeAccountPadding?.isVisible = false
-                    resetPreviewDetails()
+                    if (heroStyle == 2) {
+                        previewViewpager.isVisible = false
+                        previewViewpagerText.isVisible = false
+                        alternativeAccountPadding?.isVisible = true
+                        (binding as? FragmentHomeHeadTvBinding)?.apply {
+                            homePreviewInfoBtt.isVisible = false
+                        }
+                    } else {
+                        val heightPx = if (heroStyle == 1) 300.toPx else 500.toPx
+                        previewViewpagerText.apply {
+                            val params = layoutParams
+                            if (params != null && params.height != heightPx) {
+                                params.height = heightPx
+                                layoutParams = params
+                            }
+                        }
+                        (binding as? FragmentHomeHeadTvBinding)?.apply {
+                            val tvHeightPx = if (heroStyle == 1) 260.toPx else 400.toPx
+                            val params = homePreviewInfoBtt.layoutParams
+                            if (params != null && params.height != tvHeightPx) {
+                                params.height = tvHeightPx
+                                homePreviewInfoBtt.layoutParams = params
+                            }
+                        }
+                        previewAdapter.submitList(listOf())
+                        previewViewpager.setCurrentItem(0, false)
+                        previewViewpager.isInvisible = true
+                        previewViewpagerText.isVisible = true
+                        alternativeAccountPadding?.isVisible = false
+                        resetPreviewDetails()
+                    }
                 }
 
                 else -> {

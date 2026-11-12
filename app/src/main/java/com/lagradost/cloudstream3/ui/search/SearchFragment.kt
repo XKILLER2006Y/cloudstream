@@ -77,6 +77,7 @@ import com.lagradost.cloudstream3.utils.DataStoreHelper.currentAccount
 import com.lagradost.cloudstream3.utils.SubtitleHelper
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.attachBackPressedCallback
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.detachBackPressedCallback
+import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
@@ -216,6 +217,13 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         binding.voiceSearch.nextFocusDownId = searchDownTarget
     }
 
+    private fun updateFilterBadge() {
+        val ctx = context ?: return
+        val isFiltered = selectedApis.isNotEmpty()
+        val tint = ctx.colorFromAttribute(if (isFiltered) R.attr.colorPrimary else R.attr.textColor)
+        binding?.searchFilter?.setColorFilter(tint)
+    }
+
     /**
      * Will filter all providers by preferred media and selectedSearchTypes.
      * If that results in no available providers then only filter
@@ -340,6 +348,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             binding.mainSearch.findViewById<ImageView>(androidx.appcompat.R.id.search_close_btn)
 
         selectedApis = DataStoreHelper.searchPreferenceProviders.toMutableSet()
+        updateFilterBadge()
 
         binding.searchFilter.setOnClickListener { searchView ->
             searchView?.context?.let { ctx ->
@@ -453,6 +462,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                     dialog.setOnDismissListener {
                         DataStoreHelper.searchPreferenceProviders = currentSelectedApis.toList()
                         selectedApis = currentSelectedApis
+                        updateFilterBadge()
 
                         // run search when dialog is close
                         if (previousSelectedApis != selectedApis.toSet() || previousSelectedSearchTypes != selectedSearchTypes.toSet()) {

@@ -159,6 +159,21 @@ object SettingsUIScreen : SearchableSettings {
                             }
                             return@ListPreference false
                         }),
+                    Preference.PreferenceItem.ListPreference(
+                        preference = settings.ui.heroCarouselStyle,
+                        icon = painterResource(R.drawable.aspect_ratio_24px),
+                        title = stringResource(R.string.hero_carousel_style_title),
+                        subtitle = stringResource(R.string.hero_carousel_style_desc),
+                        entries = integerArrayResource(R.array.hero_carousel_style_values).zip(
+                            stringArrayResource(R.array.hero_carousel_style_entries)
+                        ).toMap().toPersistentMap(),
+                        onValueChanged = { newValue ->
+                            settings.ui.heroCarouselStyle.set(newValue)
+                            safe {
+                                activity?.recreate()
+                            }
+                            return@ListPreference false
+                        }),
                 )
             ),
 

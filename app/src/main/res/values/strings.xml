@@ -903,4 +903,11 @@
     <string name="reconnect_channel">Reconnect channel</string>
     <string name="reconnecting_live">Reconnecting live channel…</string>
     <string name="live_recents_provider_missing">The provider for this channel is not available</string>
+
+    <!-- Home Hero Carousel Style -->
+    <string name="hero_carousel_style_title">Hero Banner Style</string>
+    <string name="hero_carousel_style_desc">Customize the size and appearance of the home screen featured banner</string>
+    <string name="hero_style_cinematic">Cinematic Glass Banner (Full)</string>
+    <string name="hero_style_compact">Compact Minimal Strip</string>
+    <string name="hero_style_disabled">Disabled / Instant Grid (Top Watch Next)</string>
 </resources>
