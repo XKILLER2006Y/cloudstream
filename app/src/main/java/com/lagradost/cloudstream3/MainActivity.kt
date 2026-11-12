@@ -108,6 +108,7 @@ import com.lagradost.cloudstream3.ui.SyncWatchType
 import com.lagradost.cloudstream3.ui.WatchType
 import com.lagradost.cloudstream3.ui.account.AccountHelper.showAccountSelectLinear
 import com.lagradost.cloudstream3.ui.download.DOWNLOAD_NAVIGATE_TO
+import com.lagradost.cloudstream3.ui.home.HomeFragment
 import com.lagradost.cloudstream3.ui.home.HomeViewModel
 import com.lagradost.cloudstream3.ui.library.LibraryViewModel
 import com.lagradost.cloudstream3.ui.player.BasicLink
@@ -116,6 +117,7 @@ import com.lagradost.cloudstream3.ui.player.LinkGenerator
 import com.lagradost.cloudstream3.ui.result.LinearListLayout
 import com.lagradost.cloudstream3.ui.result.ResultViewModel2
 import com.lagradost.cloudstream3.ui.result.START_ACTION_RESUME_LATEST
+import com.lagradost.cloudstream3.ui.result.getId
 import com.lagradost.cloudstream3.ui.result.SyncViewModel
 import com.lagradost.cloudstream3.ui.search.SearchFragment
 import com.lagradost.cloudstream3.ui.search.SearchResultBuilder
@@ -1673,6 +1675,26 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                                         .show()
                                 }
                             }
+
+                        resultviewPreviewPlay.setOnClickListener {
+                            val target = lastPopup ?: return@setOnClickListener
+                            viewModel.clear()
+                            hidePreviewPopupDialog()
+                            loadSearchResult(target, START_ACTION_RESUME_LATEST)
+                        }
+
+                        resultviewPreviewHide.setOnClickListener {
+                            val target = lastPopup ?: return@setOnClickListener
+                            val targetId = target.id ?: (target.apiName + target.url).hashCode()
+                            DataStoreHelper.setMediaHidden(targetId, true)
+                            DataStoreHelper.removeLastWatched(targetId)
+                            val title = resource.value.title.ifEmpty { target.name }
+                            showToast(getString(R.string.hidden_from_home, title), Toast.LENGTH_SHORT)
+                            viewModel.clear()
+                            hidePreviewPopupDialog()
+                            ViewModelProvider(this@MainActivity)[HomeViewModel::class.java]
+                                .loadAndCancel(DataStoreHelper.currentHomePage, false)
+                        }
 
                         resultviewPreviewMoreInfo.setOnClickListener {
                             viewModel.clear()

@@ -240,6 +240,31 @@ object SettingsUIScreen : SearchableSettings {
                             stringArrayResource(R.array.confirm_exit)
                         ).toMap()
                     ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(R.string.hidden_content_title),
+                        subtitle = stringResource(R.string.hidden_content_summary),
+                        icon = painterResource(R.drawable.visibility_off_24px),
+                        onClick = {
+                            val act = activity ?: return@TextPreference
+                            val hiddenCount = com.lagradost.cloudstream3.utils.DataStoreHelper.getAllHiddenMediaIds().size
+                            if (hiddenCount == 0) {
+                                com.lagradost.cloudstream3.CommonActivity.showToast(R.string.no_hidden_content)
+                            } else {
+                                val builder = androidx.appcompat.app.AlertDialog.Builder(act, R.style.AlertDialogCustom)
+                                builder.setTitle(R.string.hidden_content_title)
+                                builder.setMessage(act.getString(R.string.hidden_content_dialog_msg, hiddenCount))
+                                builder.setPositiveButton(R.string.restore_all_hidden) { dialog, _ ->
+                                    com.lagradost.cloudstream3.utils.DataStoreHelper.clearAllHiddenMedia()
+                                    com.lagradost.cloudstream3.CommonActivity.showToast(R.string.hidden_content_restored)
+                                    dialog.dismiss()
+                                }
+                                builder.setNegativeButton(android.R.string.cancel) { dialog, _ ->
+                                    dialog.dismiss()
+                                }
+                                builder.show()
+                            }
+                        }
+                    ),
                 )
             ),
 

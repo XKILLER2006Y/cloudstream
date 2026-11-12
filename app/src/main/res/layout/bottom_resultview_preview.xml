@@ -84,6 +84,20 @@
                         android:src="@drawable/ic_baseline_favorite_border_24"
                         app:tint="?attr/textColor" />
 
+                    <ImageView
+                        android:id="@+id/resultview_preview_hide"
+                        android:layout_width="25dp"
+                        android:layout_height="25dp"
+                        android:layout_gravity="end|center_vertical"
+
+                        android:layout_margin="5dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/hide_from_home"
+                        android:elevation="10dp"
+                        android:nextFocusDown="@id/resultview_preview_bookmark"
+                        android:src="@drawable/visibility_off_24px"
+                        app:tint="?attr/textColor" />
+
                 </LinearLayout>
 
                 <com.lagradost.cloudstream3.widget.FlowLayout
@@ -154,31 +168,44 @@
             android:padding="7dp">
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/resultview_preview_play"
+                style="@style/WhiteButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="4dp"
+                android:nextFocusRight="@id/resultview_preview_bookmark"
+                android:nextFocusUp="@id/resultview_preview_favorite"
+                android:text="@string/play"
+                app:icon="@drawable/play_arrow_24px"
+                tools:visibility="visible" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/resultview_preview_bookmark"
                 style="@style/BlackButton"
-                android:layout_width="50dp"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
-
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:nextFocusLeft="@id/resultview_preview_play"
                 android:nextFocusRight="@id/resultview_preview_more_info"
-
                 android:nextFocusUp="@id/resultview_preview_favorite"
                 app:icon="@drawable/ic_baseline_bookmark_24"
                 tools:text="Bookmark"
-
                 tools:visibility="visible" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/resultview_preview_more_info"
-                style="@style/WhiteButton"
-                android:layout_width="50dp"
+                style="@style/BlackButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
-
+                android:layout_marginStart="4dp"
                 android:nextFocusLeft="@id/resultview_preview_bookmark"
-
                 android:nextFocusUp="@id/resultview_preview_favorite"
                 android:text="@string/home_more_info"
                 app:icon="@drawable/ic_baseline_open_in_new_24"
-
                 tools:visibility="visible" />
         </LinearLayout>
     </LinearLayout>

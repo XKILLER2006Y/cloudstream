@@ -920,6 +920,52 @@ object DataStoreHelper {
     var pinnedProviders: Array<String>
         get() = getKey<Array<String>>(USER_PINNED_PROVIDERS) ?: emptyArray<String>()
         set(value) = setKey(USER_PINNED_PROVIDERS, value)
+
+    const val HIDDEN_MEDIA_FOLDER = "hidden_media_items"
+
+    private var hiddenMediaCache: MutableSet<Int>? = null
+
+    fun hasAnyHiddenMedia(): Boolean {
+        return getHiddenMediaCache().isNotEmpty()
+    }
+
+    private fun getHiddenMediaCache(): MutableSet<Int> {
+        return hiddenMediaCache ?: run {
+            val loaded = (getKeys("$currentAccount/$HIDDEN_MEDIA_FOLDER/") ?: getKeys("$HIDDEN_MEDIA_FOLDER/"))
+                ?.mapNotNull { it.substringAfterLast('/').toIntOrNull() }
+                ?.toMutableSet() ?: mutableSetOf()
+            hiddenMediaCache = loaded
+            loaded
+        }
+    }
+
+    fun isMediaHidden(id: Int?): Boolean {
+        if (id == null) return false
+        return getHiddenMediaCache().contains(id)
+    }
+
+    fun setMediaHidden(id: Int?, hidden: Boolean) {
+        if (id == null) return
+        val key = "$currentAccount/$HIDDEN_MEDIA_FOLDER/$id"
+        if (hidden) {
+            setKey(key, true)
+            getHiddenMediaCache().add(id)
+        } else {
+            removeKey(key)
+            removeKey("$HIDDEN_MEDIA_FOLDER/$id")
+            getHiddenMediaCache().remove(id)
+        }
+    }
+
+    fun clearAllHiddenMedia() {
+        removeKeys("$currentAccount/$HIDDEN_MEDIA_FOLDER")
+        removeKeys(HIDDEN_MEDIA_FOLDER)
+        hiddenMediaCache?.clear()
+    }
+
+    fun getAllHiddenMediaIds(): Set<Int> {
+        return getHiddenMediaCache()
+    }
 }
 
 fun DataStoreHelper.LiveRecent.toResultEpisode(): ResultEpisode = ResultEpisode(

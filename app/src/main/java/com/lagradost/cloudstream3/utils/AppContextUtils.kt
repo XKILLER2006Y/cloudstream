@@ -81,6 +81,7 @@ import com.lagradost.cloudstream3.ui.settings.extensions.PluginsFragment
 import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.Coroutines.main
+import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getAllResumeStateIds
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getLastWatched
 import com.lagradost.cloudstream3.utils.FillerEpisodeCheck.toClassDir
@@ -513,21 +514,20 @@ object AppContextUtils {
     }
 
     fun Context.filterHomePageListByFilmQuality(data: HomePageList): HomePageList {
-        // Filter results omitting entries with certain quality
+        // Filter results omitting entries with certain quality or hidden by user
         if (data.list.isNotEmpty()) {
-            val filteredSearchQuality = AppSettings(this).ui.filterQuality.get() /*PreferenceManager.getDefaultSharedPreferences(this)
-                ?.getStringSet(getString(R.string.pref_filter_search_quality_key), setOf())
-                ?.mapNotNull { entry ->
-                    entry.toIntOrNull() ?: return@mapNotNull null
-                } ?: listOf()*/
-            if (filteredSearchQuality.isNotEmpty()) {
+            val filteredSearchQuality = AppSettings(this).ui.filterQuality.get()
+            val hasQualityFilter = filteredSearchQuality.isNotEmpty()
+            val hasHidden = DataStoreHelper.hasAnyHiddenMedia()
+
+            if (hasQualityFilter || hasHidden) {
                 return HomePageList(
                     name = data.name,
                     isHorizontalImages = data.isHorizontalImages,
                     list = data.list.filter { item ->
-                        val searchQualVal = item.quality //?.ordinal ?: -1
-                        //Log.i("filterSearch", "QuickSearch item => ${item.toJson()}")
-                        !filteredSearchQuality.contains(searchQualVal)
+                        val qualityPass = !hasQualityFilter || !filteredSearchQuality.contains(item.quality)
+                        val hiddenPass = !hasHidden || !DataStoreHelper.isMediaHidden(item.id ?: (item.apiName + item.url).hashCode())
+                        qualityPass && hiddenPass
                     }
                 )
             }

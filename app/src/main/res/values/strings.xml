@@ -155,6 +155,14 @@
     <string name="pref_category_subtitles_audio">Subtitles &amp; Audio</string>
     <string name="preferred_audio_language_title">Preferred Audio Language</string>
     <string name="preferred_audio_language_summary">Automatically select this audio track language when available</string>
+    <string name="hide_from_home">Hide from Home</string>
+    <string name="hidden_from_home">%s hidden from recommendations</string>
+    <string name="hidden_content_title">Hidden Content</string>
+    <string name="hidden_content_summary">Manage titles hidden from Home</string>
+    <string name="restore_all_hidden">Restore all</string>
+    <string name="no_hidden_content">No hidden titles</string>
+    <string name="hidden_content_restored">All hidden titles restored</string>
+    <string name="hidden_content_dialog_msg">You currently have %d title(s) hidden from Home and recommendations. Would you like to restore them?</string>
     <string name="player_subtitles_settings">Subtitles</string>
     <string name="player_subtitles_settings_des">Player subtitles settings</string>
     <string name="chromecast_subtitles_settings">Chromecast Subtitles</string>

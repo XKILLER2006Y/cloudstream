@@ -86,8 +86,24 @@
                         android:contentDescription="@string/favorite"
                         android:elevation="10dp"
                         android:nextFocusLeft="@id/resultview_preview_subscribe"
-                        android:nextFocusDown="@id/resultview_preview_bookmark"
+                        android:nextFocusRight="@id/resultview_preview_hide"
+                        android:nextFocusDown="@id/resultview_preview_play"
                         android:src="@drawable/ic_baseline_favorite_border_24"
+                        app:tint="?attr/textColor" />
+
+                    <ImageView
+                        android:id="@+id/resultview_preview_hide"
+                        android:layout_width="25dp"
+                        android:layout_height="25dp"
+                        android:layout_gravity="end|center_vertical"
+
+                        android:layout_margin="5dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/hide_from_home"
+                        android:elevation="10dp"
+                        android:nextFocusLeft="@id/resultview_preview_favorite"
+                        android:nextFocusDown="@id/resultview_preview_play"
+                        android:src="@drawable/visibility_off_24px"
                         app:tint="?attr/textColor" />
 
                 </LinearLayout>
@@ -157,8 +173,20 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-
             android:layout_margin="10dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/resultview_preview_play"
+                style="@style/WhiteButton"
+                android:layout_width="match_parent"
+                android:layout_marginBottom="10dp"
+                android:layout_weight="1"
+                android:nextFocusUp="@id/resultview_preview_favorite"
+                android:nextFocusDown="@id/resultview_preview_bookmark"
+                android:text="@string/play"
+                app:icon="@drawable/play_arrow_24px">
+                <requestFocus />
+            </com.google.android.material.button.MaterialButton>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/resultview_preview_bookmark"
@@ -166,18 +194,14 @@
                 android:layout_width="match_parent"
                 android:layout_marginBottom="10dp"
                 android:layout_weight="1"
-                android:nextFocusUp="@id/resultview_preview_favorite"
+                android:nextFocusUp="@id/resultview_preview_play"
                 android:nextFocusDown="@id/resultview_preview_more_info"
-
                 app:icon="@drawable/ic_baseline_bookmark_24"
-                tools:text="Bookmark">
-
-                <requestFocus />
-            </com.google.android.material.button.MaterialButton>
+                tools:text="Bookmark" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/resultview_preview_more_info"
-                style="@style/WhiteButton"
+                style="@style/BlackButton"
                 android:layout_width="match_parent"
                 android:layout_weight="1"
                 android:nextFocusUp="@id/resultview_preview_bookmark"

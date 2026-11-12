@@ -161,7 +161,10 @@ class HomeViewModel : ViewModel() {
             }
         }
         resumeWatchingResult?.let {
-            _resumeWatching.postValue(it)
+            val nonHidden = if (DataStoreHelper.hasAnyHiddenMedia()) {
+                it.filterNot { item -> DataStoreHelper.isMediaHidden(item.id ?: (item.apiName + item.url).hashCode()) }
+            } else it
+            _resumeWatching.postValue(nonHidden)
         }
     }
 
