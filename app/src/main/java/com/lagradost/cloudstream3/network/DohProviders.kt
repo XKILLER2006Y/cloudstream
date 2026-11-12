@@ -100,30 +100,6 @@ class ResilientDnsResolver(
 
             return false
         }
-
-        /**
-         * Fast numeric IP check. Validates if host string is already an IPv4 or IPv6 literal,
-         * bypassing DoH queries and preventing UnresolvedAddressException on IP endpoints.
-         */
-        fun isNumericIpAddress(host: String): Boolean {
-            if (host.contains(':')) {
-                val clean = host.removePrefix("[").removeSuffix("]")
-                if (clean == "::1" || clean == "::") return true
-                return try {
-                    val addr = InetAddress.getByName(clean)
-                    addr is java.net.Inet6Address
-                } catch (_: Throwable) {
-                    clean.length >= 2 && clean.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' || it == ':' }
-                }
-            }
-            val parts = host.split('.')
-            if (parts.size == 4) {
-                return parts.all { part ->
-                    part.isNotEmpty() && part.all(Char::isDigit) && (part.toIntOrNull() ?: 256) in 0..255
-                }
-            }
-            return false
-        }
     }
 
     private val cache = ConcurrentHashMap<String, CachedDnsRecord>()
@@ -148,31 +124,7 @@ class ResilientDnsResolver(
     }
 
     override fun lookup(hostname: String): List<InetAddress> {
-        val lowerHost = hostname.lowercase().trim()
-        if (lowerHost.isBlank()) {
-            throw UnknownHostException("ResilientDns: Hostname is empty or blank")
-        }
-
-        // Fast-path: If hostname is already an IP address literal, resolve directly without querying DoH
-        if (isNumericIpAddress(lowerHost)) {
-            try {
-                val clean = lowerHost.removePrefix("[").removeSuffix("]")
-                val ip = try {
-                    InetAddress.getByName(clean)
-                } catch (_: Throwable) {
-                    if (clean == "::1") {
-                        InetAddress.getByAddress(clean, ByteArray(16).apply { this[15] = 1 })
-                    } else if (clean == "::") {
-                        InetAddress.getByAddress(clean, ByteArray(16))
-                    } else {
-                        throw UnknownHostException("Invalid IP literal: $clean")
-                    }
-                }
-                return listOf(ip)
-            } catch (_: Throwable) {
-                // If it failed to parse as IP literal, fall through to resolution
-            }
-        }
+        val lowerHost = hostname.lowercase()
 
         // 1. Hot-Path L1 Cache (Zero temporary wrapper allocations on hit)
         val cached = cache[lowerHost]
@@ -195,7 +147,7 @@ class ResilientDnsResolver(
             }
         }
 
-        var lastException: Throwable? = null
+        var lastException: Exception? = null
 
         // 2. Query Multi-Tier Upstream Providers
         for (upstream in upstreams) {
@@ -206,8 +158,8 @@ class ResilientDnsResolver(
                     cache[lowerHost] = CachedDnsRecord(sanitized, now + clampedTtlMs)
                     return sanitized
                 }
-            } catch (t: Throwable) {
-                lastException = t
+            } catch (e: Exception) {
+                lastException = e
             }
         }
 
@@ -219,13 +171,11 @@ class ResilientDnsResolver(
                 cache[lowerHost] = CachedDnsRecord(sanitized, now + clampedTtlMs)
                 return sanitized
             }
-        } catch (t: Throwable) {
-            lastException = t
+        } catch (e: Exception) {
+            lastException = e
         }
 
-        val uhe = UnknownHostException("ResilientDns: Unable to resolve hostname $hostname across all DoH tiers")
-        lastException?.let { uhe.initCause(it) }
-        throw uhe
+        throw lastException ?: UnknownHostException("ResilientDns: Unable to resolve hostname $hostname across all DoH tiers")
     }
 }
 
@@ -233,23 +183,14 @@ class ResilientDnsResolver(
  * Lazy factory for bootstrap DoH clients and upstream resolvers.
  */
 object UpstreamDnsFactory {
-    val bootstrapClient: OkHttpClient by lazy {
-        ensureSecurityProviders()
+    private val bootstrapClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(3000, TimeUnit.MILLISECONDS)
-            .readTimeout(3000, TimeUnit.MILLISECONDS)
-            .writeTimeout(3000, TimeUnit.MILLISECONDS)
+            .connectTimeout(1500, TimeUnit.MILLISECONDS)
+            .readTimeout(1500, TimeUnit.MILLISECONDS)
+            .writeTimeout(1500, TimeUnit.MILLISECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
-            .connectionPool(sharedConnectionPool)
-            .connectionSpecs(
-                listOf(
-                    okhttp3.ConnectionSpec.MODERN_TLS,
-                    okhttp3.ConnectionSpec.COMPATIBLE_TLS,
-                    okhttp3.ConnectionSpec.CLEARTEXT
-                )
-            )
             .build()
     }
 
@@ -328,21 +269,16 @@ class AutoFallbackDns(
 }
 
 fun OkHttpClient.Builder.addGenericDns(url: String, ips: List<String>): OkHttpClient.Builder {
+    val bootstrap = OkHttpClient.Builder()
+        .connectTimeout(1500, TimeUnit.MILLISECONDS)
+        .readTimeout(1500, TimeUnit.MILLISECONDS)
+        .build()
     val doh = DnsOverHttps
         .Builder()
-        .client(UpstreamDnsFactory.bootstrapClient)
+        .client(bootstrap)
         .url(url.toHttpUrl())
         .bootstrapDnsHosts(
-            ips.mapNotNull { ip ->
-                try {
-                    InetAddress.getByName(ip)
-                } catch (_: Throwable) {
-                    null
-                }
-            }.let { list ->
-                val v4 = list.filterIsInstance<Inet4Address>()
-                if (v4.isNotEmpty()) v4 else list
-            }
+            ips.map { InetAddress.getByName(it) }
         )
         .build()
     return dns(UpstreamDnsFactory.createResolverForPrimary(doh))

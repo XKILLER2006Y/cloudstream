@@ -8,7 +8,6 @@ import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
 import com.lagradost.cloudstream3.utils.AppContextUtils.html
 import com.lagradost.cloudstream3.utils.ExtractorLink
-import com.lagradost.cloudstream3.utils.ExtractorLinkPlayList
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -86,7 +85,7 @@ class RepoLinkGenerator(
 
             // call all callbacks
             currentCache.linkCache.forEach { link ->
-                currentLinksUrls.add(getLinkDedupKey(link))
+                currentLinksUrls.add(link.url)
                 if (sourceTypes.contains(link.type)) {
                     callback(link to null)
                 }
@@ -135,12 +134,7 @@ class RepoLinkGenerator(
             },
             callback = { link ->
                 Log.d(TAG, "Loaded ExtractorLink: $link")
-                val isValidLink = if (link is ExtractorLinkPlayList) {
-                    link.playlist.isNotEmpty() && link.playlist.all { it.url.isNotBlank() }
-                } else {
-                    link.url.isNotBlank()
-                }
-                if (!isValidLink || !currentLinksUrls.add(getLinkDedupKey(link))) {
+                if (link.url.isBlank() || !currentLinksUrls.add(link.url)) {
                     return@loadLinks
                 }
 
@@ -163,13 +157,5 @@ class RepoLinkGenerator(
         }
 
         return result
-    }
-
-    private fun getLinkDedupKey(link: ExtractorLink): String {
-        return if (link is ExtractorLinkPlayList) {
-            "playlist:${link.source}|${link.name}|${link.playlist.joinToString(";") { "${it.url}:${it.durationUs}" }}"
-        } else {
-            "${link.source}|${link.name}|${link.url}|${link.quality}|${link.type}"
-        }
     }
 }

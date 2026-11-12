@@ -63,13 +63,12 @@ object GhostScanner {
     private const val GHOST_SCANNER_FOLDER = "ghost_scanner_health_v1"
     private val healthCache = ConcurrentHashMap<String, ProviderHealth>()
 
-    const val PROBE_TIMEOUT_MS = 2500L
+    const val PROBE_TIMEOUT_MS = 1200L
     const val HARD_TIMEOUT_MS = 1500L
     const val HTTP_FAILURE_PENALTY = 100_000
     const val PROBE_CACHE_TTL_MS = 300_000L // 5 minutes
-    const val MAX_STREAM_PROBE_CACHE_ENTRIES = 512
 
-    val DEAD_HTTP_CODES = setOf(404, 410)
+    val DEAD_HTTP_CODES = setOf(403, 404)
 
     private val streamProbeCache = ConcurrentHashMap<String, CachedStreamProbe>()
     private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -96,21 +95,11 @@ object GhostScanner {
     suspend fun pingProvider(api: MainAPI): ProviderHealth = withContext(Dispatchers.IO) {
         val start = System.currentTimeMillis()
         try {
-            val response = try {
-                app.get(
-                    url = api.mainUrl,
-                    timeout = 5000L,
-                    verify = true
-                )
-            } catch (_: javax.net.ssl.SSLException) {
-                // If primary SSL verification fails (e.g. self-signed or expired intermediate),
-                // fall back to insecureApp before declaring the provider dead
-                com.lagradost.cloudstream3.insecureApp.get(
-                    url = api.mainUrl,
-                    timeout = 5000L,
-                    verify = false
-                )
-            }
+            val response = app.get(
+                url = api.mainUrl,
+                timeout = 5000L,
+                verify = true
+            )
             val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
             val isSuccess = response.code in 200..399
 
@@ -240,13 +229,7 @@ object GhostScanner {
      */
     fun calculateScore(quality: Int?, rttMs: Long, isDead: Boolean, httpCode: Int): Int {
         val resolutionWeight = getResolutionWeight(quality)
-        val penalty = when {
-            isDead -> HTTP_FAILURE_PENALTY
-            httpCode in 200..399 -> 0
-            httpCode == -1 -> 500 // Soft penalty for network error/timeout
-            httpCode == 403 -> 1_000 // Soft penalty for access restricted probe
-            else -> 1_500 // Soft penalty for 5xx/other non-200 codes
-        }
+        val penalty = if (isDead) HTTP_FAILURE_PENALTY else 0
         val safeRtt = if (rttMs > 0) rttMs.coerceAtMost(HARD_TIMEOUT_MS).toInt() else 1200
         return (resolutionWeight * 1000) - safeRtt - penalty
     }
@@ -273,19 +256,6 @@ object GhostScanner {
     }
 
     fun putProbeResult(url: String, result: StreamProbeResult, timestampMs: Long = System.currentTimeMillis()) {
-        if (streamProbeCache.size > MAX_STREAM_PROBE_CACHE_ENTRIES) {
-            val now = System.currentTimeMillis()
-            val iterator = streamProbeCache.entries.iterator()
-            while (iterator.hasNext()) {
-                val entry = iterator.next()
-                if (now - entry.value.timestampMs > PROBE_CACHE_TTL_MS) {
-                    iterator.remove()
-                }
-            }
-            if (streamProbeCache.size > MAX_STREAM_PROBE_CACHE_ENTRIES) {
-                streamProbeCache.clear()
-            }
-        }
         streamProbeCache[url] = CachedStreamProbe(result, timestampMs)
     }
 
@@ -293,38 +263,22 @@ object GhostScanner {
         streamProbeCache.clear()
     }
 
-    @Volatile
-    private var sharedProbeClient: OkHttpClient? = null
-
     private fun getProbeClient(): OkHttpClient {
-        var client = sharedProbeClient
-        if (client == null) {
-            synchronized(this) {
-                client = sharedProbeClient
-                if (client == null) {
-                    val base = try { app.baseClient } catch (_: Throwable) { null }
-                    val builder = base?.newBuilder() ?: OkHttpClient.Builder()
-                    client = builder
-                        .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                        .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                        .callTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                        .followRedirects(true)
-                        .followSslRedirects(true)
-                        .retryOnConnectionFailure(true)
-                        .connectionPool(sharedConnectionPool)
-                        .connectionSpecs(
-                            listOf(
-                                okhttp3.ConnectionSpec.MODERN_TLS,
-                                okhttp3.ConnectionSpec.COMPATIBLE_TLS,
-                                okhttp3.ConnectionSpec.CLEARTEXT
-                            )
-                        )
-                        .build()
-                    sharedProbeClient = client
-                }
-            }
+        return try {
+            app.baseClient.newBuilder()
+                .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .callTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .build()
+        } catch (_: Throwable) {
+            OkHttpClient.Builder()
+                .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .callTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .build()
         }
-        return client!!
     }
 
     suspend fun probeUrl(
@@ -353,12 +307,7 @@ object GhostScanner {
         val startNano = System.nanoTime()
 
         val probeResult = try {
-            val userAgent = headers.entries.find {
-                it.key.equals("User-Agent", ignoreCase = true)
-            }?.value ?: com.lagradost.cloudstream3.USER_AGENT
-
             val headReqBuilder = Request.Builder().url(url).head()
-            headReqBuilder.header("User-Agent", userAgent)
             headers.forEach { (k, v) -> headReqBuilder.header(k, v) }
             if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
                 headReqBuilder.header("Referer", referer)
@@ -368,51 +317,23 @@ object GhostScanner {
             var code = response.code
             response.close()
 
-            // 405 Method Not Allowed, 400 Bad Request, 403 Forbidden, or 416 Range Not Satisfiable fallback
-            if (code == 405 || code == 400 || code == 403 || code == 416) {
-                // 1. Attempt byte-range request first
-                val getRangeBuilder = Request.Builder()
+            // 405 Method Not Allowed or 400 Bad Request fallback to GET Range: bytes=0-1024
+            if (code == 405 || code == 400) {
+                val getReqBuilder = Request.Builder()
                     .url(url)
                     .get()
-                    .header("User-Agent", userAgent)
                     .header("Range", "bytes=0-1024")
-                headers.forEach { (k, v) -> getRangeBuilder.header(k, v) }
+                headers.forEach { (k, v) -> getReqBuilder.header(k, v) }
                 if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
-                    getRangeBuilder.header("Referer", referer)
+                    getReqBuilder.header("Referer", referer)
                 }
-                try {
-                    val getResponse = okClient.newCall(getRangeBuilder.build()).execute()
-                    code = getResponse.code
-                    getResponse.close()
-                } catch (_: Exception) {
-                    // Retain HEAD code on GET error
-                }
-
-                // 2. If code is still 400, 403, 405, or 416 (CDNs rejecting Range headers on playlists),
-                // fallback to lightweight standard GET without Range header
-                if (code == 405 || code == 400 || code == 403 || code == 416) {
-                    val fullGetBuilder = Request.Builder()
-                        .url(url)
-                        .get()
-                        .header("User-Agent", userAgent)
-                    headers.forEach { (k, v) -> fullGetBuilder.header(k, v) }
-                    if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
-                        fullGetBuilder.header("Referer", referer)
-                    }
-                    try {
-                        val getResponse = okClient.newCall(fullGetBuilder.build()).execute()
-                        code = getResponse.code
-                        getResponse.close()
-                    } catch (_: Exception) {
-                        // Retain previous code on error
-                    }
-                }
+                val getResponse = okClient.newCall(getReqBuilder.build()).execute()
+                code = getResponse.code
+                getResponse.close()
             }
 
             val rttMs = ((System.nanoTime() - startNano) / 1_000_000L).coerceAtLeast(1L)
-            // Zero false positives: Only true resource-missing codes (404, 410) mark isDead.
-            // 403 (Cloudflare/CDN anti-hotlink), 5xx (transient backend), and timeouts are NOT marked dead.
-            val isDead = code in DEAD_HTTP_CODES
+            val isDead = code in DEAD_HTTP_CODES || code >= 500 || rttMs > HARD_TIMEOUT_MS
             val penalty = if (isDead) HTTP_FAILURE_PENALTY else 0
             val score = calculateScore(quality, rttMs, isDead, code)
 
@@ -426,10 +347,8 @@ object GhostScanner {
             )
         } catch (e: Exception) {
             val rttMs = ((System.nanoTime() - startNano) / 1_000_000L).coerceAtLeast(1L)
-            val isTimeout = e is java.net.SocketTimeoutException || e is java.io.InterruptedIOException
-            // Zero false positives: probe network/TLS exceptions or timeouts never label stream dead
-            val isDead = false
-            val penalty = if (isDead) HTTP_FAILURE_PENALTY else 0
+            val isDead = true
+            val penalty = HTTP_FAILURE_PENALTY
             val score = calculateScore(quality, rttMs, isDead, -1)
 
             StreamProbeResult(

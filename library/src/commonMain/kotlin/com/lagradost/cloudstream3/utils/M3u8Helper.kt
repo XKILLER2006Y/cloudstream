@@ -3,7 +3,6 @@ package com.lagradost.cloudstream3.utils
 import com.lagradost.api.Log
 import com.lagradost.cloudstream3.ErrorLoadingException
 import com.lagradost.cloudstream3.app
-import com.lagradost.cloudstream3.mvvm.logError
 import dev.whyoleg.cryptography.CryptographyProvider
 import dev.whyoleg.cryptography.DelicateCryptographyApi
 import dev.whyoleg.cryptography.algorithms.AES
@@ -79,7 +78,7 @@ object M3u8Helper2 {
     private val QUALITY_REGEX =
         Regex("""#EXT-X-STREAM-INF:(?:(?:.*?(?:RESOLUTION=\d+x(\d+)).*?\s+(.*))|(?:.*?\s+(.*)))""")
     private val TS_EXTENSION_REGEX =
-        Regex("""#EXTINF:(([0-9]*[.])?[0-9]+|)[^\r\n]*\r?\n([^\r\n#]+)""") // flexible CRLF-tolerant segment parsing
+        Regex("""#EXTINF:(([0-9]*[.])?[0-9]+|).*\n(.+?\n)""") // fuck it we ball, who cares about the type anyways
 
     private fun absoluteExtensionDetermination(url: String): String? {
         val split = url.split("/")
@@ -137,32 +136,8 @@ object M3u8Helper2 {
         returnThis: Boolean = true
     ): List<M3u8Helper.M3u8Stream> {
         val list = mutableListOf<M3u8Helper.M3u8Stream>()
-        val response = try {
-            val res = app.get(m3u8.streamUrl, headers = m3u8.headers)
-            if (!res.isSuccessful) {
-                // If probe returned non-2xx (e.g. 403 Forbidden from CDN hotlink protection),
-                // but returnThis is true, do not silently drop the link — ExoPlayer can attempt it
-                if (returnThis && res.code != 404 && res.code != 410) {
-                    return listOf(m3u8)
-                }
-            }
-            res.text
-        } catch (e: Exception) {
-            logError(e)
-            if (e is CancellationException) throw e
-            if (returnThis) {
-                return listOf(m3u8)
-            }
-            return emptyList()
-        }
-
-        val parsed = try {
-            HlsPlaylistParser.parse(m3u8.streamUrl, response)
-        } catch (e: Exception) {
-            logError(e)
-            if (e is CancellationException) throw e
-            null
-        }
+        val response = app.get(m3u8.streamUrl, headers = m3u8.headers).text
+        val parsed = HlsPlaylistParser.parse(m3u8.streamUrl, response)
 
         var anyFound = false
         if (parsed != null) {
@@ -188,13 +163,8 @@ object M3u8Helper2 {
 
         // If it is not a "Master Playlist", or if it does not contain any playable "Media Playlist" or if it should return itself
         if (parsed == null || !anyFound || returnThis) {
-            // Only include it if is a "Media Playlist" (any TS/media files are found), or if it is a "Master Playlist" (parsing is non null)
-            val isHls = parsed != null ||
-                response.contains("#EXTINF") ||
-                response.contains("#EXT-X-TARGETDURATION") ||
-                response.contains("#EXTM3U") ||
-                TS_EXTENSION_REGEX.containsMatchIn(response)
-            if (isHls) {
+            // Only include it if is a "Media Playlist" (any TS files are found), or if it is a "Master Playlist" (parsing is non null)
+            if (parsed != null || TS_EXTENSION_REGEX.containsMatchIn(response)) {
                 list += m3u8
             } else {
                 Log.i(TAG, "M3u8 Playlist is not a \"Master Playlist\" nor a \"Media Playlist\". Removing this link as it is invalid and will not open in player: ${m3u8.streamUrl}")
@@ -367,19 +337,20 @@ object M3u8Helper2 {
         var encryptionIv = byteArrayOf()
         var encryptionData = byteArrayOf()
 
-        val methodMatch = Regex("""#EXT-X-KEY:[^\r\n]*?METHOD=([^,\r\n]+)""").find(playlistResponse)
-        val uriMatch = Regex("""#EXT-X-KEY:[^\r\n]*?URI="([^"]+)"""").find(playlistResponse)
-        val ivMatch = Regex("""#EXT-X-KEY:[^\r\n]*?IV=([^,\r\n]+)""").find(playlistResponse)
-        val isEncrypted = uriMatch != null && methodMatch?.groupValues?.get(1)?.equals("NONE", ignoreCase = true) != true
+        val match = ENCRYPTION_URL_IV_REGEX.find(playlistResponse)?.groupValues
+        val encryptionState: Boolean
 
-        if (isEncrypted) {
-            val keyUri = uriMatch?.groupValues?.get(1) ?: ""
-            val encryptionUrl = resolveUrl(playlistStream.streamUrl, keyUri)
-            val rawIv = ivMatch?.groupValues?.get(1)
+        if (!match.isNullOrEmpty()) {
+            encryptionState = true
+            val encryptionUrl = resolveUrl(playlistStream.streamUrl, match[2])
+
+            val rawIv = match.getOrNull(3)
             encryptionIv = if (!rawIv.isNullOrBlank()) parseHlsIv(rawIv) else byteArrayOf()
             val encryptionKeyResponse =
                 app.get(encryptionUrl, headers = playlistStream.headers)
             encryptionData = encryptionKeyResponse.body.use { it.bytes() }
+        } else {
+            encryptionState = false
         }
 
         val relativeUrl = getParentLink(playlistStream.streamUrl)
@@ -394,7 +365,7 @@ object M3u8Helper2 {
         return LazyHlsDownloadData(
             encryptionData = encryptionData,
             encryptionIv = encryptionIv,
-            isEncrypted = isEncrypted,
+            isEncrypted = encryptionState,
             allTsLinks = allTsList,
             relativeUrl = relativeUrl,
             headers = playlistStream.headers
