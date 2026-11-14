@@ -266,8 +266,10 @@ class GeneratorPlayer : FullScreenPlayer() {
 
     override fun onTracksInfoChanged() {
         val tracks = player.getVideoTracks()
+        // Always make Tracks button available so users can access Audio Gain Booster (100%-200%),
+        // audio channel/codec info, and audio/video track selection whenever any tracks exist.
         playerBinding?.playerTracksBtt?.isVisible =
-            tracks.allVideoTracks.size > 1 || tracks.allAudioTracks.size > 1
+            tracks.allVideoTracks.isNotEmpty() || tracks.allAudioTracks.isNotEmpty()
         // Only set the preferred language if it is available.
         // Otherwise, it may give some users audio track init failed!
         val prefAudio = preferredAudioTrackLanguage
