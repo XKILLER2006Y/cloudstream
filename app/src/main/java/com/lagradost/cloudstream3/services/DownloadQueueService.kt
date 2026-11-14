@@ -6,6 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build.VERSION.SDK_INT
 import android.os.IBinder
 import android.util.Log
@@ -23,6 +27,7 @@ import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.plugins.PluginManager
 import com.lagradost.cloudstream3.utils.AppContextUtils.createNotificationChannel
+import com.lagradost.cloudstream3.utils.AppContextUtils.isNetworkAvailable
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.downloader.DownloadQueueManager
@@ -30,6 +35,7 @@ import com.lagradost.cloudstream3.utils.downloader.VideoDownloadManager
 import com.lagradost.cloudstream3.utils.downloader.VideoDownloadManager.KEY_RESUME_IN_QUEUE
 import com.lagradost.cloudstream3.utils.downloader.VideoDownloadManager.KEY_RESUME_PACKAGES
 import com.lagradost.cloudstream3.utils.downloader.VideoDownloadManager.downloadEvent
+import com.lagradost.cloudstream3.utils.downloader.VideoDownloadManager.downloadStatusEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
@@ -48,6 +54,12 @@ import kotlin.time.Duration.Companion.seconds
 class DownloadQueueService : Service() {
     private var queueJob: kotlinx.coroutines.Job? = null
     private var wakeLock: android.os.PowerManager.WakeLock? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var autoResumeJob: kotlinx.coroutines.Job? = null
+    private val autoPausedIds = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+    private val userPausedIds = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+    @Volatile
+    private var isNetworkConnected = true
     companion object {
         const val TAG = "DownloadQueueService"
         const val DOWNLOAD_QUEUE_CHANNEL_ID = "cloudstream3.download.queue"
@@ -108,15 +120,116 @@ class DownloadQueueService : Service() {
     }
 
 
+    private fun hasPendingNetworkResume(): Boolean {
+        return autoPausedIds.isNotEmpty() ||
+                VideoDownloadManager.downloadStatus.any { it.value == VideoDownloadManager.DownloadType.IsPaused && !userPausedIds.contains(it.key) }
+    }
+
+    private fun refreshWakeLock() {
+        safe {
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(10 * 60 * 1000L)
+            }
+        }
+    }
+
+    private fun handleNetworkLost() {
+        isNetworkConnected = false
+        ioSafe {
+            val instances = _downloadInstances.value
+            for (instance in instances) {
+                val id = instance.downloadQueueWrapper.id
+                val status = VideoDownloadManager.downloadStatus[id]
+                if ((status == VideoDownloadManager.DownloadType.IsDownloading || status == VideoDownloadManager.DownloadType.IsPending || status == null) &&
+                    !userPausedIds.contains(id)
+                ) {
+                    Log.d(TAG, "Network disconnected: auto-pausing active download $id to preserve progress")
+                    autoPausedIds.add(id)
+                    VideoDownloadManager.downloadStatus[id] = VideoDownloadManager.DownloadType.IsPaused
+                    VideoDownloadManager.downloadStatusEvent.invoke(id to VideoDownloadManager.DownloadType.IsPaused)
+                    VideoDownloadManager.downloadEvent.invoke(id to VideoDownloadManager.DownloadActionType.Pause)
+                }
+            }
+            updateNotification(this@DownloadQueueService, 0, DownloadQueueManager.queue.value.size)
+        }
+    }
+
+    private fun triggerAutoResume() {
+        isNetworkConnected = true
+        autoResumeJob?.cancel()
+        autoResumeJob = ioSafe {
+            // Debounce to allow network connection and DNS routing to settle
+            delay(1500.milliseconds)
+            if (!isRunning) return@ioSafe
+
+            val context = this@DownloadQueueService
+            refreshWakeLock()
+            Log.d(TAG, "Network restored: initiating auto-resume for paused downloads")
+
+            // 1. Resume active instances that are currently paused and not manually paused by the user
+            val instances = _downloadInstances.value
+            for (instance in instances) {
+                val id = instance.downloadQueueWrapper.id
+                val status = VideoDownloadManager.downloadStatus[id]
+                if (!userPausedIds.contains(id) && (status == VideoDownloadManager.DownloadType.IsPaused || autoPausedIds.contains(id))) {
+                    Log.d(TAG, "Auto-resuming active download instance $id")
+                    autoPausedIds.remove(id)
+                    VideoDownloadManager.downloadStatus[id] = VideoDownloadManager.DownloadType.IsDownloading
+                    VideoDownloadManager.downloadStatusEvent.invoke(id to VideoDownloadManager.DownloadType.IsDownloading)
+                    VideoDownloadManager.downloadEvent.invoke(id to VideoDownloadManager.DownloadActionType.Resume)
+                }
+            }
+
+            // 2. Resume any other registered paused downloads not in userPausedIds
+            val pausedIds = VideoDownloadManager.downloadStatus.filter { (id, status) ->
+                status == VideoDownloadManager.DownloadType.IsPaused && !userPausedIds.contains(id)
+            }.keys.toList()
+
+            for (id in pausedIds) {
+                if (instances.none { it.downloadQueueWrapper.id == id }) {
+                    Log.d(TAG, "Auto-resuming paused download id $id from queue/resume-package")
+                    autoPausedIds.remove(id)
+                    val pkg = VideoDownloadManager.getDownloadResumePackage(context, id)
+                    if (pkg != null) {
+                        DownloadQueueManager.addToQueue(pkg.toWrapper())
+                    } else {
+                        VideoDownloadManager.downloadStatus[id] = VideoDownloadManager.DownloadType.IsDownloading
+                        VideoDownloadManager.downloadStatusEvent.invoke(id to VideoDownloadManager.DownloadType.IsDownloading)
+                        VideoDownloadManager.downloadEvent.invoke(id to VideoDownloadManager.DownloadActionType.Resume)
+                    }
+                }
+            }
+
+            // 3. Resume any lingering autoPausedIds
+            for (id in autoPausedIds.toList()) {
+                autoPausedIds.remove(id)
+                val pkg = VideoDownloadManager.getDownloadResumePackage(context, id)
+                if (pkg != null) {
+                    DownloadQueueManager.addToQueue(pkg.toWrapper())
+                }
+            }
+
+            // 4. Force queue evaluation
+            DownloadQueueManager.forceRefreshQueue()
+        }
+    }
+
     private fun updateNotification(context: Context, downloads: Int, queued: Int) {
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) return
 
-        val activeDownloads =
+        val isWaitingNetwork = !isNetworkConnected && hasPendingNetworkResume()
+        val activeDownloads = if (isWaitingNetwork) {
+            getString(R.string.download_paused)
+        } else {
             resources.getQuantityString(R.plurals.downloads_active, downloads).format(downloads)
-        val activeQueue =
+        }
+        val activeQueue = if (isWaitingNetwork) {
+            "Waiting for network…"
+        } else {
             resources.getQuantityString(R.plurals.downloads_queued, queued).format(queued)
+        }
 
         val newNotification = baseNotification
             .setContentText(activeDownloads)
@@ -131,15 +244,35 @@ class DownloadQueueService : Service() {
 
     // We always need to listen to events, even before the download is launched.
     // Stopping link loading is an event which can trigger before downloading.
-    val downloadEventListener = { event: Pair<Int, VideoDownloadManager.DownloadActionType> ->
+    val downloadEventListener: (Pair<Int, VideoDownloadManager.DownloadActionType>) -> Unit = { event ->
         when (event.second) {
             VideoDownloadManager.DownloadActionType.Stop -> {
+                autoPausedIds.remove(event.first)
+                userPausedIds.remove(event.first)
                 removeKey(KEY_RESUME_PACKAGES, event.first.toString())
                 removeKey(KEY_RESUME_IN_QUEUE, event.first.toString())
                 DownloadQueueManager.cancelDownload(event.first)
             }
 
-            else -> {}
+            VideoDownloadManager.DownloadActionType.Pause -> {
+                if (isNetworkConnected && !autoPausedIds.contains(event.first)) {
+                    userPausedIds.add(event.first)
+                }
+            }
+
+            VideoDownloadManager.DownloadActionType.Resume -> {
+                userPausedIds.remove(event.first)
+                autoPausedIds.remove(event.first)
+            }
+        }
+    }
+
+    val downloadStatusEventListener: (Pair<Int, VideoDownloadManager.DownloadType>) -> Unit = { event ->
+        val id = event.first
+        val status = event.second
+        if (status == VideoDownloadManager.DownloadType.IsFailed && !isNetworkConnected) {
+            Log.d(TAG, "Download $id failed during network outage; flagged for auto-resume")
+            autoPausedIds.add(id)
         }
     }
 
@@ -175,6 +308,56 @@ class DownloadQueueService : Service() {
         }
 
         downloadEvent += downloadEventListener
+        downloadStatusEvent += downloadStatusEventListener
+
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm != null) {
+                isNetworkConnected = context.isNetworkAvailable()
+                val callback = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        super.onAvailable(network)
+                        Log.d(TAG, "NetworkCallback onAvailable: connection established")
+                        triggerAutoResume()
+                    }
+
+                    override fun onCapabilitiesChanged(
+                        network: Network,
+                        networkCapabilities: NetworkCapabilities
+                    ) {
+                        super.onCapabilitiesChanged(network, networkCapabilities)
+                        val hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        val isValidated = if (SDK_INT >= 23) {
+                            networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                        } else {
+                            true
+                        }
+                        if (hasInternet && isValidated) {
+                            Log.d(TAG, "NetworkCallback onCapabilitiesChanged: internet validated")
+                            triggerAutoResume()
+                        }
+                    }
+
+                    override fun onLost(network: Network) {
+                        super.onLost(network)
+                        Log.d(TAG, "NetworkCallback onLost: connection lost")
+                        handleNetworkLost()
+                    }
+                }
+                networkCallback = callback
+
+                if (SDK_INT >= 24) {
+                    cm.registerDefaultNetworkCallback(callback)
+                } else {
+                    val request = NetworkRequest.Builder()
+                        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        .build()
+                    cm.registerNetworkCallback(request, callback)
+                }
+            }
+        } catch (e: Exception) {
+            logError(e)
+        }
 
         queueJob = ioSafe {
             // Ensure this is up to date to prevent race conditions with MainActivity launches
@@ -212,8 +395,8 @@ class DownloadQueueService : Service() {
                 .takeWhile { (instances, queue) ->
                     // Stop if destroyed
                     isRunning
-                            // Run as long as there is a queue to process
-                            && (instances.isNotEmpty() || queue.isNotEmpty())
+                            // Run as long as there is a queue to process or paused downloads waiting for network
+                            && (instances.isNotEmpty() || queue.isNotEmpty() || hasPendingNetworkResume())
                             // Run as long as there are no app crashes
                             && lastError == null
                 }
@@ -271,6 +454,18 @@ class DownloadQueueService : Service() {
     override fun onDestroy() {
         Log.d(TAG, "Download queue service stopped.")
         try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            networkCallback?.let { cm?.unregisterNetworkCallback(it) }
+        } catch (e: Exception) {
+            logError(e)
+        }
+        networkCallback = null
+        autoResumeJob?.cancel()
+        autoResumeJob = null
+        autoPausedIds.clear()
+        userPausedIds.clear()
+
+        try {
             if (wakeLock?.isHeld == true) {
                 wakeLock?.release()
             }
@@ -281,6 +476,7 @@ class DownloadQueueService : Service() {
         queueJob?.cancel()
         queueJob = null
         downloadEvent -= downloadEventListener
+        downloadStatusEvent -= downloadStatusEventListener
         isRunning = false
         super.onDestroy()
     }
