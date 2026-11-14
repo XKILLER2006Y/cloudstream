@@ -687,9 +687,9 @@ class PlayerView @JvmOverloads constructor(
     }
 
     private fun requestAudioFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            (context as? Activity)?.requestLocalAudioFocus(AppContextUtils.getFocusRequest())
-        }
+        // ExoPlayer manages audio focus automatically via setAudioAttributes(attrs, handleAudioFocus = true).
+        // Requesting focus redundantly via Activity AudioManager with a separate listener can cause
+        // self-collision focus loss (-1) on emulators and certain Android devices.
     }
 
     private fun playerUpdated(player: Any?) {
