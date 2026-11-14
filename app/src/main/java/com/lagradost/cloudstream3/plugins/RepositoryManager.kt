@@ -380,8 +380,21 @@ object RepositoryManager {
     }
 
     fun getRepositories(): Array<RepositoryData> {
-        return ((getKey<Array<RepositoryData>>(REPOSITORIES_KEY)
-            ?: emptyArray()) + PREBUILT_REPOSITORIES).distinctBy { it.url }.toTypedArray()
+        val saved = getKey<Array<RepositoryData>>(REPOSITORIES_KEY)
+        if (saved != null) {
+            return (saved + PREBUILT_REPOSITORIES).distinctBy { it.url }.toTypedArray()
+        }
+        // Pre-load default community repository bundle on fresh install
+        val defaultBundle = CS_REPOS
+        setKey(REPOSITORIES_KEY, defaultBundle)
+        return (defaultBundle + PREBUILT_REPOSITORIES).distinctBy { it.url }.toTypedArray()
+    }
+
+    suspend fun restoreDefaultRepositories() {
+        repoLock.withLock {
+            val combined = (getRepositories().toList() + CS_REPOS).distinctBy { it.url }.toTypedArray()
+            setKey(REPOSITORIES_KEY, combined)
+        }
     }
 
     // Don't want to read before we write in another thread

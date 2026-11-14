@@ -284,13 +284,98 @@ class GeneratorPlayer : FullScreenPlayer() {
         updatePlayerInfo()
     }
 
+    private var bufferWatchdogJob: Job? = null
+    private val recentBufferEvents = ArrayDeque<Long>()
+    private var isSeamlessFailingOver = false
+
     override fun playerStatusChanged() {
         super.playerStatusChanged()
-        if (player.getIsPlaying()) {
+        val isPlaying = player.getIsPlaying()
+        val isBuffering = playerHostView?.currentPlayerStatus == CSPlayerLoading.IsBuffering
+
+        if (isPlaying) {
             viewModel.forceClearCache = false
             liveRetryCount = 0
             recordCurrentLiveIfNeeded()
+            onPlaybackRecovered()
+        } else if (isBuffering) {
+            onPlaybackBuffering()
         }
+    }
+
+    private fun onPlaybackBuffering() {
+        // Ignore user-initiated pause
+        if (playerHostView?.currentPlayerStatus == CSPlayerLoading.IsPaused) {
+            resetBufferWatchdog()
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        recentBufferEvents.addLast(now)
+        while (recentBufferEvents.isNotEmpty() && now - recentBufferEvents.first() > 25_000L) {
+            recentBufferEvents.removeFirst()
+        }
+
+        // Churn detection: 4 or more buffering stalls within 25 seconds means the host is severely throttled
+        if (recentBufferEvents.size >= 4 && hasNextMirror() && !isSeamlessFailingOver) {
+            Log.w(TAG, "Frequent buffer stutters detected (${recentBufferEvents.size} in 25s) - triggering seamless link fallback")
+            triggerSeamlessLinkFallback("Buffering frequently — switching to faster mirror...")
+            return
+        }
+
+        // Stall detection: prolonged freeze (> 8.5s) while attempting to buffer
+        if (bufferWatchdogJob?.isActive != true && !isSeamlessFailingOver) {
+            bufferWatchdogJob = ioSafe {
+                delay(8500)
+                runOnMainThread {
+                    val status = playerHostView?.currentPlayerStatus
+                    if (status == CSPlayerLoading.IsBuffering && !player.getIsPlaying() && hasNextMirror() && !isSeamlessFailingOver) {
+                        Log.w(TAG, "Stream stalled in buffering for >8.5s - triggering seamless link fallback")
+                        triggerSeamlessLinkFallback("Stream stalled — switching to next mirror...")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun onPlaybackRecovered() {
+        resetBufferWatchdog()
+        isSeamlessFailingOver = false
+    }
+
+    private fun resetBufferWatchdog() {
+        bufferWatchdogJob?.cancel()
+        bufferWatchdogJob = null
+    }
+
+    private fun triggerSeamlessLinkFallback(userNotice: String) {
+        if (isSeamlessFailingOver) return
+        isSeamlessFailingOver = true
+        resetBufferWatchdog()
+        recentBufferEvents.clear()
+
+        currentSelectedLink?.let { link ->
+            viewModel.modifyState { this.addError(link) }
+            link.first?.url?.let { url ->
+                com.lagradost.cloudstream3.network.GhostScanner.putProbeResult(
+                    url,
+                    com.lagradost.cloudstream3.network.StreamProbeResult(
+                        url = url,
+                        rttMs = 9999L,
+                        httpCode = 408,
+                        isDead = true,
+                        failurePenalty = com.lagradost.cloudstream3.network.GhostScanner.HTTP_FAILURE_PENALTY,
+                        score = -50_000
+                    )
+                )
+                link.first?.source?.let { src ->
+                    com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(src, false)
+                }
+            }
+        }
+
+        showToast(userNotice, Toast.LENGTH_SHORT)
+        nextMirror()
     }
 
     private fun liveKey(episode: ResultEpisode): String = "${episode.apiName}_${episode.id}"
@@ -1749,9 +1834,23 @@ class GeneratorPlayer : FullScreenPlayer() {
 
         if (retryExpiredLiveChannel(exception)) return
 
-        if (!hasNextMirror()) {
-            viewModel.forceClearCache = true
+        if (hasNextMirror()) {
+            // Seamless automatic fallback to next mirror on hard playback error
+            val next = getNextLink()
+            val formatted = next?.let {
+                com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(it.link.first, it.link.second)
+            }
+            val notice = if (formatted != null) {
+                getString(R.string.player_switched_mirror, formatted)
+            } else {
+                "Source error — switching to next mirror..."
+            }
+            showToast(notice, Toast.LENGTH_SHORT)
+            nextMirror()
+            return
         }
+
+        viewModel.forceClearCache = true
         super.playerError(exception)
     }
 
@@ -2233,10 +2332,10 @@ class GeneratorPlayer : FullScreenPlayer() {
         val isLive = (currentMeta as? ResultEpisode)?.tvType?.isLiveStream() == true
         if (!isLive && !isLayout(TV)) return
 
-        val allMeta = viewModel.state.generatorState?.allMeta as? List<*> ?: return
+        val allMeta = viewModel.state.generatorState?.allMeta ?: return
         val targetIndex = viewModel.episodeIndex
         val targetEpisode = allMeta.getOrNull(targetIndex) as? ResultEpisode ?: return
-        val channelName = targetEpisode.name ?: targetEpisode.headerName ?: "Channel ${targetIndex + 1}"
+        val channelName = targetEpisode.name ?: targetEpisode.headerName
         showToast(channelName, Toast.LENGTH_SHORT)
     }
 
@@ -2278,7 +2377,11 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     override fun hasNextMirror(): Boolean {
-        return getNextLink() != null
+        val next = getNextLink() ?: return false
+        val curr = currentSelectedLink ?: return true
+        val nextUrl = next.link.first?.url ?: next.link.second?.uri?.toString()
+        val currUrl = curr.first?.url ?: curr.second?.uri?.toString()
+        return next.link != curr && (nextUrl == null || nextUrl != currUrl)
     }
 
     override fun nextMirror() {
@@ -2305,6 +2408,7 @@ class GeneratorPlayer : FullScreenPlayer() {
 
     override fun onDestroy() {
         cancelBingeCountdown()
+        resetBufferWatchdog()
         val btn = playerBinding?.skipChapterButton
         timestampHideRunnable?.let { btn?.removeCallbacks(it) }
         timestampHideRunnable = null
