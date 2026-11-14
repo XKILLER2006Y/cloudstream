@@ -1641,6 +1641,7 @@ class GeneratorPlayer : FullScreenPlayer() {
         }
     }
 
+    @SuppressLint("ResourceType")
     override fun showTracksDialogue() {
         try {
             //println("CURRENT SELECTED :$currentSelectedSubtitles of $currentSubs")
@@ -1668,8 +1669,8 @@ class GeneratorPlayer : FullScreenPlayer() {
                 val videosList = binding.videoTracksList
                 val audioList = binding.audioTracksList
 
-                binding.videoTracksHolder.isVisible = currentVideoTracks.size > 1
-                binding.audioTracksHolder.isVisible = currentAudioTracks.size > 1
+                binding.videoTracksHolder.isVisible = currentVideoTracks.isNotEmpty()
+                binding.audioTracksHolder.isVisible = true
 
                 fun dismiss() {
                     if (isPlaying) {
@@ -1717,45 +1718,49 @@ class GeneratorPlayer : FullScreenPlayer() {
                 val audioArrayAdapter =
                     ArrayAdapter<String>(ctx, R.layout.sort_bottom_single_choice)
 
-                audioArrayAdapter.addAll(
-                    currentAudioTracks.mapIndexed { _, track ->
+                if (currentAudioTracks.isEmpty()) {
+                    audioArrayAdapter.add(ctx.getString(R.string.audio_tracks))
+                } else {
+                    audioArrayAdapter.addAll(
+                        currentAudioTracks.mapIndexed { _, track ->
 
-                        val language = (
-                                track.language?.trim()?.let { raw ->
-                                    fromTagToLanguageName(raw)
-                                        ?: fromTagToLanguageName(
-                                            raw.replace('_', '-').substringBefore('-').lowercase()
-                                        )
-                                        ?: raw
-                                }
-                                    ?: track.label
-                                    ?: "Audio"
-                                ).replaceFirstChar { it.uppercaseChar() }
+                            val language = (
+                                    track.language?.trim()?.let { raw ->
+                                        fromTagToLanguageName(raw)
+                                            ?: fromTagToLanguageName(
+                                                raw.replace('_', '-').substringBefore('-').lowercase()
+                                            )
+                                            ?: raw
+                                    }
+                                        ?: track.label
+                                        ?: "Audio"
+                                    ).replaceFirstChar { it.uppercaseChar() }
 
-                        val codec = audioCodecName(track.sampleMimeType)
+                            val codec = audioCodecName(track.sampleMimeType)
 
-                        val channelCount = track.channelCount
+                            val channelCount = track.channelCount
 
-                        val channels = when {
-                            // May be below 1 or null when unknown
-                            channelCount == null || channelCount <= 0 -> ""
-                            channelCount == 1 -> "Mono"
-                            channelCount == 2 -> "Stereo"
-                            channelCount == 6 -> "5.1"
-                            channelCount == 8 -> "7.1"
-                            else -> "${channelCount}ch"
+                            val channels = when {
+                                // May be below 1 or null when unknown
+                                channelCount == null || channelCount <= 0 -> ""
+                                channelCount == 1 -> "Mono"
+                                channelCount == 2 -> "Stereo"
+                                channelCount == 6 -> "5.1"
+                                channelCount == 8 -> "7.1"
+                                else -> "${channelCount}ch"
+                            }
+
+                            listOfNotNull(
+                                language.takeIf { it.isNotBlank() }
+                                    ?.replaceFirstChar { it.uppercaseChar() },
+                                channels.takeIf { it.isNotBlank() },
+                                codec.takeIf { it.isNotBlank() }?.uppercase()
+                            ).joinToString(" • ")
+
+
                         }
-
-                        listOfNotNull(
-                            language.takeIf { it.isNotBlank() }
-                                ?.replaceFirstChar { it.uppercaseChar() },
-                            channels.takeIf { it.isNotBlank() },
-                            codec.takeIf { it.isNotBlank() }?.uppercase()
-                        ).joinToString(" • ")
-
-
-                    }
-                )
+                    )
+                }
 
                 audioList.adapter = audioArrayAdapter
                 audioList.choiceMode = AbsListView.CHOICE_MODE_SINGLE
@@ -1768,12 +1773,49 @@ class GeneratorPlayer : FullScreenPlayer() {
                     audioList.setItemChecked(which, true)
                 }
 
+                // Volume Boost controls (works seamlessly on TV remote D-pad and mobile touch)
+                var selectedBoost = playerHostView?.getVolumeBoost() ?: 1.0f
+                val boostButtons = listOf(
+                    1.0f to binding.boost100Btt,
+                    1.25f to binding.boost125Btt,
+                    1.50f to binding.boost150Btt,
+                    2.00f to binding.boost200Btt
+                )
+
+                fun syncBoostButtons() {
+                    boostButtons.forEach { (factor, btn) ->
+                        val isActive = kotlin.math.abs(selectedBoost - factor) < 0.05f
+                        val styleAttr = if (isActive) R.style.WhiteButton else R.style.BlackButton
+                        val ta = ctx.obtainStyledAttributes(
+                            styleAttr,
+                            intArrayOf(
+                                com.google.android.material.R.attr.backgroundTint,
+                                android.R.attr.textColor
+                            )
+                        )
+                        btn.backgroundTintList = ta.getColorStateList(0)
+                        ta.getColorStateList(1)?.let { btn.setTextColor(it) }
+                        ta.recycle()
+                    }
+                }
+
+                syncBoostButtons()
+
+                boostButtons.forEach { (factor, btn) ->
+                    btn.setOnClickListener {
+                        selectedBoost = factor
+                        playerHostView?.setVolumeBoost(factor)
+                        syncBoostButtons()
+                    }
+                }
+
                 binding.cancelBtt.setOnClickListener {
                     trackDialog.dismissSafe(activity)
                     this.selectTrackDialog = null
                 }
 
                 binding.applyBtt.setOnClickListener {
+                    playerHostView?.setVolumeBoost(selectedBoost)
                     val currentTrack = currentAudioTracks.getOrNull(audioIndexStart)
                     player.setPreferredAudioTrack(
                         currentTrack?.language,

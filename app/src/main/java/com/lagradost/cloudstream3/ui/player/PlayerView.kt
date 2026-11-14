@@ -705,9 +705,13 @@ class PlayerView @JvmOverloads constructor(
             exoPlayerView?.setShowMultiWindowTimeBar(true)
             exoPlayerView?.player = player
             exoPlayerView?.performClick()
+            gestureHelper.restoreSavedVolumeBoost()
         }
         callbacks?.playerUpdated(player)
     }
+
+    fun setVolumeBoost(boostFactor: Float) = gestureHelper.setVolumeBoost(boostFactor)
+    fun getVolumeBoost(): Float = gestureHelper.getVolumeBoost()
 
     private fun onSubStyleChanged(style: SaveCaptionStyle) {
         player.updateSubtitleStyle(style)

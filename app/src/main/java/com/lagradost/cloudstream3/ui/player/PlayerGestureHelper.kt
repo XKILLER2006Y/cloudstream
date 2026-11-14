@@ -31,6 +31,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.preference.PreferenceManager
+import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.CommonActivity.keyEventListener
 import com.lagradost.cloudstream3.CommonActivity.screenHeightWithOrientation
 import com.lagradost.cloudstream3.CommonActivity.screenWidthWithOrientation
@@ -40,6 +41,7 @@ import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.ui.settings.Globals.EMULATOR
 import com.lagradost.cloudstream3.ui.settings.Globals.PHONE
+import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.UIHelper.getStatusBarHeight
 import com.lagradost.cloudstream3.utils.Vector2
@@ -63,6 +65,8 @@ import kotlin.math.roundToInt
 class PlayerGestureHelper(private val playerView: PlayerView) {
 
     companion object {
+        const val PLAYER_VOLUME_BOOST_KEY = "player_volume_boost_factor"
+
         /** Swipe-seek constants */
         const val MINIMUM_SEEK_TIME = 7000L
         const val MINIMUM_VERTICAL_SWIPE = 2.0f // % of screen height
@@ -327,8 +331,13 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
         ((context as? Activity)?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.let { am ->
             val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
             val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            if (cur < max || currentRequestedVolume <= 1.0f) {
-                currentRequestedVolume = cur.toFloat() / max.toFloat()
+            val isTv = isLayout(TV)
+            if (!isTv && (cur < max || currentRequestedVolume <= 1.0f)) {
+                currentRequestedVolume = if (max > 0) cur.toFloat() / max.toFloat() else 1.0f
+                loudnessEnhancer?.release()
+                loudnessEnhancer = null
+            } else if (isTv && currentRequestedVolume <= 1.0f) {
+                currentRequestedVolume = if (max > 0) cur.toFloat() / max.toFloat() else 1.0f
                 loudnessEnhancer?.release()
                 loudnessEnhancer = null
             }
@@ -337,25 +346,87 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
 
     /**
      * Handles a hardware volume key press.
-     * Only active on phones/emulators when [isFullScreen] is true.
+     * Active on phones/emulators and TVs when [isFullScreen] is true.
+     * On TV, native volume keys pass through below 100%, and trigger LoudnessEnhancer volume boost when at max volume.
      *
      * @return true if the key was consumed (suppresses the system volume UI).
      */
     fun handleVolumeKey(keyCode: Int): Boolean {
-        /**
-         * Some TVs do not support volume boosting, and overriding
-         * the volume buttons can be inconvenient for TV users.
-         * Since boosting volume is mainly useful on phones and emulators,
-         * we limit this feature to those devices.
-         */
-        if (!isLayout(PHONE or EMULATOR) || !isFullScreen) return false
+        if (!isFullScreen) return false
         if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return false
+
+        val isTv = isLayout(TV)
+        if (isTv) {
+            val am = (context as? Activity)?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val curStep = am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
+            val maxStep = am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 1
+
+            // On TV, let system/CEC handle volume keys normally below 100%
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && curStep < maxStep && currentRequestedVolume <= 1.0f) {
+                return false
+            }
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && currentRequestedVolume <= 1.0f) {
+                return false
+            }
+        } else if (!isLayout(PHONE or EMULATOR)) {
+            return false
+        }
+
         verifyVolume()
         if (currentRequestedVolume <= 1.0f) hasShownVolumeToast = false
-        isVolumeLocked = currentRequestedVolume < 1.0f
+        // On TV, do not lock when reaching max volume so volume up immediately allows boosting 100-200%
+        isVolumeLocked = if (isTv) false else currentRequestedVolume < 1.0f
         // +- 5%
         handleVolumeAdjustment(if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) 0.05f else -0.05f, fromButton = true)
         return true
+    }
+
+    /**
+     * Explicitly sets volume boost multiplier (1.0f = normal, up to 2.0f = +10dB / +1000mB).
+     * Works on Android TV and mobile without needing gesture drag.
+     */
+    fun setVolumeBoost(boostFactor: Float) {
+        val clamped = boostFactor.coerceIn(1.0f, 2.0f)
+        currentRequestedVolume = clamped
+        if (clamped > 1.0f) {
+            val boost = ((clamped - 1.0f) * 1000).toInt()
+            val existing = loudnessEnhancer
+            if (existing != null) {
+                try {
+                    existing.setTargetGain(boost)
+                    existing.enabled = true
+                } catch (t: Throwable) {
+                    logError(t)
+                }
+            } else {
+                val sessionId = (playerView.exoPlayerView?.player as? ExoPlayer)?.audioSessionId
+                if (sessionId != null && sessionId != AudioManager.ERROR) {
+                    try {
+                        loudnessEnhancer = LoudnessEnhancer(sessionId).apply {
+                            setTargetGain(boost)
+                            enabled = true
+                        }
+                    } catch (t: Throwable) {
+                        logError(t)
+                    }
+                }
+            }
+        } else {
+            loudnessEnhancer?.release()
+            loudnessEnhancer = null
+        }
+        CloudStreamApp.setKey(PLAYER_VOLUME_BOOST_KEY, clamped)
+    }
+
+    fun getVolumeBoost(): Float {
+        return currentRequestedVolume.coerceIn(1.0f, 2.0f)
+    }
+
+    fun restoreSavedVolumeBoost() {
+        val saved = CloudStreamApp.getKey<Float>(PLAYER_VOLUME_BOOST_KEY) ?: 1.0f
+        if (saved > 1.0f) {
+            setVolumeBoost(saved)
+        }
     }
 
     fun handleVolumeAdjustment(delta: Float, fromButton: Boolean) {

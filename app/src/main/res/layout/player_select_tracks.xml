@@ -16,7 +16,7 @@
         <LinearLayout
                 android:id="@+id/video_tracks_holder"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_weight="50"
                 android:orientation="vertical">
 
@@ -38,8 +38,8 @@
                     android:requiresFadingEdge="vertical"
                     android:id="@+id/video_tracks_list"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_rowWeight="1"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
                     android:background="?attr/primaryBlackBackground"
                     android:nextFocusRight="@id/audio_tracks_holder"
 
@@ -49,7 +49,7 @@
         <LinearLayout
             android:id="@+id/audio_tracks_holder"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_weight="50"
             android:orientation="vertical">
 
@@ -109,13 +109,104 @@
                 android:requiresFadingEdge="vertical"
                 android:id="@+id/audio_tracks_list"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_rowWeight="1"
+                android:layout_height="0dp"
+                android:layout_weight="1"
                 android:background="?attr/primaryBlackBackground"
                 android:nextFocusRight="@id/apply_btt"
                 android:nextFocusLeft="@id/video_tracks_list"
+                android:nextFocusDown="@id/boost_100_btt"
                 tools:listfooter="@layout/sort_bottom_footer_add_choice"
                 tools:listitem="@layout/sort_bottom_single_choice" />
+
+            <LinearLayout
+                android:id="@+id/audio_boost_holder"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="8dp"
+                android:paddingBottom="6dp"
+                android:paddingStart="?android:attr/listPreferredItemPaddingStart"
+                android:paddingEnd="?android:attr/listPreferredItemPaddingEnd">
+
+                <TextView
+                    android:id="@+id/audio_boost_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/volume_boost"
+                    android:textColor="?attr/textColor"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/audio_boost_subtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/volume_boost_des"
+                    android:textColor="?attr/grayTextColor"
+                    android:textSize="12sp"
+                    android:layout_marginBottom="6dp" />
+
+                <LinearLayout
+                    android:id="@+id/audio_boost_buttons_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/boost_100_btt"
+                        style="@style/BlackButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="100%"
+                        android:textSize="12sp"
+                        android:nextFocusUp="@id/audio_tracks_list"
+                        android:nextFocusDown="@id/apply_btt"
+                        android:nextFocusRight="@id/boost_125_btt" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/boost_125_btt"
+                        style="@style/BlackButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="125%"
+                        android:textSize="12sp"
+                        android:layout_marginStart="4dp"
+                        android:nextFocusUp="@id/audio_tracks_list"
+                        android:nextFocusDown="@id/apply_btt"
+                        android:nextFocusLeft="@id/boost_100_btt"
+                        android:nextFocusRight="@id/boost_150_btt" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/boost_150_btt"
+                        style="@style/BlackButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="150%"
+                        android:textSize="12sp"
+                        android:layout_marginStart="4dp"
+                        android:nextFocusUp="@id/audio_tracks_list"
+                        android:nextFocusDown="@id/apply_btt"
+                        android:nextFocusLeft="@id/boost_125_btt"
+                        android:nextFocusRight="@id/boost_200_btt" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/boost_200_btt"
+                        style="@style/BlackButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="200%"
+                        android:textSize="12sp"
+                        android:layout_marginStart="4dp"
+                        android:nextFocusUp="@id/audio_tracks_list"
+                        android:nextFocusDown="@id/apply_btt"
+                        android:nextFocusLeft="@id/boost_150_btt"
+                        android:nextFocusRight="@id/apply_btt" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
