@@ -139,6 +139,25 @@ object GhostScanner {
         }
     }
 
+    fun recordSearchLatency(providerName: String, latencyMs: Long, isSuccess: Boolean) {
+        val tier = when {
+            !isSuccess -> ProviderStatusTier.DEAD
+            latencyMs < 450L -> ProviderStatusTier.FAST
+            latencyMs < 1200L -> ProviderStatusTier.MEDIUM
+            else -> ProviderStatusTier.SLOW
+        }
+        val health = ProviderHealth(
+            providerName = providerName,
+            latencyMs = if (isSuccess) latencyMs else -1L,
+            isOnline = isSuccess,
+            statusTier = tier,
+            lastTestedMs = System.currentTimeMillis(),
+            errorMessage = if (!isSuccess) "Search query failed" else null
+        )
+        healthCache[providerName] = health
+        setKey(GHOST_SCANNER_FOLDER, providerName, health)
+    }
+
     suspend fun scanAll(
         apis: List<MainAPI>,
         onProgress: ((current: Int, total: Int, health: ProviderHealth) -> Unit)? = null

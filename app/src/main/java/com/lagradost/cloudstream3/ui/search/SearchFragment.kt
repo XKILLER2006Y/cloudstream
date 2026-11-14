@@ -83,6 +83,8 @@ import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
+import com.lagradost.cloudstream3.network.GhostScanner
+import com.lagradost.cloudstream3.utils.ProviderHealthHelper
 import com.lagradost.cloudstream3.utils.UIHelper.hideKeyboard
 import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
@@ -277,7 +279,8 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         val chipGroup = binding.providerChipsGroup
         chipGroup.removeAllViews()
 
-        for (api in validAPIs) {
+        val sortedApis = GhostScanner.sortApis(validAPIs)
+        for (api in sortedApis) {
             val chip = Chip(ctx)
             val chipDrawable = ChipDrawable.createFromAttributes(
                 ctx,
@@ -286,7 +289,8 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                 R.style.ChipFilled
             )
             chip.setChipDrawable(chipDrawable)
-            chip.text = api.name
+            val healthBadge = ProviderHealthHelper.getDetailedHealthBadge(api.name)
+            chip.text = if (healthBadge.isNotBlank()) "${api.name} $healthBadge" else api.name
             chip.isCheckable = true
             chip.isFocusable = true
             chip.isClickable = true
@@ -649,9 +653,18 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
                 val pinnedOrder = DataStoreHelper.pinnedProviders.reversedArray()
 
-                val sortedList = list.toList().sortedWith(compareBy { (providerName, _) ->
+                val sortedList = list.toList().sortedWith(compareBy<Pair<String, ExpandableSearchList>> { (providerName, _) ->
                     val index = pinnedOrder.indexOf(providerName)
                     if (index == -1) Int.MAX_VALUE else index
+                }.thenBy { (providerName, _) ->
+                    when (ProviderHealthHelper.getHealth(providerName)) {
+                        ProviderHealthHelper.HealthStatus.ONLINE -> 0
+                        ProviderHealthHelper.HealthStatus.UNKNOWN -> 1
+                        ProviderHealthHelper.HealthStatus.DEGRADED -> 2
+                        ProviderHealthHelper.HealthStatus.OFFLINE -> 3
+                    }
+                }.thenBy { (providerName, _) ->
+                    GhostScanner.getHealth(providerName)?.latencyMs ?: Long.MAX_VALUE
                 })
 
                 (binding.searchMasterRecycler.adapter as? ParentItemAdapter)?.apply {
@@ -660,8 +673,11 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                         val dataListFiltered =
                             context?.filterSearchResultByFilmQuality(dataList) ?: dataList
 
+                        val healthBadge = ProviderHealthHelper.getDetailedHealthBadge(providerName)
+                        val displayName = if (healthBadge.isNotBlank()) "$providerName  $healthBadge" else providerName
+
                         val homePageList = HomePageList(
-                            providerName,
+                            displayName,
                             dataListFiltered,
                             isHorizontalImages = providerData.isHorizontalImages
                         )

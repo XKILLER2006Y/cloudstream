@@ -84,8 +84,8 @@ object SearchResultBuilder {
         if (textProvider != null) {
             val apiName = card.apiName
             if (!apiName.isNullOrBlank()) {
-                val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(apiName)
-                textProvider.text = if (healthBadge.isNotBlank()) "$apiName $healthBadge" else apiName
+                val detailedBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(apiName)
+                textProvider.text = if (detailedBadge.isNotBlank()) "$apiName  $detailedBadge" else apiName
                 textProvider.isVisible = true
             } else {
                 textProvider.isVisible = false

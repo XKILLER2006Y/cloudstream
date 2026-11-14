@@ -19,6 +19,7 @@ import com.lagradost.cloudstream3.mvvm.launchSafe
 import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.ui.home.HomeViewModel
 import com.lagradost.cloudstream3.network.GhostScanner
+import com.lagradost.cloudstream3.utils.ProviderHealthHelper
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.Coroutines.ioWorkSafe
 import com.lagradost.cloudstream3.utils.DataStoreHelper.currentAccount
@@ -183,8 +184,19 @@ class SearchViewModel : ViewModel() {
         }
 
         val list = ArrayList<SearchResponse>()
-        val nestedList =
-            lists.values.toList().map { it.list }
+        // Sort providers by health & latency so that fastest, verified-working providers
+        // are interleaved first, while degraded or dead providers are placed at the back
+        val sortedLists = lists.toList().sortedWith(compareBy<Pair<String, ExpandableSearchList>> { (name, _) ->
+            when (ProviderHealthHelper.getHealth(name)) {
+                ProviderHealthHelper.HealthStatus.ONLINE -> 0
+                ProviderHealthHelper.HealthStatus.UNKNOWN -> 1
+                ProviderHealthHelper.HealthStatus.DEGRADED -> 2
+                ProviderHealthHelper.HealthStatus.OFFLINE -> 3
+            }
+        }.thenBy { (name, _) ->
+            GhostScanner.getHealth(name)?.latencyMs ?: Long.MAX_VALUE
+        })
+        val nestedList = sortedLists.map { it.second.list }
 
         // I do it this way to move the relevant search results to the top
         var index = 0
@@ -242,10 +254,14 @@ class SearchViewModel : ViewModel() {
                 GhostScanner.sortRepos(repos).filter { a ->
                     (ignoreSettings || (providersActive.isEmpty() || providersActive.contains(a.name))) && (!isQuickSearch || a.hasQuickSearch)
                 }.amap(concurrency) { a -> // Bounded parallelism keeps TV UI smooth at 60fps
+                    val t0 = System.currentTimeMillis()
                     val search = if (isQuickSearch) a.quickSearch(query) else a.search(query, 1)
+                    val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
                     if (currentSearchIndex != currentIndex) return@amap
                     if (search is Resource.Success) {
                         val searchValue = search.value
+                        ProviderHealthHelper.recordResult(a.name, success = true)
+                        GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = true)
                         expandableSearches[a.name] =
                             ExpandableSearchList(
                                 searchValue.items,
@@ -253,6 +269,9 @@ class SearchViewModel : ViewModel() {
                                 searchValue.hasNext,
                                 searchValue.isHorizontalImages
                             )
+                    } else if (search is Resource.Failure) {
+                        ProviderHealthHelper.recordResult(a.name, success = false)
+                        GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = false)
                     }
 
                     _currentSearch.postValue(expandableSearches)
