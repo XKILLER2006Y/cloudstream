@@ -247,6 +247,10 @@ class SearchViewModel : ViewModel() {
             _currentSearch.postValue(emptyMap())
             expandableSearches.clear()
 
+            // Regenerate provider health states so prior search misses do not brand providers unhealthy
+            ProviderHealthHelper.onNewSearchStarted()
+            GhostScanner.regenerateForNewSearch()
+
             lastQuery = query
 
             withContext(Dispatchers.IO) { // This interrupts UI otherwise

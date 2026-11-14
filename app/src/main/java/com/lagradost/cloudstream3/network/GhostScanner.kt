@@ -140,22 +140,65 @@ object GhostScanner {
     }
 
     fun recordSearchLatency(providerName: String, latencyMs: Long, isSuccess: Boolean) {
+        if (!isSuccess) {
+            // A search query failure is query-dependent (empty results, timeout, or rate limit for that specific query).
+            // It MUST NOT mark the provider permanently DEAD or write DEAD to disk!
+            val existing = healthCache[providerName]
+            if (existing != null && existing.isOnline) {
+                // Keep existing online status with transient miss note
+                val degraded = existing.copy(
+                    lastTestedMs = System.currentTimeMillis(),
+                    errorMessage = "Transient search miss"
+                )
+                healthCache[providerName] = degraded
+            } else {
+                val transientHealth = ProviderHealth(
+                    providerName = providerName,
+                    latencyMs = latencyMs,
+                    isOnline = false,
+                    statusTier = ProviderStatusTier.SLOW, // Treat as SLOW instead of DEAD!
+                    lastTestedMs = System.currentTimeMillis(),
+                    errorMessage = "Transient search miss"
+                )
+                healthCache[providerName] = transientHealth
+            }
+            return
+        }
+
         val tier = when {
-            !isSuccess -> ProviderStatusTier.DEAD
             latencyMs < 450L -> ProviderStatusTier.FAST
             latencyMs < 1200L -> ProviderStatusTier.MEDIUM
             else -> ProviderStatusTier.SLOW
         }
         val health = ProviderHealth(
             providerName = providerName,
-            latencyMs = if (isSuccess) latencyMs else -1L,
-            isOnline = isSuccess,
+            latencyMs = latencyMs,
+            isOnline = true,
             statusTier = tier,
             lastTestedMs = System.currentTimeMillis(),
-            errorMessage = if (!isSuccess) "Search query failed" else null
+            errorMessage = null
         )
         healthCache[providerName] = health
         setKey(GHOST_SCANNER_FOLDER, providerName, health)
+    }
+
+    /**
+     * Clears transient search misses so that providers marked unhealthy or missing
+     * in one search query automatically regenerate and get a clean slate in the next search.
+     */
+    fun regenerateForNewSearch() {
+        healthCache.forEach { (name, health) ->
+            if (health.errorMessage?.contains("search", ignoreCase = true) == true ||
+                health.statusTier == ProviderStatusTier.DEAD
+            ) {
+                val saved = getKey<ProviderHealth>(GHOST_SCANNER_FOLDER, name)
+                if (saved != null && saved.isOnline) {
+                    healthCache[name] = saved
+                } else if (health.errorMessage?.contains("search", ignoreCase = true) == true) {
+                    healthCache.remove(name)
+                }
+            }
+        }
     }
 
     suspend fun scanAll(
