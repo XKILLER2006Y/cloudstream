@@ -183,7 +183,7 @@ class ResilientDnsResolver(
  * Lazy factory for bootstrap DoH clients and upstream resolvers.
  */
 object UpstreamDnsFactory {
-    private val bootstrapClient by lazy {
+    val bootstrapClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(1500, TimeUnit.MILLISECONDS)
             .readTimeout(1500, TimeUnit.MILLISECONDS)
@@ -269,13 +269,9 @@ class AutoFallbackDns(
 }
 
 fun OkHttpClient.Builder.addGenericDns(url: String, ips: List<String>): OkHttpClient.Builder {
-    val bootstrap = OkHttpClient.Builder()
-        .connectTimeout(1500, TimeUnit.MILLISECONDS)
-        .readTimeout(1500, TimeUnit.MILLISECONDS)
-        .build()
     val doh = DnsOverHttps
         .Builder()
-        .client(bootstrap)
+        .client(UpstreamDnsFactory.bootstrapClient)
         .url(url.toHttpUrl())
         .bootstrapDnsHosts(
             ips.map { InetAddress.getByName(it) }

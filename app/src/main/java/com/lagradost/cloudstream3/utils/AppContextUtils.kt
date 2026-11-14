@@ -632,10 +632,21 @@ object AppContextUtils {
         fallbackWebview: Boolean = false,
         fragment: Fragment? = null,
     ) = (this.getActivity() ?: activity)?.runOnUiThread {
+        val uri = try {
+            url.toUri()
+        } catch (_: Exception) {
+            null
+        }
+        val scheme = uri?.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") {
+            Log.e("AppContextUtils", "Refusing to open non-http(s) browser scheme: $scheme for url: $url")
+            return@runOnUiThread
+        }
+
         try {
             val intent = Intent(Intent.ACTION_VIEW)
-            intent.data = url.toUri()
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            intent.data = uri
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
             // activityResultRegistry is used to fall back to webview if a browser is missing
             // On older versions the startActivity just crashes, but on newer android versions

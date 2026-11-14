@@ -310,12 +310,37 @@ object M3u8Helper2 {
             // M3u8 can also include different camera angles (parsed.videos) for the same quality
             // but here the default is used
             val bestVideo = if (selectBest) {
-                // Sort by pixels, while this normally is a bad idea if one is -1,
-                // in the m3u8 parsing must contains both or neither, so NO_VALUE => 1
-                // Tie break on averageBitrate
-                variants.maxBy { (it.format.width * it.format.height).toLong() * 1000L + it.format.averageBitrate.toLong() }
+                variants.maxBy { variant ->
+                    val w = variant.format.width
+                    val h = variant.format.height
+                    val bitrate = when {
+                        variant.format.averageBitrate > 0 -> variant.format.averageBitrate.toLong()
+                        variant.format.bitrate > 0 -> variant.format.bitrate.toLong()
+                        else -> 0L
+                    }
+                    if (w > 0 && h > 0) {
+                        (w.toLong() * h.toLong()) * 1000L + bitrate
+                    } else {
+                        // When resolution is omitted (optional per RFC 8216), score proportionally
+                        // from bitrate so high-bitrate streams aren't ranked below low-res 360p streams
+                        bitrate * 500L
+                    }
+                }
             } else {
-                variants.minBy { (it.format.width * it.format.height).toLong() * 1000L + it.format.averageBitrate.toLong() }
+                variants.minBy { variant ->
+                    val w = variant.format.width
+                    val h = variant.format.height
+                    val bitrate = when {
+                        variant.format.averageBitrate > 0 -> variant.format.averageBitrate.toLong()
+                        variant.format.bitrate > 0 -> variant.format.bitrate.toLong()
+                        else -> 0L
+                    }
+                    if (w > 0 && h > 0) {
+                        (w.toLong() * h.toLong()) * 1000L + bitrate
+                    } else {
+                        bitrate * 500L
+                    }
+                }
             }
 
             val quality = bestVideo.format.height

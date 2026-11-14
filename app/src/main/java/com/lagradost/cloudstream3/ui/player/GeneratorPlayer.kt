@@ -949,10 +949,13 @@ class GeneratorPlayer : FullScreenPlayer() {
             dismissCallback.invoke()
         }
 
+        loadResponse?.year?.let { initialYear ->
+            if (viewModel.currentSubtitleYear.value == null) {
+                viewModel.setSubtitleYear(initialYear)
+            }
+        }
         dialog.show()
         binding.subtitlesSearch.setQuery(currentTempMeta.name, true)
-        //TODO: Set year text from currently loaded movie on Player
-        //dialog.subtitles_search_year?.setText(currentTempMeta.year)
     }
 
     private fun openSubPicker() {

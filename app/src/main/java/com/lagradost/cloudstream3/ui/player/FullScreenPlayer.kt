@@ -67,6 +67,9 @@ import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.hideSystemUI
 import com.lagradost.cloudstream3.utils.UIHelper.popCurrentPage
 import com.lagradost.cloudstream3.utils.UIHelper.toPx
+import com.lagradost.cloudstream3.utils.Coroutines.main
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import com.lagradost.cloudstream3.utils.setText
 import com.lagradost.cloudstream3.utils.txt
 import kotlin.math.abs
@@ -92,8 +95,19 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         private set
 
     private val updateUIVisibilityRunnable = Runnable { updateUIVisibility() }
-    private var sleepTimerRunnable: Runnable? = null
-    private var sleepTimerType: Int = 0
+
+    companion object {
+        private var sleepTimerJob: Job? = null
+        private var sleepTimerType: Int = 0
+        private var sleepTimerEndTime: Long = 0L
+
+        fun cancelActiveSleepTimer() {
+            sleepTimerJob?.cancel()
+            sleepTimerJob = null
+            sleepTimerType = 0
+            sleepTimerEndTime = 0L
+        }
+    }
 
     /**
      * Default profile 1
@@ -243,8 +257,6 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
 
     override fun onDestroyView() {
         playerBinding?.playerHolder?.removeCallbacks(updateUIVisibilityRunnable)
-        sleepTimerRunnable?.let { playerHostView?.removeCallbacks(it) }
-        sleepTimerRunnable = null
         AutoFrameRateHelper.resetFrameRate(activity)
         playerHostView?.releaseOverlayLayoutListener()
         playerBinding = null
@@ -498,6 +510,9 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     override fun onDestroy() {
+        if (activity?.isFinishing == true) {
+            cancelActiveSleepTimer()
+        }
         playerHostView?.exitFullscreen()
         super.onDestroy()
     }
@@ -762,6 +777,11 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             act.getString(R.string.sleep_timer_60m),
             act.getString(R.string.sleep_timer_end_of_episode),
         )
+        // If timed sleep has expired, reset index to Off (0)
+        if (sleepTimerType in 1..4 && (sleepTimerEndTime <= System.currentTimeMillis() || sleepTimerJob == null)) {
+            sleepTimerType = 0
+            sleepTimerEndTime = 0L
+        }
         act.showDialog(
             items = options,
             selectedIndex = sleepTimerType,
@@ -772,12 +792,13 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             }
         ) { which ->
             sleepTimerType = which
-            sleepTimerRunnable?.let { playerHostView?.removeCallbacks(it) }
-            sleepTimerRunnable = null
+            sleepTimerJob?.cancel()
+            sleepTimerJob = null
             playerHostView?.sleepTimerEndOfEpisode = false
 
             when (which) {
                 0 -> {
+                    sleepTimerEndTime = 0L
                     CommonActivity.showToast(act, R.string.sleep_timer_canceled, Toast.LENGTH_SHORT)
                 }
                 1 -> startSleepTimer(act, 15 * 60 * 1000L, options[1])
@@ -785,6 +806,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 3 -> startSleepTimer(act, 45 * 60 * 1000L, options[3])
                 4 -> startSleepTimer(act, 60 * 60 * 1000L, options[4])
                 5 -> {
+                    sleepTimerEndTime = 0L
                     playerHostView?.sleepTimerEndOfEpisode = true
                     CommonActivity.showToast(act, act.getString(R.string.sleep_timer_set, options[5]), Toast.LENGTH_SHORT)
                 }
@@ -793,14 +815,16 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     private fun startSleepTimer(activity: Activity, delayMs: Long, name: String) {
-        val runnable = Runnable {
+        sleepTimerJob?.cancel()
+        sleepTimerEndTime = System.currentTimeMillis() + delayMs
+        sleepTimerJob = activity.main {
+            delay(delayMs)
             player.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.UI)
             sleepTimerType = 0
-            sleepTimerRunnable = null
+            sleepTimerJob = null
+            sleepTimerEndTime = 0L
             CommonActivity.showToast(activity, R.string.sleep_timer_off, Toast.LENGTH_SHORT)
         }
-        sleepTimerRunnable = runnable
-        playerHostView?.postDelayed(runnable, delayMs)
         CommonActivity.showToast(activity, activity.getString(R.string.sleep_timer_set, name), Toast.LENGTH_SHORT)
     }
 
@@ -1489,6 +1513,9 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
 
         // This player is always full-screen; tell PlayerView so volume-key handling is active.
         playerHostView?.isFullScreen = true
+        if (sleepTimerType == 5) {
+            playerHostView?.sleepTimerEndOfEpisode = true
+        }
 
         // Wire up the snap-hint outline view and schedule brightness overlay bounds update
         playerHostView?.videoOutline = playerBinding?.videoOutline
