@@ -259,6 +259,9 @@ class GeneratorPlayer : FullScreenPlayer() {
 
     override fun embeddedSubtitlesFetched(subtitles: List<SubtitleData>) {
         viewModel.addSubtitles(subtitles.toSet())
+        if (currentSelectedSubtitles == null && !subtitlesDisabledByUser) {
+            autoSelectSubtitles()
+        }
     }
 
     override fun onTracksInfoChanged() {
@@ -2460,6 +2463,10 @@ class GeneratorPlayer : FullScreenPlayer() {
         if (uuid != null) {
             generators.remove(uuid)
         }
+        ioSafe {
+            Torrent.clearAll()
+            Torrent.deleteAllFiles()
+        }
         super.onDestroy()
     }
 
@@ -2564,44 +2571,45 @@ class GeneratorPlayer : FullScreenPlayer() {
     private fun getAutoSelectSubtitle(
         subtitles: Set<SubtitleData>, settings: Boolean, downloads: Boolean
     ): SubtitleData? {
-        val langCode = preferredAutoSelectSubtitles ?: return null
+        val langCode = preferredAutoSelectSubtitles ?: "en"
         if (downloads) {
             sortSubs(subtitles).firstOrNull {
-                it.origin == SubtitleOrigin.DOWNLOADED_FILE && it.matchesLanguageCode(
-                    langCode
-                )
+                it.origin == SubtitleOrigin.DOWNLOADED_FILE && (it.matchesLanguageCode(langCode) || it.matchesLanguageCode("en"))
             }?.let { return it }
         }
 
         if (!settings) return null
 
         return sortSubs(subtitles).firstOrNull { it.matchesLanguageCode(langCode) }
+            ?: sortSubs(subtitles).firstOrNull { it.matchesLanguageCode("en") }
     }
 
     private fun autoSelectFromSettings(): Boolean {
         // auto select subtitle based on settings
-        val langCode = preferredAutoSelectSubtitles
+        val langCode = preferredAutoSelectSubtitles ?: "en"
         val current = player.getCurrentPreferredSubtitle()
         Log.i(TAG, "autoSelectFromSettings = $current")
         context?.let { ctx ->
             // Only use the player preferred subtitle if it matches the available language
-            if (current != null && (langCode == null || current.matchesLanguageCode(langCode))) {
-                if (setSubtitles(current, false)) {
+            if (current != null && (current.matchesLanguageCode(langCode) || current.matchesLanguageCode("en"))) {
+                val requiresReload = setSubtitles(current, false)
+                if (requiresReload) {
                     player.saveData()
                     player.reloadPlayer(ctx)
                     player.handleEvent(CSPlayerEvent.Play)
-                    return true
                 }
+                return true
             } else if (!langCode.isNullOrEmpty()) {
                 getAutoSelectSubtitle(
                     viewModel.state.subtitles, settings = true, downloads = false
                 )?.let { sub ->
-                    if (setSubtitles(sub, false)) {
+                    val requiresReload = setSubtitles(sub, false)
+                    if (requiresReload) {
                         player.saveData()
                         player.reloadPlayer(ctx)
                         player.handleEvent(CSPlayerEvent.Play)
-                        return true
                     }
+                    return true
                 }
             }
         }
