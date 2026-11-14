@@ -71,6 +71,7 @@
                     android:layout_height="wrap_content"
                     android:textColor="?attr/colorPrimary"
                     android:id="@+id/imageTextProvider"
+                    android:ellipsize="end"
                     android:maxLines="1" />
         </LinearLayout>
     </androidx.cardview.widget.CardView>

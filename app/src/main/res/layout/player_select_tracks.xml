@@ -10,6 +10,8 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_marginBottom="60dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
@@ -41,7 +43,7 @@
                     android:layout_height="0dp"
                     android:layout_weight="1"
                     android:background="?attr/primaryBlackBackground"
-                    android:nextFocusRight="@id/audio_tracks_holder"
+                    android:nextFocusRight="@id/audio_tracks_list"
 
                     tools:listitem="@layout/sort_bottom_single_choice" />
         </LinearLayout>
@@ -162,6 +164,7 @@
                         android:textSize="12sp"
                         android:nextFocusUp="@id/audio_tracks_list"
                         android:nextFocusDown="@id/apply_btt"
+                        android:nextFocusLeft="@id/video_tracks_list"
                         android:nextFocusRight="@id/boost_125_btt" />
 
                     <com.google.android.material.button.MaterialButton
@@ -216,6 +219,8 @@
             android:layout_gravity="bottom"
             android:gravity="bottom|end"
             android:layout_marginTop="-60dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:layout_width="match_parent"
             android:layout_height="60dp">
 
@@ -225,7 +230,8 @@
             android:layout_gravity="center_vertical|end"
             android:text="@string/sort_apply"
             android:id="@+id/apply_btt"
-            android:nextFocusLeft="@id/audio_tracks_list"
+            android:nextFocusLeft="@id/boost_200_btt"
+            android:nextFocusUp="@id/boost_200_btt"
             android:layout_width="wrap_content" />
 
         <com.google.android.material.button.MaterialButton
@@ -233,6 +239,9 @@
                 android:layout_gravity="center_vertical|end"
                 android:text="@string/sort_cancel"
                 android:id="@+id/cancel_btt"
+                android:layout_marginStart="8dp"
+                android:nextFocusLeft="@id/apply_btt"
+                android:nextFocusUp="@id/boost_200_btt"
                 android:layout_width="wrap_content" />
     </LinearLayout>
 </LinearLayout>
