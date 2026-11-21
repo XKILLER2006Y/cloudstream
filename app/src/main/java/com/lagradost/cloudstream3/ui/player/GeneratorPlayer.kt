@@ -208,7 +208,9 @@ class GeneratorPlayer : FullScreenPlayer() {
     private val nextMeta: Any? get() = viewModel.state.generatorState?.nextMeta
 
     private var isPlayerActive: AtomicBoolean = AtomicBoolean(false)
+    private var hasUpgradedQuality: Boolean = false
     private var isNextEpisode: Boolean = false // this is used to reset the watch time
+    private var delayedStartPlayerJob: Job? = null
 
     /** Prevents recording the same live channel on every player status tick. */
     private var lastRecordedLiveKey: String? = null
@@ -277,7 +279,7 @@ class GeneratorPlayer : FullScreenPlayer() {
             val matchedTrack = tracks.allAudioTracks.firstOrNull {
                 PlayerSubtitleHelper.languagesMatch(it.language, prefAudio)
             }
-            if (matchedTrack != null) {
+            if (matchedTrack != null && matchedTrack.id != tracks.currentAudioTrack?.id) {
                 player.setPreferredAudioTrack(
                     matchedTrack.language ?: prefAudio,
                     matchedTrack.id,
@@ -292,6 +294,8 @@ class GeneratorPlayer : FullScreenPlayer() {
     private var bufferWatchdogJob: Job? = null
     private val recentBufferEvents = ArrayDeque<Long>()
     private var isSeamlessFailingOver = false
+    private var hasStartedPlaying = false
+    private var wasPreviouslyBuffering = false
 
     override fun playerStatusChanged() {
         super.playerStatusChanged()
@@ -299,43 +303,60 @@ class GeneratorPlayer : FullScreenPlayer() {
         val isBuffering = playerHostView?.currentPlayerStatus == CSPlayerLoading.IsBuffering
 
         if (isPlaying) {
+            hasStartedPlaying = true
+            wasPreviouslyBuffering = false
             viewModel.forceClearCache = false
             liveRetryCount = 0
             recordCurrentLiveIfNeeded()
             onPlaybackRecovered()
         } else if (isBuffering) {
-            onPlaybackBuffering()
+            if (!wasPreviouslyBuffering) {
+                wasPreviouslyBuffering = true
+                onPlaybackBufferingTransition()
+            }
+            ensureBufferWatchdogRunning()
+        } else {
+            wasPreviouslyBuffering = false
         }
     }
 
-    private fun onPlaybackBuffering() {
+    private fun onPlaybackBufferingTransition() {
+        // Only count churn/stutters after playback has actively started (rebuffering events).
+        // Initial connection buffering should never be counted as a playback stutter!
+        if (hasStartedPlaying) {
+            val now = System.currentTimeMillis()
+            recentBufferEvents.addLast(now)
+            while (recentBufferEvents.isNotEmpty() && now - recentBufferEvents.first() > 30_000L) {
+                recentBufferEvents.removeFirst()
+            }
+
+            // 4 distinct mid-stream rebuffering events within 30 seconds means severe throttling
+            if (recentBufferEvents.size >= 4 && hasNextMirror() && !isSeamlessFailingOver) {
+                Log.w(TAG, "Frequent buffer stutters detected (${recentBufferEvents.size} in 30s) - triggering seamless link fallback")
+                triggerSeamlessLinkFallback("Buffering frequently — switching to faster mirror...")
+                return
+            }
+        }
+    }
+
+    private fun ensureBufferWatchdogRunning() {
         // Ignore user-initiated pause
         if (playerHostView?.currentPlayerStatus == CSPlayerLoading.IsPaused) {
             resetBufferWatchdog()
             return
         }
 
-        val now = System.currentTimeMillis()
-        recentBufferEvents.addLast(now)
-        while (recentBufferEvents.isNotEmpty() && now - recentBufferEvents.first() > 25_000L) {
-            recentBufferEvents.removeFirst()
-        }
-
-        // Churn detection: 4 or more buffering stalls within 25 seconds means the host is severely throttled
-        if (recentBufferEvents.size >= 4 && hasNextMirror() && !isSeamlessFailingOver) {
-            Log.w(TAG, "Frequent buffer stutters detected (${recentBufferEvents.size} in 25s) - triggering seamless link fallback")
-            triggerSeamlessLinkFallback("Buffering frequently — switching to faster mirror...")
-            return
-        }
-
-        // Stall detection: prolonged freeze (> 8.5s) while attempting to buffer
+        // Stall detection: prolonged freeze while attempting to buffer.
+        // Initial stream connection gets a generous 20s budget for heavy 4K/REMUX/cold CDNs;
+        // mid-playback stalls get 12s.
         if (bufferWatchdogJob?.isActive != true && !isSeamlessFailingOver) {
+            val stallTimeoutMs = if (hasStartedPlaying) 12_000L else 20_000L
             bufferWatchdogJob = ioSafe {
-                delay(8500)
+                delay(stallTimeoutMs)
                 runOnMainThread {
                     val status = playerHostView?.currentPlayerStatus
                     if (status == CSPlayerLoading.IsBuffering && !player.getIsPlaying() && hasNextMirror() && !isSeamlessFailingOver) {
-                        Log.w(TAG, "Stream stalled in buffering for >8.5s - triggering seamless link fallback")
+                        Log.w(TAG, "Stream stalled in buffering for >${stallTimeoutMs}ms - triggering seamless link fallback")
                         triggerSeamlessLinkFallback("Stream stalled — switching to next mirror...")
                     }
                 }
@@ -368,15 +389,19 @@ class GeneratorPlayer : FullScreenPlayer() {
                         url = url,
                         rttMs = 9999L,
                         httpCode = 408,
-                        isDead = true,
+                        isDead = true, // Playback buffer stalled repeatedly on this URL - mark dead
                         failurePenalty = com.lagradost.cloudstream3.network.GhostScanner.HTTP_FAILURE_PENALTY,
                         score = -50_000
                     )
                 )
-                link.first?.source?.let { src ->
-                    com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(src, false)
-                }
             }
+        }
+
+        // Wire buffer watchdog timeout failure into provider telemetry
+        val apiName = (viewModel.generator as? RepoLinkGenerator)?.page?.apiName
+            ?: currentSelectedLink?.first?.source
+        if (!apiName.isNullOrBlank()) {
+            com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(apiName, success = false, isPlayback = true)
         }
 
         showToast(userNotice, Toast.LENGTH_SHORT)
@@ -661,6 +686,11 @@ class GeneratorPlayer : FullScreenPlayer() {
 
     private fun loadLink(link: VideoLink?, sameEpisode: Boolean) {
         if (link == null) return
+        hasStartedPlaying = false
+        wasPreviouslyBuffering = false
+        resetBufferWatchdog()
+        recentBufferEvents.clear()
+        isSeamlessFailingOver = false
         isPlayerActive.set(true)
         // manage UI
         binding?.playerLoadingOverlay?.isVisible = false
@@ -685,6 +715,7 @@ class GeneratorPlayer : FullScreenPlayer() {
             hasRequestedStamps = false
             hasAutoBingeFiredForEpisode = false
             hasPreloadedNextEpisode = false
+            hasUpgradedQuality = false
         }
 
         loadExtractorJob(link.first)
@@ -714,7 +745,10 @@ class GeneratorPlayer : FullScreenPlayer() {
                 url,
                 uri,
                 startPosition = if (sameEpisode) null else {
-                    if (isNextEpisode) 0L else getPos()
+                    if (isNextEpisode) {
+                        isNextEpisode = false
+                        0L
+                    } else getPos()
                 },
                 subtitles,
                 preferredSubtitle,
@@ -1854,15 +1888,19 @@ class GeneratorPlayer : FullScreenPlayer() {
                         url = url,
                         rttMs = 1500L,
                         httpCode = 500,
-                        isDead = true,
+                        isDead = true, // Playback error occurred - mark link dead for session
                         failurePenalty = com.lagradost.cloudstream3.network.GhostScanner.HTTP_FAILURE_PENALTY,
                         score = -100_000
                     )
                 )
-                link.first?.source?.let { src ->
-                    com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(src, false)
-                }
             }
+        }
+
+        // Penalize provider health on actual playback failure
+        val apiName = (viewModel.generator as? RepoLinkGenerator)?.page?.apiName
+            ?: currentSelectedLink?.first?.source
+        if (!apiName.isNullOrBlank()) {
+            com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(apiName, success = false, isPlayback = true)
         }
 
         val currentUrl =
@@ -2236,9 +2274,6 @@ class GeneratorPlayer : FullScreenPlayer() {
         viewModel.forceClearCache = true
         val currentLoad = viewModel.state.generatorState?.response
         val currentApi = currentLoad?.apiName
-        if (!currentApi.isNullOrBlank()) {
-            com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(currentApi, false)
-        }
 
         val failoverEnabled = context?.let { ctx ->
             PreferenceManager.getDefaultSharedPreferences(ctx)
@@ -2246,13 +2281,45 @@ class GeneratorPlayer : FullScreenPlayer() {
         } ?: true
 
         val movieName = currentLoad?.name
-        if (failoverEnabled && !isFailingOver && !movieName.isNullOrBlank() && currentLoad != null) {
+        if (failoverEnabled && !isFailingOver && !movieName.isNullOrBlank()) {
             isFailingOver = true
             attemptCrossProviderFailover(movieName, currentLoad)
             return
         }
 
         terminateNoLinks()
+    }
+
+    private fun checkForSeamlessQualityUpgrade() {
+        if (hasUpgradedQuality) return
+        val currentLink = currentSelectedLink?.first ?: return
+        val currentQuality = currentLink.quality
+        if (currentQuality >= Qualities.P1080.value) return
+
+        val livePos = player.getPosition() ?: 0L
+        if (livePos > 12_000L) return
+
+        val sortedLinks = viewModel.state.sortLinks(currentQualityProfile)
+        val betterLink = sortedLinks.firstOrNull { candidate ->
+            val ext = candidate.link.first ?: return@firstOrNull false
+            candidate.shouldUseLink &&
+                !com.lagradost.cloudstream3.network.GhostScanner.isDead(ext.url) &&
+                ext.quality >= Qualities.P1080.value &&
+                ext.quality > currentQuality
+        }?.link
+
+        if (betterLink != null) {
+            hasUpgradedQuality = true
+            Log.i("GeneratorPlayer", "Seamlessly upgrading playback quality from ${currentQuality}p to ${betterLink.first?.quality}p")
+            loadLink(betterLink, true)
+            activity?.let { act ->
+                CommonActivity.showToast(
+                    act,
+                    "⚡ Auto-Upgraded to ${Qualities.getStringByInt(betterLink.first?.quality)} HD",
+                    Toast.LENGTH_SHORT
+                )
+            }
+        }
     }
 
     private fun startPlayer() {
@@ -2462,7 +2529,7 @@ class GeneratorPlayer : FullScreenPlayer() {
         ResultFragment.updateUI()
         currentVerifyLink?.cancel()
         val uuid = arguments?.getString("uuid")
-        if (uuid != null) {
+        if (activity?.isChangingConfigurations != true && uuid != null) {
             generators.remove(uuid)
         }
         ioSafe {
@@ -2879,6 +2946,33 @@ class GeneratorPlayer : FullScreenPlayer() {
     override fun playerDimensionsLoaded(width: Int, height: Int) {
         super.playerDimensionsLoaded(width, height)
         setPlayerDimen(width to height)
+
+        // Verified active video decoding and surface rendering
+        val apiName = (viewModel.generator as? RepoLinkGenerator)?.page?.apiName
+            ?: currentSelectedLink?.first?.source
+        if (!apiName.isNullOrBlank()) {
+            com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(apiName, success = true, isPlayback = true)
+        }
+        currentSelectedLink?.first?.url?.let { url ->
+            val existing = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(url)
+            val rtt = existing?.rttMs?.takeIf { it > 0 } ?: 150L
+            com.lagradost.cloudstream3.network.GhostScanner.putProbeResult(
+                url,
+                com.lagradost.cloudstream3.network.StreamProbeResult(
+                    url = url,
+                    rttMs = rtt,
+                    httpCode = 200,
+                    isDead = false,
+                    failurePenalty = 0,
+                    score = com.lagradost.cloudstream3.network.GhostScanner.calculateScore(
+                        currentSelectedLink?.first?.quality,
+                        rtt,
+                        isDead = false,
+                        httpCode = 200
+                    )
+                )
+            )
+        }
     }
 
     private fun unwrapBundle(savedInstanceState: Bundle?) {
@@ -2961,7 +3055,14 @@ class GeneratorPlayer : FullScreenPlayer() {
     private var hasPreloadedNextEpisode: Boolean = false
 
     private fun cancelBingeCountdown() {
+        val root = playerBinding?.root
         val btn = playerBinding?.skipChapterButton
+        val bingeCard = root?.findViewById<View>(R.id.player_binge_card)
+        if (bingeCard != null && bingeCard.visibility == View.VISIBLE) {
+            bingeCard.animate().alpha(0f).translationY(30f).setDuration(160).withEndAction {
+                bingeCard.visibility = View.GONE
+            }.start()
+        }
         bingeCountdownRunnable?.let { btn?.removeCallbacks(it) }
         bingeCountdownRunnable = null
         bingeCountdownSeconds = 0
@@ -2969,9 +3070,42 @@ class GeneratorPlayer : FullScreenPlayer() {
 
     private fun startAutoBingeCountdown(totalSeconds: Int = 5) {
         if (bingeCountdownRunnable != null) return
-        val btn = playerBinding?.skipChapterButton ?: return
+        val root = playerBinding?.root ?: return
+        val btn = playerBinding?.skipChapterButton
+        val bingeCard = root.findViewById<View>(R.id.player_binge_card)
+        val bingeTitle = root.findViewById<TextView>(R.id.player_binge_title)
+        val bingeCountdownText = root.findViewById<TextView>(R.id.player_binge_countdown_text)
+        val bingeProgress = root.findViewById<com.google.android.material.progressindicator.CircularProgressIndicator>(R.id.player_binge_progress)
+        val bingePlayNow = root.findViewById<View>(R.id.player_binge_play_now)
+        val bingeCancel = root.findViewById<View>(R.id.player_binge_cancel_button)
+
         bingeCountdownSeconds = totalSeconds
-        displayTimeStamp(true)
+
+        val nextEp = nextMeta as? ResultEpisode
+        val nextTitleStr = if (nextEp != null) {
+            "S${nextEp.season ?: 1}:E${nextEp.episode} • ${nextEp.name ?: "Episode ${nextEp.episode}"}"
+        } else {
+            "Next Episode"
+        }
+        bingeTitle?.text = nextTitleStr
+
+        bingePlayNow?.setOnClickListener {
+            cancelBingeCountdown()
+            displayTimeStamp(false)
+            nextEpisode()
+        }
+        bingeCancel?.setOnClickListener {
+            cancelBingeCountdown()
+        }
+
+        if (bingeCard != null) {
+            bingeCard.alpha = 0f
+            bingeCard.translationY = 30f
+            bingeCard.visibility = View.VISIBLE
+            bingeCard.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        } else {
+            displayTimeStamp(true)
+        }
 
         val countdownRunnable = object : Runnable {
             override fun run() {
@@ -2980,9 +3114,11 @@ class GeneratorPlayer : FullScreenPlayer() {
                     displayTimeStamp(false)
                     nextEpisode()
                 } else {
-                    btn.text = "Next Ep in ${bingeCountdownSeconds}s [Tap]"
+                    bingeCountdownText?.text = "UP NEXT IN ${bingeCountdownSeconds}S"
+                    bingeProgress?.setProgressCompat(bingeCountdownSeconds, true)
+                    btn?.text = "Next Ep in ${bingeCountdownSeconds}s [Tap]"
                     bingeCountdownSeconds--
-                    btn.postDelayed(this, 1000L)
+                    btn?.postDelayed(this, 1000L)
                 }
             }
         }
@@ -3293,6 +3429,7 @@ class GeneratorPlayer : FullScreenPlayer() {
         currentSelectedSubtitles = null
         currentSelectedLink = null
         isPlayerActive.set(false)
+        hasUpgradedQuality = false
         binding?.overlayLoadingSkipButton?.isVisible = false
         binding?.playerLoadingOverlay?.isVisible = true
         viewModel.modifyState { setError(emptyList()) }
@@ -3455,12 +3592,26 @@ class GeneratorPlayer : FullScreenPlayer() {
             }
 
             safe {
-                if (!isPlayerActive.get() && viewModel.state.links.any { link ->
+                if (!isPlayerActive.get() && usableLinks > 0) {
+                    val hasHighPriority = viewModel.state.links.any { link ->
                         getLinkPriority(currentQualityProfile, link.first) >=
                                 QualityDataHelper.AUTO_SKIP_PRIORITY
                     }
-                ) {
-                    startPlayer()
+                    if (hasHighPriority || usableLinks >= 3) {
+                        delayedStartPlayerJob?.cancel()
+                        delayedStartPlayerJob = null
+                        startPlayer()
+                    } else {
+                        delayedStartPlayerJob?.cancel()
+                        delayedStartPlayerJob = viewModel.viewModelScope.launch {
+                            kotlinx.coroutines.delay(1200)
+                            if (!isPlayerActive.get() && usableLinks > 0) {
+                                startPlayer()
+                            }
+                        }
+                    }
+                } else if (isPlayerActive.get() && usableLinks > 1) {
+                    checkForSeamlessQualityUpgrade()
                 }
             }
 

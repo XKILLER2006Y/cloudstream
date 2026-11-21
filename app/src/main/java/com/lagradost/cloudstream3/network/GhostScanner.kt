@@ -3,6 +3,7 @@ package com.lagradost.cloudstream3.network
 import androidx.compose.runtime.Immutable
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeys
+import com.lagradost.cloudstream3.CloudStreamApp.Companion.removeKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.USER_AGENT
@@ -29,9 +30,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 enum class ProviderStatusTier {
-    FAST,     // < 450ms (Emerald)
-    MEDIUM,   // 450ms - 1200ms (Amber)
-    SLOW,     // > 1200ms (Orange)
+    FAST,     // < 1200ms (Ultra Fast / CDN)
+    MEDIUM,   // 1200ms - 4500ms (Healthy Scraper / Normal)
+    SLOW,     // 4501ms - 8000ms (High Latency Mirror)
     DEAD      // Failed / Offline (Rose/Red)
 }
 
@@ -64,12 +65,14 @@ object GhostScanner {
     private const val GHOST_SCANNER_FOLDER = "ghost_scanner_health_v1"
     private val healthCache = ConcurrentHashMap<String, ProviderHealth>()
 
-    const val PROBE_TIMEOUT_MS = 2500L
+    const val PROBE_TIMEOUT_MS = 3000L
     const val HARD_TIMEOUT_MS = 3000L
     const val HTTP_FAILURE_PENALTY = 100_000
     const val PROBE_CACHE_TTL_MS = 300_000L // 5 minutes
+    const val MAX_PROBE_BANDWIDTH_BYTES = 32 * 1024 // 32 KB per link
+    private const val MAX_PROBE_CACHE_SIZE = 500
 
-    val DEAD_HTTP_CODES = setOf(404, 410)
+    val DEAD_HTTP_CODES = setOf(401, 403, 404, 410, 415, 500, 502, 504)
 
     private val streamProbeCache = ConcurrentHashMap<String, CachedStreamProbe>()
     private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -84,7 +87,11 @@ object GhostScanner {
             val keys = getKeys(GHOST_SCANNER_FOLDER) ?: return@ioSafe
             for (key in keys) {
                 val health = getKey<ProviderHealth>(key) ?: continue
-                healthCache[health.providerName] = health
+                if (health.isOnline && health.statusTier != ProviderStatusTier.DEAD) {
+                    healthCache[health.providerName] = health
+                } else {
+                    removeKey(key)
+                }
             }
         }
     }
@@ -98,43 +105,61 @@ object GhostScanner {
         try {
             val response = app.get(
                 url = api.mainUrl,
-                timeout = 5000L,
-                verify = true
+                timeout = 8000L,
+                verify = false
             )
             val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
             val isSuccess = response.code in 200..399
+            val isCloudflareGated = response.code in setOf(401, 403, 405, 429, 503)
 
             val tier = when {
-                !isSuccess -> ProviderStatusTier.DEAD
-                latency < 450L -> ProviderStatusTier.FAST
-                latency < 1200L -> ProviderStatusTier.MEDIUM
+                !isSuccess && !isCloudflareGated -> ProviderStatusTier.DEAD
+                isCloudflareGated -> ProviderStatusTier.SLOW
+                latency < 1200L -> ProviderStatusTier.FAST
+                latency < 4500L -> ProviderStatusTier.MEDIUM
                 else -> ProviderStatusTier.SLOW
             }
 
             val health = ProviderHealth(
                 providerName = api.name,
                 latencyMs = latency,
-                isOnline = isSuccess,
+                isOnline = isSuccess || isCloudflareGated,
                 statusTier = tier,
                 lastTestedMs = System.currentTimeMillis(),
-                errorMessage = if (!isSuccess) "HTTP ${response.code}" else null
+                errorMessage = when {
+                    isCloudflareGated -> "Cloudflare/anti-bot challenge (HTTP ${response.code})"
+                    !isSuccess -> "HTTP ${response.code}"
+                    else -> null
+                }
             )
             healthCache[api.name] = health
-            setKey(GHOST_SCANNER_FOLDER, api.name, health)
+            // Only persist verified online health to disk; purge dead providers immediately
+            if (isSuccess) {
+                setKey(GHOST_SCANNER_FOLDER, api.name, health)
+            } else if (tier == ProviderStatusTier.DEAD) {
+                removeKey(GHOST_SCANNER_FOLDER, api.name)
+            }
             health
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
+            val isTerminal = t is java.net.UnknownHostException ||
+                    t is java.net.ConnectException ||
+                    t is java.net.NoRouteToHostException ||
+                    t is javax.net.ssl.SSLHandshakeException ||
+                    t is javax.net.ssl.SSLException
             val health = ProviderHealth(
                 providerName = api.name,
                 latencyMs = -1L,
-                isOnline = false,
-                statusTier = ProviderStatusTier.DEAD,
+                isOnline = !isTerminal,
+                statusTier = if (isTerminal) ProviderStatusTier.DEAD else ProviderStatusTier.SLOW,
                 lastTestedMs = System.currentTimeMillis(),
                 errorMessage = t.message ?: t.javaClass.simpleName
             )
             healthCache[api.name] = health
-            setKey(GHOST_SCANNER_FOLDER, api.name, health)
+            if (isTerminal) {
+                removeKey(GHOST_SCANNER_FOLDER, api.name)
+            }
             health
         }
     }
@@ -166,8 +191,8 @@ object GhostScanner {
         }
 
         val tier = when {
-            latencyMs < 450L -> ProviderStatusTier.FAST
-            latencyMs < 1200L -> ProviderStatusTier.MEDIUM
+            latencyMs < 1200L -> ProviderStatusTier.FAST
+            latencyMs < 4500L -> ProviderStatusTier.MEDIUM
             else -> ProviderStatusTier.SLOW
         }
         val health = ProviderHealth(
@@ -234,9 +259,9 @@ object GhostScanner {
                 when (health?.statusTier) {
                     ProviderStatusTier.FAST -> 0
                     ProviderStatusTier.MEDIUM -> 1
+                    null -> 1
                     ProviderStatusTier.SLOW -> 2
-                    null -> 3
-                    ProviderStatusTier.DEAD -> 4
+                    ProviderStatusTier.DEAD -> 3
                 }
             }.thenBy { api ->
                 healthCache[api.name]?.latencyMs ?: Long.MAX_VALUE
@@ -251,9 +276,9 @@ object GhostScanner {
                 when (health?.statusTier) {
                     ProviderStatusTier.FAST -> 0
                     ProviderStatusTier.MEDIUM -> 1
+                    null -> 1
                     ProviderStatusTier.SLOW -> 2
-                    null -> 3
-                    ProviderStatusTier.DEAD -> 4
+                    ProviderStatusTier.DEAD -> 3
                 }
             }.thenBy { repo ->
                 healthCache[repo.name]?.latencyMs ?: Long.MAX_VALUE
@@ -319,6 +344,14 @@ object GhostScanner {
     }
 
     fun putProbeResult(url: String, result: StreamProbeResult, timestampMs: Long = System.currentTimeMillis()) {
+        if (streamProbeCache.size >= MAX_PROBE_CACHE_SIZE) {
+            val now = System.currentTimeMillis()
+            streamProbeCache.entries.removeIf { now - it.value.timestampMs > PROBE_CACHE_TTL_MS }
+            if (streamProbeCache.size >= MAX_PROBE_CACHE_SIZE) {
+                val oldestKey = streamProbeCache.keys().asSequence().firstOrNull()
+                if (oldestKey != null) streamProbeCache.remove(oldestKey)
+            }
+        }
         streamProbeCache[url] = CachedStreamProbe(result, timestampMs)
     }
 
@@ -326,7 +359,10 @@ object GhostScanner {
         streamProbeCache.clear()
     }
 
+    var testClient: OkHttpClient? = null
+
     private fun getProbeClient(): OkHttpClient {
+        testClient?.let { return it }
         return try {
             app.baseClient.newBuilder()
                 .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -343,6 +379,225 @@ object GhostScanner {
                 .build()
         }
     }
+
+    private fun isDirectMedia(url: String, contentType: String?): Boolean {
+        val lowerUrl = url.substringBefore('?').lowercase()
+        val lowerType = contentType?.lowercase() ?: ""
+        return lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".mkv") || lowerUrl.endsWith(".webm") ||
+                lowerUrl.endsWith(".avi") || lowerUrl.endsWith(".mov") ||
+                lowerType.startsWith("video/") || lowerType.contains("application/octet-stream")
+    }
+
+    private fun isHls(url: String, contentType: String?): Boolean {
+        val lowerUrl = url.substringBefore('?').lowercase()
+        val lowerType = contentType?.lowercase() ?: ""
+        return lowerUrl.endsWith(".m3u8") ||
+                lowerType.contains("application/x-mpegurl") ||
+                lowerType.contains("application/vnd.apple.mpegurl") ||
+                lowerType.contains("audio/x-mpegurl")
+    }
+
+    fun resolveUri(base: String, ref: String): String {
+        return try {
+            val baseUri = java.net.URI(base)
+            baseUri.resolve(ref).toString()
+        } catch (_: Throwable) {
+            if (ref.startsWith("http://") || ref.startsWith("https://")) {
+                ref
+            } else {
+                val lastSlash = base.lastIndexOf('/')
+                if (lastSlash != -1) base.substring(0, lastSlash + 1) + ref else ref
+            }
+        }
+    }
+
+    fun validateMediaBytes(bytes: ByteArray): Boolean {
+        if (bytes.size < 8) return false
+        val textHeader = String(bytes.take(128).toByteArray(), Charsets.UTF_8).lowercase().trimStart()
+        if (textHeader.startsWith("<!doctype") ||
+            textHeader.startsWith("<html") ||
+            textHeader.startsWith("{\"error\"") ||
+            textHeader.startsWith("{\"message\"")
+        ) {
+            return false
+        }
+
+        // MP4 / fragmented MP4: bytes 4..7 contain "ftyp" or "styp"
+        if (bytes.size >= 8) {
+            val boxType = String(bytes.copyOfRange(4, 8), Charsets.US_ASCII)
+            if (boxType == "ftyp" || boxType == "styp" || boxType == "moov") {
+                return true
+            }
+        }
+
+        // MKV / WebM EBML check: starts with 0x1A, 0x45, 0xDF, 0xA3
+        if (bytes.size >= 4) {
+            if (bytes[0] == 0x1A.toByte() &&
+                bytes[1] == 0x45.toByte() &&
+                bytes[2] == 0xDF.toByte() &&
+                bytes[3] == 0xA3.toByte()
+            ) {
+                return true
+            }
+        }
+
+        // MPEG-TS sync byte check
+        if (bytes[0] == 0x47.toByte()) {
+            return true
+        }
+
+        // AVI RIFF check
+        if (bytes.size >= 12 && String(bytes.copyOfRange(0, 4), Charsets.US_ASCII) == "RIFF") {
+            return true
+        }
+
+        return false
+    }
+
+    fun validateHlsStream(
+        url: String,
+        headers: Map<String, String>,
+        referer: String?,
+        okClient: OkHttpClient
+    ): Boolean {
+        try {
+            // 1. Fetch manifest body (capped at 16 KB)
+            val reqBuilder = Request.Builder().url(url).get().header("User-Agent", USER_AGENT)
+            headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+            if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
+                reqBuilder.header("Referer", referer)
+            }
+            val res = okClient.newCall(reqBuilder.build()).execute()
+            if (res.code !in 200..299) {
+                res.close()
+                return false
+            }
+            val bytes = res.body.byteStream().let { stream ->
+                val buf = ByteArray(16384)
+                val read = stream.read(buf, 0, 16384)
+                if (read > 0) buf.copyOf(read) else ByteArray(0)
+            }
+            res.close()
+
+            if (bytes.isEmpty()) return false
+            val text = String(bytes, Charsets.UTF_8).trim()
+            if (!text.contains("#EXTM3U") && !text.contains("#EXT")) {
+                return false
+            }
+            if (text.startsWith("<!DOCTYPE", ignoreCase = true) || text.startsWith("<html", ignoreCase = true) || text.startsWith("{\"error\"", ignoreCase = true)) {
+                return false
+            }
+
+            var mediaPlaylistUrl = url
+            var mediaPlaylistText = text
+
+            // Master Playlist check: contains #EXT-X-STREAM-INF
+            if (text.contains("#EXT-X-STREAM-INF")) {
+                var bestBandwidth = -1L
+                var bestUri: String? = null
+                val lines = text.lines()
+                for (i in lines.indices) {
+                    val line = lines[i].trim()
+                    if (line.startsWith("#EXT-X-STREAM-INF")) {
+                        val bwMatch = Regex("""BANDWIDTH=(\d+)""").find(line)
+                        val bw = bwMatch?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                        for (j in (i + 1) until lines.size) {
+                            val nextLine = lines[j].trim()
+                            if (nextLine.isNotEmpty() && !nextLine.startsWith("#")) {
+                                if (bw > bestBandwidth || bestUri == null) {
+                                    bestBandwidth = bw
+                                    bestUri = nextLine
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+
+                if (bestUri == null) return false
+                mediaPlaylistUrl = resolveUri(url, bestUri)
+
+                // Fetch media playlist (capped at 16 KB)
+                val childReq = Request.Builder().url(mediaPlaylistUrl).get().header("User-Agent", USER_AGENT)
+                headers.forEach { (k, v) -> childReq.header(k, v) }
+                if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
+                    childReq.header("Referer", referer)
+                }
+                val childRes = okClient.newCall(childReq.build()).execute()
+                if (childRes.code !in 200..299) {
+                    childRes.close()
+                    return false
+                }
+                val childBytes = childRes.body.byteStream().let { stream ->
+                    val buf = ByteArray(16384)
+                    val read = stream.read(buf, 0, 16384)
+                    if (read > 0) buf.copyOf(read) else ByteArray(0)
+                }
+                childRes.close()
+                mediaPlaylistText = String(childBytes, Charsets.UTF_8).trim()
+                if (!mediaPlaylistText.contains("#EXT")) return false
+            }
+
+            // Media Playlist check: find first segment URI after #EXTINF
+            var segmentUri: String? = null
+            val mediaLines = mediaPlaylistText.lines()
+            for (i in mediaLines.indices) {
+                val line = mediaLines[i].trim()
+                if (line.startsWith("#EXTINF")) {
+                    for (j in (i + 1) until mediaLines.size) {
+                        val nextLine = mediaLines[j].trim()
+                        if (nextLine.isNotEmpty() && !nextLine.startsWith("#")) {
+                            segmentUri = nextLine
+                            break
+                        }
+                    }
+                    if (segmentUri != null) break
+                }
+            }
+
+            if (segmentUri == null) return false
+            val resolvedSegmentUrl = resolveUri(mediaPlaylistUrl, segmentUri)
+
+            // Segment probe: GET with Range: bytes=0-512 (not HEAD)
+            val segReq = Request.Builder()
+                .url(resolvedSegmentUrl)
+                .get()
+                .header("User-Agent", USER_AGENT)
+                .header("Range", "bytes=0-512")
+            headers.forEach { (k, v) -> segReq.header(k, v) }
+            if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
+                segReq.header("Referer", referer)
+            }
+            val segRes = okClient.newCall(segReq.build()).execute()
+            val segCode = segRes.code
+            if (segCode !in 200..206) {
+                segRes.close()
+                return false
+            }
+
+            val segBytes = segRes.body.byteStream().let { stream ->
+                val buf = ByteArray(512)
+                val read = stream.read(buf, 0, 512)
+                if (read > 0) buf.copyOf(read) else ByteArray(0)
+            }
+            segRes.close()
+
+            if (segBytes.isEmpty()) return false
+
+            val isTs = segBytes[0] == 0x47.toByte()
+            val isFmp4 = segBytes.size >= 8 && (
+                String(segBytes.copyOfRange(4, 8), Charsets.US_ASCII) == "ftyp" ||
+                String(segBytes.copyOfRange(4, 8), Charsets.US_ASCII) == "styp"
+            )
+
+            return isTs || isFmp4
+        } catch (_: Throwable) {
+            return false
+        }
+    }
+
+    suspend fun probeUrl(link: ExtractorLink): StreamProbeResult =
+        probeUrl(link.url, link.headers, link.referer, link.quality, link.source)
 
     suspend fun probeUrl(
         url: String,
@@ -379,26 +634,69 @@ object GhostScanner {
 
             var response = okClient.newCall(headReqBuilder.build()).execute()
             var code = response.code
+            var contentType = response.header("Content-Type")?.lowercase()
             response.close()
 
-            // 405 Method Not Allowed, 400 Bad Request, or 403 Forbidden fallback to GET Range: bytes=0-1024
-            if (code == 405 || code == 400 || code == 403) {
+            val isHlsStream = isHls(url, contentType)
+            val isDirectMediaStream = isDirectMedia(url, contentType)
+            var isHtmlPayload = contentType?.contains("text/html") == true
+            var isDead = code in DEAD_HTTP_CODES
+
+            if (!isDead && isHlsStream) {
+                val hlsValid = validateHlsStream(url, headers, referer, okClient)
+                if (!hlsValid) {
+                    isDead = true
+                    code = 415
+                } else {
+                    code = 200
+                }
+            } else if (!isDead && (isDirectMediaStream || isHtmlPayload || code == 405 || code == 400 || code == 403)) {
                 val getReqBuilder = Request.Builder()
                     .url(url)
                     .get()
                     .header("User-Agent", USER_AGENT)
-                    .header("Range", "bytes=0-1024")
+                    .header("Range", "bytes=0-2048")
                 headers.forEach { (k, v) -> getReqBuilder.header(k, v) }
                 if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
                     getReqBuilder.header("Referer", referer)
                 }
                 val getResponse = okClient.newCall(getReqBuilder.build()).execute()
                 code = getResponse.code
+                contentType = getResponse.header("Content-Type")?.lowercase()
+
+                val peekBytes = try {
+                    getResponse.body.byteStream().let { stream ->
+                        val buf = ByteArray(2048)
+                        val read = stream.read(buf, 0, 2048)
+                        if (read > 0) buf.copyOf(read) else ByteArray(0)
+                    }
+                } catch (_: Throwable) {
+                    ByteArray(0)
+                }
                 getResponse.close()
+
+                val peekText = String(peekBytes.take(256).toByteArray(), Charsets.UTF_8).lowercase().trimStart()
+                isHtmlPayload = contentType?.contains("text/html") == true ||
+                        peekText.startsWith("<!doctype") ||
+                        peekText.startsWith("<html") ||
+                        peekText.startsWith("{\"error\"") ||
+                        peekText.startsWith("{\"message\"")
+
+                if (code in DEAD_HTTP_CODES || isHtmlPayload || peekBytes.isEmpty()) {
+                    isDead = true
+                    if (isHtmlPayload || peekBytes.isEmpty()) code = 415
+                } else if (isDirectMediaStream) {
+                    val mediaValid = validateMediaBytes(peekBytes)
+                    if (!mediaValid) {
+                        isDead = true
+                        code = 415
+                    }
+                }
+            } else if (code in DEAD_HTTP_CODES) {
+                isDead = true
             }
 
             val rttMs = ((System.nanoTime() - startNano) / 1_000_000L).coerceAtLeast(1L)
-            val isDead = code in DEAD_HTTP_CODES
             val penalty = if (isDead) HTTP_FAILURE_PENALTY else 0
             val score = calculateScore(quality, rttMs, isDead, code)
 
@@ -411,23 +709,26 @@ object GhostScanner {
                 score = score
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             val rttMs = ((System.nanoTime() - startNano) / 1_000_000L).coerceAtLeast(1L)
-            val isDead = false
-            val penalty = 0
-            val score = calculateScore(quality, rttMs, isDead, -1)
+            val isTerminalNetworkFailure = e is java.net.UnknownHostException ||
+                    e is java.net.ConnectException ||
+                    e is java.net.NoRouteToHostException
+
+            val isDead = isTerminalNetworkFailure
+            val penalty = if (isDead) HTTP_FAILURE_PENALTY else (HTTP_FAILURE_PENALTY / 2)
+            val simulatedRtt = if (isDead) 5000L else 2500L
+            val simulatedCode = if (isDead) 504 else -1
+            val score = calculateScore(quality, simulatedRtt, isDead, simulatedCode)
 
             StreamProbeResult(
                 url = url,
-                rttMs = rttMs,
-                httpCode = -1,
+                rttMs = -1L,
+                httpCode = simulatedCode,
                 isDead = isDead,
                 failurePenalty = penalty,
                 score = score
             )
-        }
-
-        if (!source.isNullOrBlank()) {
-            ProviderHealthHelper.recordResult(source, !probeResult.isDead)
         }
 
         streamProbeCache[url] = CachedStreamProbe(probeResult, System.currentTimeMillis())
@@ -459,8 +760,10 @@ object GhostScanner {
                 val probe = getProbeResult(link.url)
                 if (probe?.isDead == true) {
                     -1_000_000 + probe.score
+                } else if (probe != null && probe.httpCode in 200..399) {
+                    probe.score
                 } else {
-                    probe?.score ?: calculateScore(link.quality, 500L, false, 200)
+                    calculateScore(link.quality, 500L, false, 200)
                 }
             }.thenBy { link ->
                 getProbeResult(link.url)?.rttMs ?: Long.MAX_VALUE
@@ -506,9 +809,12 @@ object GhostScanner {
             link?.url.isNullOrBlank() -> ""
             probe == null -> " [⏳]"
             probe.isDead -> " [DEAD 🔴]"
-            probe.rttMs < 450L -> " [⚡ ${probe.rttMs}ms 🟢]"
-            probe.rttMs < 1200L -> " [${probe.rttMs}ms 🟡]"
-            else -> " [${probe.rttMs}ms 🟠]"
+            probe.httpCode !in 200..399 && probe.rttMs <= 0 -> ""
+            probe.rttMs in 1L..599L -> " [⚡ ${probe.rttMs}ms 🟢]"
+            probe.rttMs in 600L..1799L -> " [${probe.rttMs}ms 🟢]"
+            probe.rttMs in 1800L..3499L -> " [${probe.rttMs}ms 🟡]"
+            probe.rttMs >= 3500L -> " [${probe.rttMs}ms 🟠]"
+            else -> ""
         }
 
         return "$title$qualityPart$formatTag$audioTag$badge".trim()

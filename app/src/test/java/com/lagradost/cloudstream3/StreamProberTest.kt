@@ -5,7 +5,14 @@ import com.lagradost.cloudstream3.network.StreamProbeResult
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.ProviderHealthHelper
+import com.lagradost.cloudstream3.utils.ProviderHealthHelper.HealthStatus
 import com.lagradost.cloudstream3.utils.Qualities
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,12 +26,14 @@ class StreamProberTest {
 
     @Before
     fun setUp() {
+        GhostScanner.testClient = null
         GhostScanner.clearProbeCache()
         ProviderHealthHelper.clear()
     }
 
     @After
     fun tearDown() {
+        GhostScanner.testClient = null
         GhostScanner.clearProbeCache()
         ProviderHealthHelper.clear()
     }
@@ -86,16 +95,18 @@ class StreamProberTest {
     }
 
     @Test
-    fun purge_criteria_detects_http_404_and_410() {
-        val deadCodes = listOf(404, 410)
+    fun purge_criteria_detects_terminal_failure_codes() {
+        val deadCodes = listOf(401, 403, 404, 410, 415, 500, 502, 504)
         for (code in deadCodes) {
             val isDead = code in GhostScanner.DEAD_HTTP_CODES
             val score = GhostScanner.calculateScore(Qualities.P1080.value, 500L, isDead = isDead, httpCode = code)
             assertTrue("HTTP $code must trigger dead status", isDead)
             assertTrue("HTTP $code score must be penalized below 0", score < 0)
         }
-        // HTTP 403 on CDN probe must NOT be marked dead
-        assertFalse("HTTP 403 must NOT be marked dead", 403 in GhostScanner.DEAD_HTTP_CODES)
+        // HTTP 403, 401, 415 must be marked dead
+        assertTrue("HTTP 403 must be marked dead", 403 in GhostScanner.DEAD_HTTP_CODES)
+        assertTrue("HTTP 401 must be marked dead", 401 in GhostScanner.DEAD_HTTP_CODES)
+        assertTrue("HTTP 415 must be marked dead", 415 in GhostScanner.DEAD_HTTP_CODES)
     }
 
     @Test
@@ -284,5 +295,166 @@ class StreamProberTest {
         // Directly test helper with known provider
         val formatted = ProviderHealthHelper.getFormattedProviderName("TestProvider")
         assertNotNull(formatted)
+    }
+
+    // =========================================================================
+    // 6. Deep Byte-Level Stream Validation & Playback Telemetry Tests
+    // =========================================================================
+
+    @Test
+    fun direct_video_link_returning_403_evaluates_to_is_dead() = runBlocking {
+        val testUrl = "https://cdn.upstream-video.org/video-720p.mp4"
+        GhostScanner.testClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(403)
+                    .message("Forbidden")
+                    .body("Access Denied: Hotlinking Forbidden".toResponseBody("text/plain".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val link = createDummyLink("DirectHost", "Direct 720p", testUrl, Qualities.P720.value)
+        val result = GhostScanner.probeUrl(link)
+
+        assertTrue("HTTP 403 on direct video must be marked dead", result.isDead)
+        assertEquals(403, result.httpCode)
+        assertTrue("HTTP 403 must result in deeply penalized negative score", result.score < 0)
+    }
+
+    @Test
+    fun direct_video_link_returning_200_with_html_cloudflare_body_evaluates_to_dead() = runBlocking {
+        val testUrl = "https://cdn.turnstile-protected.io/stream.mp4"
+        val htmlPayload = "<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>Verify you are human</body></html>"
+        GhostScanner.testClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .header("Content-Type", "text/html; charset=UTF-8")
+                    .body(htmlPayload.toResponseBody("text/html".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val link = createDummyLink("FakeStreamHost", "Fake MP4", testUrl, Qualities.P1080.value)
+        val result = GhostScanner.probeUrl(link)
+
+        assertTrue("HTML payload returned for MP4 must be marked dead", result.isDead)
+        assertEquals(415, result.httpCode)
+        assertTrue("Sniffed fake stream must be deeply penalized below 0", result.score < 0)
+    }
+
+    @Test
+    fun hls_master_playlist_with_dead_segment_evaluates_to_dead() = runBlocking {
+        val masterUrl = "https://cdn.hls-host.com/master.m3u8"
+        val childUrl = "https://cdn.hls-host.com/child_1080p.m3u8"
+        val deadSegUrl = "https://cdn.hls-host.com/segment_001.ts"
+
+        val masterContent = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080
+            child_1080p.m3u8
+        """.trimIndent()
+
+        val childContent = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:10
+            #EXTINF:10.0,
+            segment_001.ts
+        """.trimIndent()
+
+        GhostScanner.testClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val reqUrl = chain.request().url.toString()
+                when {
+                    reqUrl == masterUrl -> {
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .header("Content-Type", "application/vnd.apple.mpegurl")
+                            .body(masterContent.toResponseBody("application/vnd.apple.mpegurl".toMediaType()))
+                            .build()
+                    }
+                    reqUrl == childUrl -> {
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .header("Content-Type", "application/vnd.apple.mpegurl")
+                            .body(childContent.toResponseBody("application/vnd.apple.mpegurl".toMediaType()))
+                            .build()
+                    }
+                    reqUrl == deadSegUrl -> {
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(404)
+                            .message("Segment Not Found")
+                            .body("404 Not Found".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                    }
+                    else -> {
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(404)
+                            .message("Not Found")
+                            .body("".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                    }
+                }
+            }
+            .build()
+
+        val link = createDummyLink("HlsProvider", "HLS 1080p", masterUrl, Qualities.P1080.value)
+        val result = GhostScanner.probeUrl(link)
+
+        assertTrue("HLS stream with 404 segments must be marked dead", result.isDead)
+        assertTrue("HLS dead stream must be penalized below 0", result.score < 0)
+    }
+
+    @Test
+    fun playback_failures_persist_across_search_sessions_without_erasure() {
+        val provider = "SuperFlixProvider"
+        ProviderHealthHelper.clear()
+
+        // 1. Record 3 playback failures
+        repeat(3) {
+            ProviderHealthHelper.recordResult(provider, success = false, isPlayback = true)
+        }
+
+        // Playback failures should force status to OFFLINE (0 successes, 3 failures)
+        assertEquals(HealthStatus.OFFLINE, ProviderHealthHelper.getHealth(provider))
+        assertFalse(ProviderHealthHelper.isHealthy(provider))
+
+        // 2. Start a new search session
+        ProviderHealthHelper.onNewSearchStarted()
+
+        // 3. Record 5 successful search metadata scrapes (isPlayback = false)
+        repeat(5) {
+            ProviderHealthHelper.recordResult(provider, success = true, isPlayback = false)
+        }
+
+        // 4. Assert: Playback failures must NOT be wiped by search hits!
+        // Decoupled playback health gate must enforce OFFLINE or DEGRADED despite 5 search successes
+        val healthAfterSearch = ProviderHealthHelper.getHealth(provider)
+        assertTrue(
+            "Provider with 3 playback failures must remain OFFLINE or DEGRADED despite search hits",
+            healthAfterSearch == HealthStatus.OFFLINE || healthAfterSearch == HealthStatus.DEGRADED
+        )
+        assertFalse(
+            "Provider must NOT be considered fully healthy while stream playback is broken",
+            ProviderHealthHelper.isHealthy(provider)
+        )
     }
 }

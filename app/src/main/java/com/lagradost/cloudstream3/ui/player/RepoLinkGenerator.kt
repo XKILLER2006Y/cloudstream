@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.ui.player
 
 import android.util.Log
+import android.util.LruCache
 import com.lagradost.cloudstream3.APIHolder.getApiFromNameNull
 import com.lagradost.cloudstream3.APIHolder.unixTime
 import com.lagradost.cloudstream3.LoadResponse
@@ -27,8 +28,19 @@ class RepoLinkGenerator(
 ) : VideoGenerator<ResultEpisode>(episodes) {
     companion object {
         const val TAG = "RepoLink"
-        val cache: HashMap<Pair<String, Int>, Cache> =
-            hashMapOf()
+        private const val CACHE_SIZE = 50
+
+        class RepoCache(maxSize: Int) : LruCache<Pair<String, String>, Cache>(maxSize) {
+            fun clear() {
+                evictAll()
+            }
+
+            operator fun set(key: Pair<String, String>, value: Cache) {
+                put(key, value)
+            }
+        }
+
+        val cache = RepoCache(CACHE_SIZE)
     }
 
     override val hasCache = true
@@ -50,14 +62,15 @@ class RepoLinkGenerator(
     ): Boolean {
         val current = videos.getOrNull(offset) ?: return false
 
+        val cacheKey = current.apiName to "${current.id}:${current.data}"
         val currentCache = synchronized(cache) {
-            cache[current.apiName to current.id] ?: Cache(
+            cache[cacheKey] ?: Cache(
                 mutableSetOf(),
                 mutableSetOf(),
                 unixTime,
                 false
             ).also {
-                cache[current.apiName to current.id] = it
+                cache[cacheKey] = it
             }
         }
 
@@ -151,10 +164,14 @@ class RepoLinkGenerator(
             }
         )
 
-        synchronized(currentCache) {
+        val hasWorkingLinks = synchronized(currentCache) {
             currentCache.saturated = currentCache.linkCache.isNotEmpty()
             currentCache.lastCachedTimestamp = unixTime
+            currentCache.linkCache.isNotEmpty()
         }
+
+        // Real stream extraction feedback into provider health (extraction vitality only, isPlayback = false)
+        com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(current.apiName, hasWorkingLinks, isPlayback = false)
 
         return result
     }
