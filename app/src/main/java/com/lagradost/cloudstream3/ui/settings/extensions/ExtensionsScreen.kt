@@ -38,6 +38,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.lagradost.cloudstream4.compose.LiquidGlassCard
 import androidx.compose.material3.Surface
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardActions
@@ -827,14 +828,20 @@ object ExtensionsScreen : Screen {
                     CompositionLocalProvider(
                         LocalPreferenceHighlighted provides isHighlighted,
                     ) {
-                        Repository(
-                            repository = repository,
-                            onAction = onAction,
-                            derivedState = derivedState,
+                        LiquidGlassCard(
                             modifier = Modifier
-                                .animateItem()
-                                .graphicsLayer { alpha = itemAlpha.value }
-                        )
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Repository(
+                                repository = repository,
+                                onAction = onAction,
+                                derivedState = derivedState,
+                                modifier = Modifier
+                                    .animateItem()
+                                    .graphicsLayer { alpha = itemAlpha.value }
+                            )
+                        }
                     }
                 }
             }
@@ -1176,7 +1183,7 @@ object ExtensionsScreen : Screen {
                             if (health != null) {
                                 val (badgeBg, badgeTextClr, badgeLabel) = when (health.statusTier) {
                                     ProviderStatusTier.FAST -> Triple(Color(0xFF30D158).copy(alpha = 0.22f), Color(0xFF30D158), "⚡ ${health.latencyMs}ms")
-                                    ProviderStatusTier.MEDIUM -> Triple(Color(0xFFFF9F0A).copy(alpha = 0.22f), Color(0xFFFF9F0A), "⚡ ${health.latencyMs}ms")
+                                    ProviderStatusTier.MEDIUM -> Triple(Color(0xFF30D158).copy(alpha = 0.22f), Color(0xFF30D158), "${health.latencyMs}ms")
                                     ProviderStatusTier.SLOW -> Triple(Color(0xFFFF9F0A).copy(alpha = 0.22f), Color(0xFFFF9F0A), "🐢 ${health.latencyMs}ms")
                                     ProviderStatusTier.DEAD -> Triple(Color(0xFFFF453A).copy(alpha = 0.22f), Color(0xFFFF453A), "✕ Down")
                                 }

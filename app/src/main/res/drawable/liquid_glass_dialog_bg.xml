@@ -1,49 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Ambient Glass Drop Shadow -->
+    <!-- Ambient Sub-Surface Elevation Shadow -->
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <solid android:color="#40000000" />
+            <corners android:radius="28dp" />
+            <solid android:color="#4D000000" />
         </shape>
     </item>
 
-    <!-- Deep Optical Glass Body (Translucent with light-refraction angle) -->
+    <!-- 75% Dark OLED Glass Core with 1.2dp Specular Rim -->
     <item
         android:left="1dp"
         android:top="1dp"
         android:right="1dp"
         android:bottom="1dp">
         <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
+            <corners android:radius="28dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#EA1E2838"
-                android:centerColor="#DF121722"
-                android:endColor="#EB0A0E16"
+                android:startColor="#BF141A28"
+                android:centerColor="#BF0F1420"
+                android:endColor="#BF0A0C14"
                 android:type="linear" />
-            <!-- Specular Rim Gradient Simulation -->
+            <!-- Specular Rim Refraction Highlight -->
             <stroke
-                android:width="1.5dp"
-                android:color="#59FFFFFF" />
+                android:width="1.2dp"
+                android:color="#4DFFFFFF" />
         </shape>
     </item>
 
-    <!-- Top Specular Fresnel Light Shimmer (Apple Glass Glare) -->
+    <!-- Top Specular Fresnel Light Shimmer -->
     <item
         android:left="2dp"
         android:top="2dp"
         android:right="2dp"
-        android:bottom="120dp">
+        android:bottom="80dp">
         <shape android:shape="rectangle">
             <corners
-                android:topLeftRadius="25dp"
-                android:topRightRadius="25dp"
+                android:topLeftRadius="27dp"
+                android:topRightRadius="27dp"
                 android:bottomLeftRadius="0dp"
                 android:bottomRightRadius="0dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#26FFFFFF"
+                android:startColor="#33FFFFFF"
                 android:endColor="#00FFFFFF"
                 android:type="linear" />
         </shape>
