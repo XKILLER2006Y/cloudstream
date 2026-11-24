@@ -42,6 +42,7 @@ class HomeScrollAdapter(
     override fun onClearView(holder: ViewHolderState<Any>) {
         when (val binding = holder.view) {
             is HomeScrollViewBinding -> {
+                binding.titleShadow.setBackgroundResource(com.lagradost.cloudstream3.R.drawable.background_shadow)
                 clearImage(binding.homeScrollPreview)
             }
 
@@ -62,6 +63,7 @@ class HomeScrollAdapter(
 
         when (binding) {
             is HomeScrollViewBinding -> {
+                binding.titleShadow.setBackgroundResource(com.lagradost.cloudstream3.R.drawable.background_shadow)
                 binding.homeScrollPreview.loadImage(posterUrl, item.posterHeaders) {
                     listener(
                         onSuccess = { _, result ->
@@ -76,7 +78,7 @@ class HomeScrollAdapter(
                                     UIHelper.createPaletteAsync(posterUrl, bitmap) { palette ->
                                         (binding.root.context as? android.app.Activity)?.runOnUiThread {
                                             try {
-                                                GlassHelper.applyAmbientAuroraGlow(binding.titleShadow, palette, alpha = 0.22f)
+                                                GlassHelper.applyBottomHeroScrim(binding.titleShadow, palette)
                                             } catch (_: Throwable) {}
                                         }
                                     }

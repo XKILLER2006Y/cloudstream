@@ -120,6 +120,37 @@ object GlassHelper {
     }
 
     /**
+     * Smooth bottom-anchored hero vignette: starts fully transparent at the top edge (zero seam),
+     * blends through a subtle poster-matched dark tint behind title/tags, and anchors dark at the bottom
+     * for high-contrast action controls and a seamless handoff to the ambient aurora background.
+     */
+    fun applyBottomHeroScrim(
+        scrimView: View?,
+        palette: Palette?,
+    ) {
+        if (scrimView == null) return
+        try {
+            val darkTint = palette?.getDarkMutedColor(
+                palette.getDarkVibrantColor(
+                    palette.getDominantColor(Color.BLACK)
+                )
+            ) ?: Color.BLACK
+            val colors = intArrayOf(
+                Color.TRANSPARENT,
+                UIHelper.adjustAlpha(darkTint, 0.28f),
+                UIHelper.adjustAlpha(Color.BLACK, 0.78f),
+            )
+            val gradient = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                colors,
+            ).apply {
+                gradientType = GradientDrawable.LINEAR_GRADIENT
+            }
+            scrimView.background = gradient
+        } catch (_: Throwable) {}
+    }
+
+    /**
      * Luminous focus ring for Android TV.
      * Bypasses blur completely and delivers a 2dp cyan/accent ring (#00F0FF) with 1.05x scale.
      */
