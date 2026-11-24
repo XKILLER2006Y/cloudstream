@@ -13,7 +13,7 @@ open class Maxstream : ExtractorApi() {
         val response = app.get(url).text
         val jstounpack = Regex("""cript">eval([\s\S]*?)</script>""").find(response)?.groups?.get(1)?.value
         val unpacjed = JsUnpacker(jstounpack).unpack()
-        val extractedUrl = unpacjed?.let { Regex("""src:"([^"]*)",type""").find(it) }?.groups?.get(1)?.value.toString()
+        val extractedUrl = unpacjed?.let { Regex("""src:"([^"]*)",type""").find(it) }?.groups?.get(1)?.value ?: return extractedLinksList
 
         M3u8Helper.generateM3u8(
             name,

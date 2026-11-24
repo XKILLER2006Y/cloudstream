@@ -6,6 +6,7 @@ import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlin.coroutines.cancellation.CancellationException
 
 class GoodstreamExtractor : ExtractorApi() {
     override var name = "Goodstream"
@@ -18,21 +19,26 @@ class GoodstreamExtractor : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        app.get(url).document.select("script").map { script ->
-            if (script.data().contains(Regex("file|player"))) {
-                val urlRegex = Regex("file: \"(https:\\/\\/[a-z0-9.\\/-_?=&]+)\",")
-                urlRegex.find(script.data())?.groupValues?.get(1).let { link ->
-                    callback.invoke(
-                        newExtractorLink(
-                            name,
-                            name,
-                            link!!,
-                        ) {
-                            this.referer = mainUrl
-                        }
-                    )
+        try {
+            app.get(url).document.select("script").map { script ->
+                if (script.data().contains(Regex("file|player"))) {
+                    val urlRegex = Regex("file: \"(https:\\/\\/[a-z0-9.\\/-_?=&]+)\",")
+                    urlRegex.find(script.data())?.groupValues?.getOrNull(1)?.let { link ->
+                        callback.invoke(
+                            newExtractorLink(
+                                name,
+                                name,
+                                link,
+                            ) {
+                                this.referer = mainUrl
+                            }
+                        )
+                    }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 }

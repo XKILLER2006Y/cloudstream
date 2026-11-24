@@ -64,7 +64,7 @@ class Vidmatrixa : Vidara() {
 }
 
 class VidChampions : Vidara() {
-    override val mainUrl = "https://vidchampions.com/"
+    override val mainUrl = "https://vidchampions.com"
 }
 
 class Antarcticadocs : Vidara() {
@@ -90,7 +90,7 @@ open class Vidara : ExtractorApi() {
         // that is not part of the file code and hence we must remove it
         val fileCode = url.substringAfterLast("/").substringBefore("?")
         val fileInfo = app.post(
-            "$mainUrl/api/stream", json = mapOf(
+            "${mainUrl.trimEnd('/')}/api/stream", json = mapOf(
                 "filecode" to fileCode,
                 "device" to "web"
             )
@@ -101,7 +101,9 @@ open class Vidara : ExtractorApi() {
                 name = name,
                 url = fileInfo.streamingUrl,
                 type = ExtractorLinkType.M3U8,
-            )
+            ) {
+                this.referer = mainUrl
+            }
         )
 
         fileInfo.subtitles?.forEach { subtitle ->

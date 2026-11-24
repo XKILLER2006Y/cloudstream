@@ -22,9 +22,10 @@ open class Uservideo : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ) {
-        val script = app.get(url).document.selectFirst("script:containsData(hosts =)")?.data()
-        val host = script?.substringAfter("hosts = [\"")?.substringBefore("\"];")
-        val servers = script?.substringAfter("servers = \"")?.substringBefore("\";")
+        val script = app.get(url).document.selectFirst("script:containsData(hosts =)")?.data() ?: return
+        val host = script.substringAfter("hosts = [\"", "").substringBefore("\"];", "")
+        val servers = script.substringAfter("servers = \"", "").substringBefore("\";", "")
+        if (host.isBlank() || servers.isBlank() || !host.startsWith("http")) return
         val quality = Regex("(\\d{3,4})[Pp]").find(url)?.groupValues?.getOrNull(1)?.toIntOrNull()
         val sources = app.get("$host/s/$servers").text.substringAfter("\"sources\":[").substringBefore("],").let {
             tryParseJson<List<Sources>>("[$it]")

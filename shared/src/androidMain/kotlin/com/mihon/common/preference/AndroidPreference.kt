@@ -162,11 +162,11 @@ sealed class AndroidPreference<T>(
             key: String,
             defaultValue: Set<String>,
         ): Set<String> {
-            return preferences.getStringSet(key, defaultValue) ?: defaultValue
+            return preferences.getStringSet(key, defaultValue)?.toSet() ?: defaultValue
         }
 
         override fun write(key: String, value: Set<String>): Editor.() -> Unit = {
-            putStringSet(key, value)
+            putStringSet(key, value.toSet())
         }
     }
 

@@ -9,6 +9,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.coroutines.cancellation.CancellationException
 
 class Playmate : ExtractorApi() {
     override val name: String = "Playmate"
@@ -21,21 +22,29 @@ class Playmate : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        val id = url.substringAfterLast("/")
+        try {
+            val id = url.substringAfterLast("/")
 
-        val resp = app.post(
-            "$mainUrl/api/s",
-            json = mapOf("c" to id, "d" to "web"),
-            headers = mapOf("User-Agent" to "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0")
-        ).parsed<StreamInfo>()
+            val resp = app.post(
+                "$mainUrl/api/s",
+                json = mapOf("c" to id, "d" to "web"),
+                headers = mapOf("User-Agent" to "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0")
+            ).parsedSafe<StreamInfo>()
 
-        callback.invoke(newExtractorLink(source = name, name = name, url = resp.sx, type = ExtractorLinkType.M3U8))
+            val sx = resp?.sx ?: return
+            callback.invoke(newExtractorLink(source = name, name = name, url = sx, type = ExtractorLinkType.M3U8) {
+                this.referer = mainUrl
+            })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     @Serializable
     private data class StreamInfo(
         @SerialName("sx")
         @JsonProperty("sx")
-        val sx: String,
+        val sx: String? = null,
     )
 }

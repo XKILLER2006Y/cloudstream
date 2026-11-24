@@ -51,11 +51,16 @@ object M3u8Helper2 {
         headers: Map<String, String> = mapOf(),
         name: String = source
     ): List<ExtractorLink> {
+        val effectiveHeaders = if (referer.isNotBlank() && headers.keys.none { it.equals("referer", ignoreCase = true) }) {
+            headers + ("referer" to referer)
+        } else {
+            headers
+        }
         return m3u8Generation(
             M3u8Helper.M3u8Stream(
                 streamUrl = streamUrl,
                 quality = quality,
-                headers = headers,
+                headers = effectiveHeaders,
             ), true
         )
             .map { stream ->
@@ -72,9 +77,9 @@ object M3u8Helper2 {
             }
     }
 
-    private val ENCRYPTION_DETECTION_REGEX = Regex("#EXT-X-KEY:METHOD=([^,]+),")
+    private val ENCRYPTION_DETECTION_REGEX = Regex("""#EXT-X-KEY:.*?\bMETHOD=([^,]+)""")
     private val ENCRYPTION_URL_IV_REGEX =
-        Regex("#EXT-X-KEY:METHOD=([^,]+),URI=\"([^\"]+)\"(?:,IV=(.*))?")
+        Regex("""#EXT-X-KEY:.*?\bMETHOD=([^,]+).*?\bURI="([^"]+)".*?(?:,IV=([^\s,]+))?""")
     private val QUALITY_REGEX =
         Regex("""#EXT-X-STREAM-INF:(?:(?:.*?(?:RESOLUTION=\d+x(\d+)).*?\s+(.*))|(?:.*?\s+(.*)))""")
     private val TS_EXTENSION_REGEX =
@@ -190,6 +195,8 @@ object M3u8Helper2 {
 
         val size get() = allTsLinks.size
 
+        private class TerminalHttpException(val code: Int) : Exception("Terminal HTTP error $code")
+
         suspend fun resolveLinkWhileSafe(
             index: Int,
             tries: Int = 3,
@@ -205,6 +212,8 @@ object M3u8Helper2 {
                 } catch (e: IllegalArgumentException) {
                     return null
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: TerminalHttpException) {
                     return null
                 } catch (t: Throwable) {
                     delay(failDelay)
@@ -224,6 +233,8 @@ object M3u8Helper2 {
                 } catch (e: IllegalArgumentException) {
                     return null
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: TerminalHttpException) {
                     return null
                 } catch (t: Throwable) {
                     delay(failDelay)
@@ -238,7 +249,12 @@ object M3u8Helper2 {
             val ts = allTsLinks[index]
 
             val tsResponse = app.get(ts.url, headers = headers)
-            val tsData = tsResponse.body.use { it.bytes() }
+            val tsData = tsResponse.body.use { body ->
+                if (tsResponse.code in listOf(401, 403, 404, 410)) {
+                    throw TerminalHttpException(tsResponse.code)
+                }
+                body.bytes()
+            }
             if (tsData.isEmpty()) throw ErrorLoadingException("no data")
 
             // Some sources respond with "error 404" or similar, this checks for small responses that
@@ -362,28 +378,51 @@ object M3u8Helper2 {
         var encryptionIv = byteArrayOf()
         var encryptionData = byteArrayOf()
 
-        val match = ENCRYPTION_URL_IV_REGEX.find(playlistResponse)?.groupValues
+        val keyLine = playlistResponse.lineSequence().firstOrNull { it.startsWith("#EXT-X-KEY:") }
         val encryptionState: Boolean
 
-        if (!match.isNullOrEmpty()) {
-            encryptionState = true
-            val encryptionUrl = resolveUrl(playlistStream.streamUrl, match[2])
+        if (keyLine != null && !keyLine.contains("METHOD=NONE")) {
+            val method = Regex("""METHOD=([^,]+)""").find(keyLine)?.groupValues?.getOrNull(1)
+            val uri = Regex("""URI="?([^",]+)"?""").find(keyLine)?.groupValues?.getOrNull(1)
+            val rawIv = Regex("""IV=([^,\s]+)""").find(keyLine)?.groupValues?.getOrNull(1)
 
-            val rawIv = match.getOrNull(3)
-            encryptionIv = if (!rawIv.isNullOrBlank()) parseHlsIv(rawIv) else byteArrayOf()
-            val encryptionKeyResponse =
-                app.get(encryptionUrl, headers = playlistStream.headers)
-            encryptionData = encryptionKeyResponse.body.use { it.bytes() }
+            if (!method.isNullOrBlank() && !uri.isNullOrBlank()) {
+                encryptionState = true
+                val encryptionUrl = resolveUrl(playlistStream.streamUrl, uri)
+                encryptionIv = if (!rawIv.isNullOrBlank()) parseHlsIv(rawIv) else byteArrayOf()
+                val encryptionKeyResponse =
+                    app.get(encryptionUrl, headers = playlistStream.headers)
+                encryptionData = encryptionKeyResponse.body.use { it.bytes() }
+            } else {
+                encryptionState = false
+            }
         } else {
             encryptionState = false
         }
 
         val relativeUrl = getParentLink(playlistStream.streamUrl)
-        val allTsList = TS_EXTENSION_REGEX.findAll(playlistResponse + "\n").map { ts ->
-            val time = ts.groupValues[1]
-            val url = resolveUrl(playlistStream.streamUrl, ts.groupValues[3].trim())
-            TsLink(url = url, time = time.toDoubleOrNull())
-        }.toList()
+        val allTsList = mutableListOf<TsLink>()
+        val playlistLines = playlistResponse.lines()
+        var lineIdx = 0
+        while (lineIdx < playlistLines.size) {
+            val line = playlistLines[lineIdx].trim()
+            if (line.startsWith("#EXTINF:")) {
+                val timeStr = line.substringAfter("#EXTINF:").substringBefore(",").trim()
+                val time = timeStr.toDoubleOrNull()
+                var nextLineIndex = lineIdx + 1
+                while (nextLineIndex < playlistLines.size) {
+                    val nextLine = playlistLines[nextLineIndex].trim()
+                    if (nextLine.isNotEmpty() && !nextLine.startsWith("#")) {
+                        val url = resolveUrl(playlistStream.streamUrl, nextLine)
+                        allTsList.add(TsLink(url = url, time = time))
+                        lineIdx = nextLineIndex
+                        break
+                    }
+                    nextLineIndex++
+                }
+            }
+            lineIdx++
+        }
 
         if (allTsList.isEmpty()) throw IllegalStateException("M3u8 must contains TS files")
 

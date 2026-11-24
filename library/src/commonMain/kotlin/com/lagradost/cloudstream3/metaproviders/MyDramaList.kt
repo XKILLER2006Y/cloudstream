@@ -29,9 +29,14 @@ import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.newTvSeriesSearchResponse
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -52,6 +57,16 @@ abstract class MyDramaListAPI : MainAPI() {
         const val API_HOST = "https://api.mydramalist.com/v1"
         const val SITE_HOST = "https://mydramalist.com"
         private val headerInterceptor = MyDramaListInterceptor()
+
+        private inline fun <T> runCatchingCancellable(block: () -> T): T? {
+            return try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     /** Automatically adds required api headers */
@@ -77,23 +92,27 @@ abstract class MyDramaListAPI : MainAPI() {
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val list = app.get(
-            url = "${request.data}&limit=20&page=$page&lang=en-US",
-            interceptor = headerInterceptor
-        ).parsed<ArrayList<MediaSummary>>().map { element ->
-            element.toSearchResponse()
-        }
+        val list = runCatchingCancellable {
+            app.get(
+                url = "${request.data}&limit=20&page=$page&lang=en-US",
+                interceptor = headerInterceptor
+            ).parsedSafe<ArrayList<MediaSummary>>()?.map { element ->
+                element.toSearchResponse()
+            }
+        } ?: emptyList()
         return newHomePageResponse(request.name, list)
     }
 
     override suspend fun search(query: String): List<SearchResponse>? {
-        return app.post(
-            url = "$API_HOST/search/titles",
-            data = mapOf("q" to query),
-            interceptor = headerInterceptor
-        ).parsed<ArrayList<MediaSummary>>().map { element ->
-            element.toSearchResponse()
-        }
+        return runCatchingCancellable {
+            app.post(
+                url = "$API_HOST/search/titles",
+                data = mapOf("q" to query),
+                interceptor = headerInterceptor
+            ).parsedSafe<ArrayList<MediaSummary>>()?.map { element ->
+                element.toSearchResponse()
+            }
+        } ?: emptyList()
     }
 
     private fun MediaSummary.toSearchResponse(): SearchResponse {
@@ -128,10 +147,14 @@ abstract class MyDramaListAPI : MainAPI() {
     override suspend fun load(url: String): LoadResponse {
         val data = parseJson<Data>(url)
 
-        return app.get(
-            url = "$API_HOST/titles/${data.media?.id}",
-            interceptor = headerInterceptor
-        ).parsed<Media>().toLoadResponse(data)
+        val media = runCatchingCancellable {
+            app.get(
+                url = "$API_HOST/titles/${data.media?.id}",
+                interceptor = headerInterceptor
+            ).parsedSafe<Media>()
+        } ?: throw com.lagradost.cloudstream3.ErrorLoadingException("Failed to load MyDramaList details")
+
+        return media.toLoadResponse(data)
     }
 
     private suspend fun Media.toLoadResponse(data: Data): LoadResponse {
@@ -173,16 +196,16 @@ abstract class MyDramaListAPI : MainAPI() {
 
     private suspend fun LoadResponse.applyMedia(media: Media): LoadResponse {
         this.name = media.title
-        this.posterUrl = media.images.poster
+        this.posterUrl = media.images?.poster
         this.year = media.mediaYear
         this.plot = media.synopsis
         this.score = Score.from10(media.mediaRating)
         this.tags = media.fixGenres()
-        this.duration = media.runtime.toInt()
+        this.duration = media.runtime?.toInt()
         this.recommendations = media.fetchRecommendations().map { it.toSearchResponse() }
         this.actors = media.fetchCredits()
         this.comingSoon = isUpcoming(media.airedStart)
-        this.backgroundPosterUrl = media.images.poster
+        this.backgroundPosterUrl = media.images?.poster
         this.contentRating = fixCertification(media.certification)
         addTrailer(
             media.fetchTrailer(),
@@ -209,7 +232,7 @@ abstract class MyDramaListAPI : MainAPI() {
             "15+ - Teens 15 or older" -> "15+"
             "18+ Restricted (violence & profanity)" -> "18+"
             "Not Yet Rated" -> null
-            else -> "null"
+            else -> null
         }
     }
 
@@ -247,71 +270,80 @@ abstract class MyDramaListAPI : MainAPI() {
         @JsonProperty("slug") @SerialName("slug") val slug: String,
         @JsonProperty("title") @SerialName("title") val title: String,
         @JsonProperty("original_title") @SerialName("original_title") val originalTitle: String,
-        @JsonProperty("year") @SerialName("year") val mediaYear: Int,
-        @JsonProperty("episodes") @SerialName("episodes") val episodes: Long,
-        @JsonProperty("rating") @SerialName("rating") val mediaRating: Double,
+        @JsonProperty("year") @SerialName("year") val mediaYear: Int? = null,
+        @JsonProperty("episodes") @SerialName("episodes") val episodes: Long? = null,
+        @JsonProperty("rating") @SerialName("rating") val mediaRating: Double? = null,
         @JsonProperty("permalink") @SerialName("permalink") val permalink: String? = null,
         @JsonProperty("synopsis") @SerialName("synopsis") val synopsis: String? = null,
         @JsonProperty("type") @SerialName("type") val type: String? = null,
         @JsonProperty("media_type") @SerialName("media_type") val mediaType: String? = null,
         @JsonProperty("country") @SerialName("country") val country: String? = null,
         @JsonProperty("language") @SerialName("language") val language: String? = null,
-        @JsonProperty("images") @SerialName("images") val images: Images,
+        @JsonProperty("images") @SerialName("images") val images: Images? = null,
         @JsonProperty("alt_titles") @SerialName("alt_titles") val altTitles: List<String>? = null,
         @JsonProperty("votes") @SerialName("votes") val votes: Long? = null,
         @JsonProperty("aired_start") @SerialName("aired_start") val airedStart: String? = null,
         @JsonProperty("released") @SerialName("released") val released: String? = null,
-        @JsonProperty("release_dates_fmt") @SerialName("release_dates_fmt") val releaseDatesFmt: String,
+        @JsonProperty("release_dates_fmt") @SerialName("release_dates_fmt") val releaseDatesFmt: String? = null,
         @JsonProperty("genres") @SerialName("genres") val genres: List<JsonElement>? = null,
-        @JsonProperty("trailer") @SerialName("trailer") val trailer: Trailer?,
-        @JsonProperty("watchers") @SerialName("watchers") val watchers: Long,
-        @JsonProperty("ranked") @SerialName("ranked") val ranked: Long,
-        @JsonProperty("popularity") @SerialName("popularity") val popularity: Long,
-        @JsonProperty("runtime") @SerialName("runtime") val runtime: Long,
-        @JsonProperty("reviews_count") @SerialName("reviews_count") val reviewsCount: Long,
-        @JsonProperty("recs_count") @SerialName("recs_count") val recsCount: Long,
-        @JsonProperty("comments_count") @SerialName("comments_count") val commentsCount: Long,
-        @JsonProperty("certification") @SerialName("certification") val certification: String,
-        @JsonProperty("status") @SerialName("status") val status: String,
-        @JsonProperty("enable_ads") @SerialName("enable_ads") val enableAds: Boolean,
-        @JsonProperty("sources") @SerialName("sources") val sources: List<Source>,
-        @JsonProperty("updated_at") @SerialName("updated_at") val updatedAt: Long,
+        @JsonProperty("trailer") @SerialName("trailer") val trailer: Trailer? = null,
+        @JsonProperty("watchers") @SerialName("watchers") val watchers: Long? = null,
+        @JsonProperty("ranked") @SerialName("ranked") val ranked: Long? = null,
+        @JsonProperty("popularity") @SerialName("popularity") val popularity: Long? = null,
+        @JsonProperty("runtime") @SerialName("runtime") val runtime: Long? = null,
+        @JsonProperty("reviews_count") @SerialName("reviews_count") val reviewsCount: Long? = null,
+        @JsonProperty("recs_count") @SerialName("recs_count") val recsCount: Long? = null,
+        @JsonProperty("comments_count") @SerialName("comments_count") val commentsCount: Long? = null,
+        @JsonProperty("certification") @SerialName("certification") val certification: String? = null,
+        @JsonProperty("status") @SerialName("status") val status: String? = null,
+        @JsonProperty("enable_ads") @SerialName("enable_ads") val enableAds: Boolean? = null,
+        @JsonProperty("sources") @SerialName("sources") val sources: List<Source>? = null,
+        @JsonProperty("updated_at") @SerialName("updated_at") val updatedAt: Long? = null,
     ) {
         suspend fun fetchCredits(): List<ActorData> {
-            val actors = app.get(
-                url = "$API_HOST/titles/$id/credits",
-                interceptor = headerInterceptor
-            ).parsed<Credits>().cast.map {
-                ActorData(
-                    Actor(
-                        name = it.name,
-                        image = it.images.poster
-                    ),
-                    roleString = it.characterName
-                )
-            }
-            return actors
+            return runCatchingCancellable {
+                app.get(
+                    url = "$API_HOST/titles/$id/credits",
+                    interceptor = headerInterceptor
+                ).parsedSafe<Credits>()?.cast?.map {
+                    ActorData(
+                        Actor(
+                            name = it.name,
+                            image = it.images.poster
+                        ),
+                        roleString = it.characterName
+                    )
+                }
+            } ?: emptyList()
         }
 
         suspend fun fetchRecommendations(): ArrayList<MediaSummary> {
-            return app.get(
-                url = "$API_HOST/titles/$id/recommendations",
-                interceptor = headerInterceptor
-            ).parsed<ArrayList<MediaSummary>>()
+            return runCatchingCancellable {
+                app.get(
+                    url = "$API_HOST/titles/$id/recommendations",
+                    interceptor = headerInterceptor
+                ).parsedSafe<ArrayList<MediaSummary>>()
+            } ?: arrayListOf()
         }
 
         suspend fun fetchTrailer(): String? {
-            return app.get(
-                url = "$SITE_HOST/v1/trailers/${trailer?.id}",
-                interceptor = headerInterceptor
-            ).parsedSafe<TrailerRoot>()?.trailer?.trailerDetails?.source
+            return runCatchingCancellable {
+                app.get(
+                    url = "$SITE_HOST/v1/trailers/${trailer?.id}",
+                    interceptor = headerInterceptor
+                ).parsedSafe<TrailerRoot>()?.trailer?.trailerDetails?.source
+            }
         }
 
         fun fixGenres(): List<String> {
-            return (genres as? List<*>)?.mapNotNull { item ->
+            return genres?.mapNotNull { item ->
                 when (item) {
-                    is String -> item
-                    is Map<*, *> -> item["name"] as? String
+                    is JsonNull -> null
+                    is JsonPrimitive -> item.contentOrNull
+                    is JsonObject -> {
+                        val nameEl = item["name"]
+                        if (nameEl is JsonNull) null else (nameEl as? JsonPrimitive)?.contentOrNull
+                    }
                     else -> null
                 }
             } ?: emptyList()
@@ -319,36 +351,38 @@ abstract class MyDramaListAPI : MainAPI() {
     }
 
     private suspend fun Media.fetchEpisodes(): List<Episode> {
-        return app.get(
-            url = "$API_HOST/titles/${this.id}/episodes",
-            interceptor = headerInterceptor
-        ).parsed<ArrayList<ShowEpisodesItem>>().map {
-            it.episodes
-        }.flatten().map { ep ->
-            val link = LinkData(
-                id = id,
-                type = "Series",
-                season = 0,
-                episode = ep.episodeNumber,
-                title = title,
-                year = mediaYear,
-                orgTitle = originalTitle,
-                date = released,
-                airedDate = airedStart,
-            )
-            newEpisode(
-                link.toJson()
-            ) {
-                name = null
-                season = null
-                episode = ep.episodeNumber
-                posterUrl = null
-                score = Score.from10(ep.rating)
-                description = null
-                runTime = null
-                addDate(ep.releasedAt)
+        return runCatchingCancellable {
+            app.get(
+                url = "$API_HOST/titles/${this.id}/episodes",
+                interceptor = headerInterceptor
+            ).parsedSafe<ArrayList<ShowEpisodesItem>>()?.map {
+                it.episodes
+            }?.flatten()?.map { ep ->
+                val link = LinkData(
+                    id = id,
+                    type = "Series",
+                    season = 0,
+                    episode = ep.episodeNumber,
+                    title = title,
+                    year = mediaYear,
+                    orgTitle = originalTitle,
+                    date = released,
+                    airedDate = airedStart,
+                )
+                newEpisode(
+                    link.toJson()
+                ) {
+                    name = null
+                    season = null
+                    episode = ep.episodeNumber
+                    posterUrl = null
+                    score = Score.from10(ep.rating)
+                    description = null
+                    runTime = null
+                    addDate(ep.releasedAt)
+                }
             }
-        }
+        } ?: emptyList()
     }
 
     @Serializable
@@ -393,8 +427,8 @@ abstract class MyDramaListAPI : MainAPI() {
         @JsonProperty("url") @SerialName("url") val url: String,
         @JsonProperty("slug") @SerialName("slug") val slug: String,
         @JsonProperty("images") @SerialName("images") val images: Images,
-        @JsonProperty("character_name") @SerialName("character_name") val characterName: String,
-        @JsonProperty("role") @SerialName("role") val role: String,
+        @JsonProperty("character_name") @SerialName("character_name") val characterName: String? = null,
+        @JsonProperty("role") @SerialName("role") val role: String? = null,
     )
 
     @Serializable
@@ -403,25 +437,25 @@ abstract class MyDramaListAPI : MainAPI() {
         @JsonProperty("name") @SerialName("name") val name: String,
         @JsonProperty("slug") @SerialName("slug") val slug: String,
         @JsonProperty("images") @SerialName("images") val images: Images,
-        @JsonProperty("job") @SerialName("job") val job: String,
+        @JsonProperty("job") @SerialName("job") val job: String? = null,
     )
 
     @Serializable
     data class ShowEpisodesItem(
         @JsonProperty("name") @SerialName("name") val name: String,
-        @JsonProperty("release_date") @SerialName("release_date") val releaseDate: String,
+        @JsonProperty("release_date") @SerialName("release_date") val releaseDate: String? = null,
         @JsonProperty("episodes") @SerialName("episodes") val episodes: List<ShowEpisode>,
-        @JsonProperty("timezone") @SerialName("timezone") val timezone: String,
-        @JsonProperty("total") @SerialName("total") val total: Int,
+        @JsonProperty("timezone") @SerialName("timezone") val timezone: String? = null,
+        @JsonProperty("total") @SerialName("total") val total: Int? = null,
     )
 
     @Serializable
     data class ShowEpisode(
         @JsonProperty("id") @SerialName("id") val id: Int,
         @JsonProperty("episode_number") @SerialName("episode_number") val episodeNumber: Int,
-        @JsonProperty("rating") @SerialName("rating") val rating: Double,
-        @JsonProperty("votes") @SerialName("votes") val votes: Int,
-        @JsonProperty("released_at") @SerialName("released_at") val releasedAt: String,
+        @JsonProperty("rating") @SerialName("rating") val rating: Double? = null,
+        @JsonProperty("votes") @SerialName("votes") val votes: Int? = null,
+        @JsonProperty("released_at") @SerialName("released_at") val releasedAt: String? = null,
     )
 
     @Serializable

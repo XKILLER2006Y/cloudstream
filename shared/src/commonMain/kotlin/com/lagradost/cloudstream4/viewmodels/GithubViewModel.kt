@@ -169,7 +169,7 @@ class GithubViewModel(
     override fun onAction(action: GithubAction) {
         when (action) {
             GithubAction.SearchForUpdate -> {
-                ioSafe {
+                viewModelScope.launch(Dispatchers.IO) {
                     searchForUpdate(prerelease = isPrerelease, fromUser = true)
                 }
             }
@@ -187,7 +187,7 @@ class GithubViewModel(
 
             GithubAction.AutoSearchForUpdate -> {
                 if (!isDebug && settings.updates.showAppUpdates.get()) {
-                    ioSafe {
+                    viewModelScope.launch(Dispatchers.IO) {
                         searchForUpdate(prerelease = isPrerelease, fromUser = false)
                     }
                 }
@@ -198,7 +198,7 @@ class GithubViewModel(
             }
 
             is GithubAction.Update -> {
-                ioSafe {
+                viewModelScope.launch(Dispatchers.IO) {
                     installUpdate(action.file.downloadUrl, action.file.digest)
                 }
             }

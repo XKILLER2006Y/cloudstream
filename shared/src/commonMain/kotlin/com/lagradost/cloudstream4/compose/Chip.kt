@@ -32,23 +32,24 @@ fun WhiteFilterChip(
     var hasFocus by remember { mutableStateOf(false) }
     val canHaveFocus = LocalFocusOutlineDefault.current
     FilterChip(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(999.dp),
         border = FilterChipDefaults.filterChipBorder(
             enabled = enabled,
             selected = selected,
             borderColor = if (hasFocus) {
                 MaterialTheme.colorScheme.onBackground
             } else {
-                Color.White.copy(alpha = 0.14f)
+                Color.White.copy(alpha = 0.22f)
             },
             disabledBorderColor = Color.White.copy(alpha = 0.05f),
-            selectedBorderColor = Color.Transparent,
+            selectedBorderColor = Color(0x9960A5FA),
             disabledSelectedBorderColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
         modifier = modifier.onFocusChanged { newFocus ->
             hasFocus = canHaveFocus && newFocus.hasFocus
         },
         selected = selected,
+        enabled = enabled,
         colors = if (hasFocus) {
             Colors.whiteChipFocused
         } else {

@@ -53,6 +53,7 @@ sealed class DataPreference<T>(
         preferences.edit {
             remove(key)
         }
+        keyFlow.tryEmit(key)
     }
 
     override fun defaultValue(): T {
@@ -165,11 +166,11 @@ sealed class DataPreference<T>(
             key: String,
             defaultValue: Set<String>,
         ): Set<String> {
-            return preferences.getStringSet(key, defaultValue) ?: defaultValue
+            return preferences.getStringSet(key, defaultValue)?.toSet() ?: defaultValue
         }
 
         override fun write(key: String, value: Set<String>): Editor.() -> Unit = {
-            putStringSet(key, value)
+            putStringSet(key, value.toSet())
         }
     }
 
@@ -233,6 +234,32 @@ sealed class DataPreference<T>(
 
         override fun write(key: String, value: Set<T>): Editor.() -> Unit = {
             putStringSet(key, value.map(serializer).toSet())
+        }
+    }
+
+    class JsonCompatPrimitive<T>(
+        preferences: SharedPreferences,
+        keyFlow: MutableSharedFlow<String?>,
+        key: String,
+        defaultValue: T,
+        private val serializer: (T) -> String,
+        private val deserializer: (String) -> T,
+        private val rawFallback: (Any?) -> T? = { null },
+    ) : DataPreference<T>(preferences, keyFlow, key, defaultValue) {
+        override fun read(preferences: SharedPreferences, key: String, defaultValue: T): T {
+            return when (val raw = preferences.all[key]) {
+                null -> defaultValue
+                is String -> try {
+                    deserializer(raw)
+                } catch (_: Exception) {
+                    rawFallback(raw) ?: defaultValue
+                }
+                else -> rawFallback(raw) ?: defaultValue
+            }
+        }
+
+        override fun write(key: String, value: T): Editor.() -> Unit = {
+            putString(key, serializer(value))
         }
     }
 }

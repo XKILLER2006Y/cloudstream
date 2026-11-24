@@ -56,12 +56,12 @@ sealed class Resource<out T> {
     data class Loading(val url: String? = null) : Resource<Nothing>()
 
     companion object {
-        fun <T> fromResult(result: Result<T>) : Resource<T> {
-            val value = result.getOrNull()
-            return if (value != null) {
-                Success(value)
+        fun <T> fromResult(result: Result<T>): Resource<T> {
+            return if (result.isSuccess) {
+                @Suppress("UNCHECKED_CAST")
+                Success(result.getOrNull() as T)
             } else {
-                throwAbleToResource(result.exceptionOrNull() ?: Exception("this should not be possible"))
+                throwAbleToResource(result.exceptionOrNull() ?: Exception("Unknown result failure"))
             }
         }
     }

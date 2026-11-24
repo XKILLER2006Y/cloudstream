@@ -7,10 +7,74 @@ import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import com.lagradost.cloudstream3.utils.workerDispatcher
+import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request
+import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamType
+import java.net.HttpURLConnection
+import java.net.URL
 
 actual open class YoutubeExtractor actual constructor() : ExtractorApi() {
+
+    private companion object {
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Safari/537.36"
+        private val newPipeInitLock = Any()
+
+        private fun ensureNewPipeInitialized() {
+            if (NewPipe.getDownloader() != null) return
+            synchronized(newPipeInitLock) {
+                if (NewPipe.getDownloader() == null) {
+                    NewPipe.init(DefaultNewPipeDownloader)
+                }
+            }
+        }
+
+        private object DefaultNewPipeDownloader : Downloader() {
+            override fun execute(request: Request): Response {
+                val connection = (URL(request.url()).openConnection() as HttpURLConnection).apply {
+                    requestMethod = request.httpMethod()
+                    connectTimeout = 30_000
+                    readTimeout = 30_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", USER_AGENT)
+                    for ((headerName, headerValues) in request.headers()) {
+                        if (headerValues.isNotEmpty()) {
+                            setRequestProperty(headerName, headerValues.joinToString(", "))
+                        }
+                    }
+                    val dataToSend = request.dataToSend()
+                    if (dataToSend != null) {
+                        doOutput = true
+                        outputStream.use { it.write(dataToSend) }
+                    }
+                }
+                return try {
+                    val code = connection.responseCode
+                    if (code == 429) {
+                        throw ReCaptchaException("reCaptcha Challenge requested", request.url())
+                    }
+                    val stream = if (code >= 400) connection.errorStream else connection.inputStream
+                    val responseBody = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val responseHeaders = connection.headerFields.filterKeys { it != null }
+                    Response(
+                        code,
+                        connection.responseMessage.orEmpty(),
+                        responseHeaders,
+                        responseBody,
+                        connection.url.toString(),
+                    )
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        }
+    }
 
     actual override val mainUrl = "https://www.youtube.com"
     actual override val name = "YouTube"
@@ -25,7 +89,10 @@ actual open class YoutubeExtractor actual constructor() : ExtractorApi() {
         val videoId = extractYouTubeId(url)
         val watchUrl = "$mainUrl/watch?v=$videoId"
 
-        val info = StreamInfo.getInfo(watchUrl)
+        val info = withContext(workerDispatcher) {
+            ensureNewPipeInitialized()
+            StreamInfo.getInfo(watchUrl)
+        }
         val isLive = info.streamType == StreamType.LIVE_STREAM
             || info.streamType == StreamType.AUDIO_LIVE_STREAM
             || info.streamType == StreamType.POST_LIVE_STREAM
@@ -51,11 +118,11 @@ actual open class YoutubeExtractor actual constructor() : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
-        val videoStreams = info.videoOnlyStreams.orEmpty()
-        if (videoStreams.isEmpty()) return false
-
+        val videoOnlyStreams = info.videoOnlyStreams.orEmpty()
+        val muxedStreams = info.videoStreams.orEmpty()
         val audioStreams = info.audioStreams.orEmpty()
-        videoStreams.forEach { video ->
+
+        videoOnlyStreams.forEach { video ->
             callback(
                 newExtractorLink(
                     source = name,
@@ -68,7 +135,21 @@ actual open class YoutubeExtractor actual constructor() : ExtractorApi() {
             )
         }
 
-        info.subtitles.forEach { subtitle ->
+        if (videoOnlyStreams.isEmpty()) {
+            muxedStreams.forEach { video ->
+                callback(
+                    newExtractorLink(
+                        source = name,
+                        name = "YouTube ${normalizeCodec(video.codec)}",
+                        url = video.content
+                    ) {
+                        quality = video.height
+                    }
+                )
+            }
+        }
+
+        info.subtitles.orEmpty().forEach { subtitle ->
             subtitleCallback(
                 newSubtitleFile(
                     lang = subtitle.displayLanguageName
@@ -79,12 +160,12 @@ actual open class YoutubeExtractor actual constructor() : ExtractorApi() {
             )
         }
 
-        return true
+        return videoOnlyStreams.isNotEmpty() || muxedStreams.isNotEmpty()
     }
 
     private fun extractYouTubeId(url: String): String {
         val regex = Regex(
-            "(?:youtu\\.be/|youtube(?:-nocookie)?\\.com/(?:.*v=|v/|u/\\w/|embed/|shorts/|live/))([\\w-]{11})"
+            "(?:youtu\\.be/|youtube(?:-nocookie)?\\.com/(?:[^#]*?[?&]v=|v/|u/\\w/|embed/|shorts/|live/))([\\w-]{11})"
         )
 
         return regex.find(url)?.groupValues?.get(1)

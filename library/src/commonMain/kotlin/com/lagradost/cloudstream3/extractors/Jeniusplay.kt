@@ -23,20 +23,23 @@ open class Jeniusplay : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ) {
-        val document = app.get(url, referer = "$mainUrl/").document
-        val hash = url.split("/").last().substringAfter("data=")
+        val document = app.get(url, referer = "$mainUrl/", timeout = 15_000L).document
+        val hash = url.split("/").last().substringAfter("data=").substringBefore("&")
         val m3uLink = app.post(
             url = "$mainUrl/player/index.php?data=$hash&do=getVideo",
             data = mapOf("hash" to hash, "r" to "$referer"),
             referer = url,
             headers = mapOf("X-Requested-With" to "XMLHttpRequest"),
-        ).parsed<ResponseSource>().videoSource
+            timeout = 15_000L,
+        ).parsedSafe<ResponseSource>()?.videoSource
 
-        M3u8Helper.generateM3u8(
-            this.name,
-            m3uLink,
-            url,
-        ).forEach(callback)
+        if (!m3uLink.isNullOrBlank()) {
+            M3u8Helper.generateM3u8(
+                this.name,
+                m3uLink,
+                url,
+            ).forEach(callback)
+        }
         document.select("script").map { script ->
             if (getPacked(script.data()) != null) {
                 val unpacked = getAndUnpack(script.data())

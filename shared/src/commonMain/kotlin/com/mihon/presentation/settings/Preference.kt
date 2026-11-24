@@ -67,7 +67,7 @@ sealed class Preference {
             override val subtitle: String? = null,
             val valueString: String? = null,
             val valueRange: IntProgression = 0..1,
-            @IntRange(from = 0) val steps: Int = with(valueRange) { (last - first) - 1 },
+            @IntRange(from = 0) val steps: Int = maxOf(0, with(valueRange) { (last - first) - 1 }),
             override val enabled: Boolean = true,
             override val onValueChanged: suspend (value: Int) -> Boolean = { true },
             override val icon: Painter? = null
@@ -83,7 +83,12 @@ sealed class Preference {
             override val title: String,
             override val subtitle: String? = "%s",
             val subtitleProvider: @Composable (value: T, entries: Map<T, String>) -> String? =
-                { v, e -> subtitle?.format(e[v]) },
+                { v, e ->
+                    val entryValue = e[v]
+                    if (subtitle == null) null
+                    else if (entryValue == null) subtitle
+                    else runCatching { subtitle.format(entryValue) }.getOrElse { subtitle.replace("%s", entryValue) }
+                },
             override val icon: Painter? = null,
             override val enabled: Boolean = true,
             override val onValueChanged: suspend (value: T) -> Boolean = { true },
@@ -118,7 +123,8 @@ sealed class Preference {
                             .takeUnless { it.isBlank() }
                     }
                         ?: stringResource(Res.string.none)
-                    subtitle?.format(combined)
+                    if (subtitle == null) null
+                    else runCatching { subtitle.format(combined) }.getOrElse { subtitle.replace("%s", combined) }
                 },
             override val icon: Painter? = null,
             override val enabled: Boolean = true,

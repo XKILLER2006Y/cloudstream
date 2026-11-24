@@ -3,6 +3,9 @@ package com.mihon.presentation.settings
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.lagradost.cloudstream4.compose.Screen
 import com.mihon.presentation.LocalBackPress
 
@@ -34,6 +37,6 @@ interface SearchableSettings : Screen {
         // The title of the target PreferenceItem
         // Set before showing the destination screen and reset after
         // See BasePreferenceWidget.highlightBackground
-        var highlightKey: String? = null
+        var highlightKey: String? by mutableStateOf(null)
     }
 }

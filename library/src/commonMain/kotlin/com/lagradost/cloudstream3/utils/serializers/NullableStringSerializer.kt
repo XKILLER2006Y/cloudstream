@@ -34,8 +34,8 @@ object NullableStringSerializer : KSerializer<String?> {
     override fun deserialize(decoder: Decoder): String? {
         val jsonDecoder = decoder as? JsonDecoder ?: return decoder.decodeString()
         return when (val element = jsonDecoder.decodeJsonElement()) {
-            is JsonPrimitive -> element.content.ifEmpty { null }
             JsonNull -> null
+            is JsonPrimitive -> element.content.ifEmpty { null }
             else -> jsonDecoder.json.decodeFromJsonElement(String.serializer(), element)
         }
     }

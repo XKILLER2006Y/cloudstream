@@ -48,7 +48,9 @@ open class Dailymotion : ExtractorApi() {
                         name,
                         videoUrl,
                         ExtractorLinkType.M3U8,
-                    )
+                    ) {
+                        this.referer = mainUrl
+                    }
                 )
             }
         }
@@ -68,7 +70,7 @@ open class Dailymotion : ExtractorApi() {
     private fun getEmbedUrl(url: String): String? {
         if (url.contains("/embed/") || url.contains("/video/")) return url
         if (url.contains("geo.dailymotion.com")) {
-            val videoId = url.substringAfter("video=")
+            val videoId = url.substringAfter("video=").substringBefore("&")
             return "$baseUrl/embed/video/$videoId"
         }
 

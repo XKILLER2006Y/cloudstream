@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.toJsonLiteral
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
@@ -21,31 +22,55 @@ class DataPreferenceStore(private val sharedPreferences: SharedPreferences) : Pr
 
     companion object {
         private val keyFlow: MutableSharedFlow<String?> =
-            MutableSharedFlow(extraBufferCapacity = 16)
+            MutableSharedFlow(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    }
+
+    private inline fun <reified T : Any> jsonPrimitive(
+        key: String,
+        defaultValue: T,
+        noinline rawFallback: (Any?) -> T?,
+        noinline serializer: (T) -> String = { it.toJsonLiteral() },
+        noinline deserializer: (String) -> T = { parseJson<T>(it) },
+    ): PreferenceData<T> {
+        return DataPreference.JsonCompatPrimitive(
+            preferences = sharedPreferences,
+            keyFlow = keyFlow,
+            key = key,
+            defaultValue = defaultValue,
+            serializer = serializer,
+            deserializer = deserializer,
+            rawFallback = rawFallback,
+        )
     }
 
     override fun getString(key: String, defaultValue: String): PreferenceData<String> {
-        return DataPreference.StringPrimitive(sharedPreferences, keyFlow, key, defaultValue)
+        return jsonPrimitive(key, defaultValue, rawFallback = { it as? String })
     }
 
     override fun getLong(key: String, defaultValue: Long): PreferenceData<Long> {
-        return DataPreference.LongPrimitive(sharedPreferences, keyFlow, key, defaultValue)
+        return jsonPrimitive(key, defaultValue, rawFallback = { (it as? Number)?.toLong() })
     }
 
     override fun getInt(key: String, defaultValue: Int): PreferenceData<Int> {
-        return DataPreference.IntPrimitive(sharedPreferences, keyFlow, key, defaultValue)
+        return jsonPrimitive(key, defaultValue, rawFallback = { (it as? Number)?.toInt() })
     }
 
     override fun getFloat(key: String, defaultValue: Float): PreferenceData<Float> {
-        return DataPreference.FloatPrimitive(sharedPreferences, keyFlow, key, defaultValue)
+        return jsonPrimitive(key, defaultValue, rawFallback = { (it as? Number)?.toFloat() })
     }
 
     override fun getBoolean(key: String, defaultValue: Boolean): PreferenceData<Boolean> {
-        return DataPreference.BooleanPrimitive(sharedPreferences, keyFlow, key, defaultValue)
+        return jsonPrimitive(key, defaultValue, rawFallback = { it as? Boolean })
     }
 
     override fun getStringSet(key: String, defaultValue: Set<String>): PreferenceData<Set<String>> {
-        return DataPreference.StringSetPrimitive(sharedPreferences, keyFlow, key, defaultValue)
+        return jsonPrimitive(
+            key = key,
+            defaultValue = defaultValue,
+            rawFallback = { (it as? Set<*>)?.filterIsInstance<String>()?.toSet() },
+            serializer = { it.toList().toJsonLiteral() },
+            deserializer = { parseJson<List<String>>(it).toSet() },
+        )
     }
 
     inline fun <reified T : Any> getJson(key: String, defaultValue: T): PreferenceData<T> =

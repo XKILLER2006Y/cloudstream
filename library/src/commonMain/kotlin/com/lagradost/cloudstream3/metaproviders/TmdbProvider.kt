@@ -34,6 +34,7 @@ import com.lagradost.cloudstream3.runAllAsync
 import com.lagradost.cloudstream3.toNewSearchResponseList
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -306,17 +307,29 @@ open class TmdbProvider : MainAPI() {
     open suspend fun fetchContentRating(id: Int?, country: String): String? {
         id ?: return null
         // Try TV content ratings first
-        val tvRating = parseJson<TmdbContentRatings>(
-            getApi("/tv/$id/content_ratings")
-        ).results?.firstOrNull { it.country == country }?.rating
+        val tvRating = try {
+            parseJson<TmdbContentRatings>(
+                getApi("/tv/$id/content_ratings")
+            ).results?.firstOrNull { it.country == country }?.rating
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            null
+        }
         if (tvRating != null) return tvRating
 
         // Fall back to movie release dates
-        return parseJson<TmdbReleaseDates>(
-            getApi("/movie/$id/release_dates")
-        ).results?.firstOrNull { it.country == country }
-            ?.releaseDates?.firstOrNull { !it.certification.isNullOrBlank() }
-            ?.certification
+        return try {
+            parseJson<TmdbReleaseDates>(
+                getApi("/movie/$id/release_dates")
+            ).results?.firstOrNull { it.country == country }
+                ?.releaseDates?.firstOrNull { !it.certification.isNullOrBlank() }
+                ?.certification
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private suspend fun TmdbTvDetail.toLoadResponse(): TvSeriesLoadResponse {
@@ -362,7 +375,7 @@ open class TmdbProvider : MainAPI() {
             plot = overview
             addImdbId(externalIds?.imdbId)
             tags = genres?.mapNotNull { it.name }
-            duration = episodeRunTime?.average()?.toInt()
+            duration = episodeRunTime?.takeIf { it.isNotEmpty() }?.average()?.toInt()
             score = Score.from10(voteAverage)
             addTrailer(videos.toTrailers())
             recommendations = (this@toLoadResponse.recommendations
@@ -450,7 +463,7 @@ open class TmdbProvider : MainAPI() {
     override suspend fun load(url: String): LoadResponse? {
         // https://www.themoviedb.org/movie/7445-brothers
         // https://www.themoviedb.org/tv/71914-the-wheel-of-time
-        val idRegex = Regex("""themoviedb\.org/(.*)/(\d+)""")
+        val idRegex = Regex("""themoviedb\.org/([^/]+)/(\d+)""")
         val found = idRegex.find(url)
 
         val isTvSeries = found?.groupValues?.getOrNull(1).equals("tv", ignoreCase = true)

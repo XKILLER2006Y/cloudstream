@@ -79,7 +79,7 @@ open class XStreamCdn : ExtractorApi() {
     open val domainUrl = "embedsito.com"
 
     override fun getExtractorUrl(id: String): String {
-        return "$domainUrl/api/source/$id"
+        return "https://$domainUrl/api/source/$id"
     }
 
     override suspend fun getUrl(
@@ -114,14 +114,16 @@ open class XStreamCdn : ExtractorApi() {
                 }
             }
 
-            val userData = sources?.player?.posterFile?.split("/")?.get(2)
-            sources?.captions?.map {
-                subtitleCallback.invoke(
-                    newSubtitleFile(
-                        it?.language.toString(),
-                        "$mainUrl/asset/userdata/$userData/caption/${it?.hash}/${it?.id}.${it?.extension}"
+            val userData = sources?.player?.posterFile?.split("/")?.getOrNull(2)
+            if (userData != null) {
+                sources?.captions?.map {
+                    subtitleCallback.invoke(
+                        newSubtitleFile(
+                            it?.language.toString(),
+                            "$mainUrl/asset/userdata/$userData/caption/${it?.hash}/${it?.id}.${it?.extension}"
+                        )
                     )
-                )
+                }
             }
         }
     }

@@ -9,6 +9,9 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.StringUtils.decodeUrl
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CancellationException
 import org.jsoup.nodes.Document
 
 open class InternetArchive : ExtractorApi() {
@@ -17,7 +20,9 @@ open class InternetArchive : ExtractorApi() {
     override val name = "Internet Archive"
 
     companion object {
-        private var archivedItems: MutableMap<String, Document> = mutableMapOf()
+        private const val MAX_CACHED_ITEMS = 32
+        private val cacheLock = SynchronizedObject()
+        private val archivedItems: LinkedHashMap<String, Document> = LinkedHashMap()
     }
 
     override fun getExtractorUrl(id: String): String {
@@ -32,11 +37,22 @@ open class InternetArchive : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        val document = archivedItems[url] ?: run {
+        val document = synchronized(cacheLock) {
+            archivedItems.remove(url)?.also { archivedItems[url] = it }
+        } ?: run {
             try {
                 val doc = app.get(url).document
-                archivedItems[url] = doc
+                synchronized(cacheLock) {
+                    archivedItems.remove(url)
+                    while (archivedItems.size >= MAX_CACHED_ITEMS) {
+                        val oldestKey = archivedItems.keys.firstOrNull() ?: break
+                        archivedItems.remove(oldestKey)
+                    }
+                    archivedItems[url] = doc
+                }
                 doc
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logError(e)
                 return
@@ -94,7 +110,7 @@ open class InternetArchive : ExtractorApi() {
             }
 
             if (mediaUrl.isNotEmpty()) {
-                val name = if (mediaUrl.count() > 1) {
+                val name = if (select.count() > 1) {
                     val fileExtension = mediaUrl.substringAfterLast(".")
                     val fileNameCleaned = fileName.decodeUrl().substringBeforeLast('.')
                     "$fileNameCleaned ($fileExtension)"

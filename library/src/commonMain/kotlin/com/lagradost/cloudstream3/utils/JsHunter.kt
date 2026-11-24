@@ -12,7 +12,7 @@ class JsHunter(private val hunterJS: String) {
      * @return true if it's H.U.N.T.E.R coded.
      */
     fun detect(): Boolean {
-        val regex = Regex("eval\\(function\\(h,u,n,t,e,r\\)")
+        val regex = Regex("""eval\s*\(\s*function\s*\(\s*h\s*,\s*u\s*,\s*n\s*,\s*t\s*,\s*e\s*,\s*r\s*\)""")
         return regex.containsMatchIn(hunterJS)
     }
 
@@ -23,13 +23,13 @@ class JsHunter(private val hunterJS: String) {
      */
     fun dehunt(): String? {
         try {
-            val regex = Regex("""(?s)\}\("([^"]+)",[^,]+,\s*"([^"]+)",\s*(\d+),\s*(\d+)""")
+            val regex = Regex("""(?s)\}\(\s*["']([^"']+)["']\s*,\s*[^,]+\s*,\s*["']([^"']+)["']\s*,\s*(\d+)\s*,\s*(\d+)""")
             val match = regex.find(hunterJS)
-            if (match != null && match.groupValues.size == 5) {
+            if (match != null && match.groupValues.size >= 5) {
                 val h = match.groupValues[1]
                 val n = match.groupValues[2]
-                val t = match.groupValues[3].toInt()
-                val e = match.groupValues[4].toInt()
+                val t = match.groupValues[3].toIntOrNull() ?: return null
+                val e = match.groupValues[4].toIntOrNull() ?: return null
                 return hunter(h, n, t, e)
             }
         } catch (e: Exception) {
@@ -69,8 +69,10 @@ class JsHunter(private val hunterJS: String) {
                 s += h[i]
                 i++
             }
+            val str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+/"
             while (j < n.length) {
-                s = s.replace(n[j], j.digitToChar(36))
+                val replacement = if (j in str.indices) str[j] else (j % 36).digitToChar(36)
+                s = s.replace(n[j], replacement)
                 j++
             }
             result += (duf(s, e) - t).toChar()

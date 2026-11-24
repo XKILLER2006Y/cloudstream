@@ -47,17 +47,17 @@ abstract class JsonTransformSerializer<T : Any>(
         if (element !is JsonObject) return element
         return JsonObject(element.mapValues { (key, value) ->
             var result = value
+            if (key in emptyStringAsNullKeys) {
+                if (result is JsonPrimitive && result.isString && result.content.isEmpty()) {
+                    result = JsonNull
+                }
+            }
+
             if (key in singleValueAsListKeys) {
                 result = when (result) {
                     is JsonArray -> result
                     JsonNull -> JsonArray(emptyList())
                     else -> JsonArray(listOf(result))
-                }
-            }
-
-            if (key in emptyStringAsNullKeys) {
-                if (result is JsonPrimitive && result.isString && result.content.isEmpty()) {
-                    result = JsonNull
                 }
             }
 

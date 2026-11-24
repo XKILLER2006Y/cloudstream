@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.getQualityFromName
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -17,27 +18,34 @@ open class YourUpload : ExtractorApi() {
 
     override suspend fun getUrl(url: String, referer: String?): List<ExtractorLink> {
         val sources = mutableListOf<ExtractorLink>()
-        with(app.get(url).document) {
-            val quality = Regex("\\d{3,4}p").find(this.select("title").text())?.groupValues?.get(0)
-            this.select("script").map { script ->
-                if (script.data().contains("var jwplayerOptions = {")) {
-                    val data = script.data().substringAfter("var jwplayerOptions = {").substringBefore(",\n")
-                    val link = tryParseJson<ResponseSource>(
-                        "{${data.replace("file", "\"file\"").replace("'", "\"")}}"
-                    )
+        try {
+            with(app.get(url).document) {
+                val quality = Regex("\\d{3,4}p").find(this.select("title").text())?.groupValues?.get(0)
+                this.select("script").map { script ->
+                    if (script.data().contains("var jwplayerOptions = {")) {
+                        val data = script.data().substringAfter("var jwplayerOptions = {").substringBefore(",\n")
+                        val link = tryParseJson<ResponseSource>(
+                            "{${data.replace("file", "\"file\"").replace("'", "\"")}}"
+                        )
 
-                    sources.add(
-                        newExtractorLink(
-                            source = name,
-                            name = name,
-                            url = link!!.file,
-                        ) {
-                            this.referer = url
-                            this.quality = getQualityFromName(quality)
+                        link?.file?.let { fileUrl ->
+                            sources.add(
+                                newExtractorLink(
+                                    source = name,
+                                    name = name,
+                                    url = fileUrl,
+                                ) {
+                                    this.referer = url
+                                    this.quality = getQualityFromName(quality)
+                                }
+                            )
                         }
-                    )
+                    }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
 
         return sources

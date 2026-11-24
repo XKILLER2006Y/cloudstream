@@ -21,9 +21,9 @@ open class UpstreamExtractor : ExtractorApi() {
         val doc = app.get(url, referer = referer).text
         if (doc.isNotBlank()) {
             var reg = Regex("(?<=master)(.*)(?=hls)")
-            val result = reg.find(doc)?.groupValues?.map {
-                it.trim('|')
-            }?.toList()
+            val result = reg.findAll(doc).mapNotNull {
+                it.groupValues.getOrNull(1)?.trim('|')
+            }.toList()
             reg = Regex("(?<=\\|file\\|)(.*)(?=\\|remove\\|)")
             val domainList = reg.find(doc)?.groupValues?.get(1)?.split("|")
             var domain = when (!domainList.isNullOrEmpty()) {
@@ -46,7 +46,7 @@ open class UpstreamExtractor : ExtractorApi() {
                 //Log.i(this.name, "Result => (default domain) ${domain}")
             }
 
-            result?.forEach {
+            result.forEach {
                 val linkUrl = "https://${domain}/hls/${it}/master.m3u8"
                 M3u8Helper.generateM3u8(
                     this.name,

@@ -72,12 +72,14 @@ fun <T> SettingSearchResults(
         mutableStateOf(null)
     }
 
+    var hasLoadedItems by remember { mutableStateOf(false) }
     var items by remember { mutableStateOf<ImmutableList<SettingsData<T>>>(persistentListOf()) }
-    if (items.isEmpty() && searchKey.isNotEmpty()) {
+    if (!hasLoadedItems && searchKey.isNotEmpty()) {
         items = deferredItems()
+        hasLoadedItems = true
     }
 
-    LaunchedEffect(searchKey) {
+    LaunchedEffect(searchKey, items) {
         if (searchKey.isEmpty()) {
             result = null
             return@LaunchedEffect
@@ -108,8 +110,8 @@ fun <T> SettingSearchResults(
                     // Filter by search query
                     .filter { (_, p) ->
                         val inTitle = p.title.contains(searchKey, true)
-                        val inSummary = p.subtitle?.contains(searchKey, true) ?: false
-                        inTitle || inSummary // TODO filter out %s ? This is a bug-ish in mihon
+                        val inSummary = p.subtitle?.replace("%s", "")?.trim()?.contains(searchKey, true) ?: false
+                        inTitle || inSummary
                     }
                     // Map result data
                     .map { (categoryTitle, p) ->

@@ -26,25 +26,29 @@ open class HDMomPlayer : ExtractorApi() {
         val extRef = referer ?: ""
         val iSource = app.get(url, referer = extRef).text
         val bePlayer = Regex("""bePlayer\('([^']+)',\s*'(\{[^\}]+\})'\);""").find(iSource)?.groupValues
-        if (bePlayer != null) {
-            val bePlayerPass = bePlayer.get(1)
-            val bePlayerData = bePlayer.get(2)
+        if (bePlayer != null && bePlayer.size >= 3) {
+            val bePlayerPass = bePlayer.getOrNull(1) ?: throw ErrorLoadingException("failed to get password")
+            val bePlayerData = bePlayer.getOrNull(2) ?: throw ErrorLoadingException("failed to get data")
             val encrypted = AesHelper.cryptoAESHandler(bePlayerData, bePlayerPass.encodeToByteArray(), false)?.replace("\\", "") ?: throw ErrorLoadingException("failed to decrypt")
-            m3uLink = Regex("""video_location\":\"([^\"]+)""").find(encrypted)?.groupValues?.get(1)
+            m3uLink = Regex("""video_location\":\"([^\"]+)""").find(encrypted)?.groupValues?.getOrNull(1)
         } else {
-            m3uLink = Regex("""file:\"([^\"]+)""").find(iSource)?.groupValues?.get(1)
-            val trackStr = Regex("""tracks:\[([^\]]+)""").find(iSource)?.groupValues?.get(1)
+            m3uLink = Regex("""file:\"([^\"]+)""").find(iSource)?.groupValues?.getOrNull(1)
+            val trackStr = Regex("""tracks:\[([^\]]+)""").find(iSource)?.groupValues?.getOrNull(1)
             if (trackStr != null) {
-                val tracks = parseJson<List<Track>>("[${trackStr}]")
-                for (track in tracks) {
-                    if (track.file == null || track.label == null) continue
-                    if (track.label.contains("Forced")) continue
-                    subtitleCallback.invoke(
-                        newSubtitleFile(
-                            lang = track.label,
-                            url = fixUrl(mainUrl + track.file),
+                val tracks = runCatching {
+                    AppUtils.tryParseJson<List<Track>>("[${trackStr}]")
+                }.getOrNull()
+                if (tracks != null) {
+                    for (track in tracks) {
+                        if (track.file == null || track.label == null) continue
+                        if (track.label.contains("Forced")) continue
+                        subtitleCallback.invoke(
+                            newSubtitleFile(
+                                lang = track.label,
+                                url = fixUrl(mainUrl + track.file),
+                            )
                         )
-                    )
+                    }
                 }
             }
         }

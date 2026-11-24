@@ -18,8 +18,9 @@ open class ContentX : ExtractorApi() {
         val iExtract = Regex("""window\.openPlayer\('([^']+)'""").find(iSource)?.groups?.get(1)?.value ?: throw ErrorLoadingException("iExtract is null")
 
         val subUrls = mutableSetOf<String>()
-        Regex("""\"file\":\"([^\"]+)\",\"label\":\"([^\"]+)\"""").findAll(iSource).forEach {
-            val (subUrl, subLang) = it.destructured
+        Regex("""\"file\":\"([^\"]+)\",\"label\":\"([^\"]+)\"""").findAll(iSource).forEach { match ->
+            val subUrl = match.groupValues.getOrNull(1) ?: return@forEach
+            val subLang = match.groupValues.getOrNull(2) ?: "Unknown"
 
             if (subUrl in subUrls) { return@forEach }
             subUrls.add(subUrl)

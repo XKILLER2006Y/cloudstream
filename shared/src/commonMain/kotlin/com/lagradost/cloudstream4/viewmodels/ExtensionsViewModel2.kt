@@ -36,6 +36,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.uuid.Uuid
 
@@ -253,6 +255,7 @@ data class DerivedRepositoryState(
         if (downloadedAndDisabled != other.downloadedAndDisabled) return false
         if (notDownloaded != other.notDownloaded) return false
         if (!countOfTypes.contentEquals(other.countOfTypes)) return false
+        if (languageCount != other.languageCount) return false
         return true
     }
 
@@ -261,6 +264,7 @@ data class DerivedRepositoryState(
         result = 31 * result + downloadedAndDisabled
         result = 31 * result + notDownloaded
         result = 31 * result + countOfTypes.contentHashCode()
+        result = 31 * result + languageCount.hashCode()
         return result
     }
 
@@ -299,7 +303,10 @@ data class DerivedRepositoryState(
 
         val newCountOfTypes = countOfTypes.copyOf()
         for (type in value.info.tvTypes) {
-            newCountOfTypes[type.ordinal] = newCountOfTypes[type.ordinal] + 1
+            newCountOfTypes[type.ordinal] = (newCountOfTypes[type.ordinal] - 1).coerceAtLeast(0)
+        }
+        if (value.info.tvTypes.isEmpty()) {
+            newCountOfTypes[TvType.Others.ordinal] = (newCountOfTypes[TvType.Others.ordinal] - 1).coerceAtLeast(0)
         }
         val language = if (value.info.language.isNullOrBlank()) "" else value.info.language
         val count = languageCount[language]?.minus(1) ?: 0
@@ -801,9 +808,15 @@ class ExtensionsViewModel2(
                 }
             }.onSuccess {
                 updateState {
-                    copy(plugins = plugins.updating(plugin.uuid) {
-                        copy(status = PluginStatus.Idle, downloadLocation = null)
-                    })
+                    copy(
+                        plugins = if (plugin.source == null) {
+                            plugins.removing(plugin.uuid)
+                        } else {
+                            plugins.updating(plugin.uuid) {
+                                copy(status = PluginStatus.Idle, downloadLocation = null)
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -889,7 +902,7 @@ class ExtensionsViewModel2(
     }
 
     private suspend fun updateAllPlugins() = updatePluginsDispatcher.launch {
-        val plugins = state.value.plugins.data.values.filter { it.downloadLocation != null }
+        val plugins = state.value.plugins.data.values.filter { it.downloadLocation != null && it.source != null }
         val updateMutex = Mutex()
         var failed = 0
         var downloaded = 0
@@ -905,9 +918,12 @@ class ExtensionsViewModel2(
             )
         }
 
+        val downloadSemaphore = Semaphore(4)
         for (plugin in plugins) {
             downloadDispatcher.launch(plugin.uuid) {
-                val isSuccess = downloadPlugin(plugin)
+                val isSuccess = downloadSemaphore.withPermit {
+                    downloadPlugin(plugin)
+                }
                 if (!isActive) {
                     return@launch
                 }
@@ -930,6 +946,8 @@ class ExtensionsViewModel2(
                 }
             }
         }
+
+        downloadDispatcher.joinAll()
 
         if (!isActive) {
             return@launch
@@ -1079,7 +1097,7 @@ class ExtensionsViewModel2(
 
                 copy(
                     plugins =
-                        if (newPlugins != plugins) {
+                        if (newPlugins != plugins.data) {
                             plugins.setTo(newPlugins)
                         } else {
                             plugins
@@ -1097,6 +1115,7 @@ class ExtensionsViewModel2(
 
         val repositories = state.value.repositories.data
         for ((uuid, repository) in repositories) {
+            if (uuid == localUuid) continue
             loadRepository(uuid, repository.info)
         }
     }

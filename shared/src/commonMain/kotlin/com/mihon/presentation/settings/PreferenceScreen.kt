@@ -11,6 +11,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
@@ -31,15 +35,19 @@ fun PreferenceScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val state = rememberLazyListState()
-    val highlightKey = SearchableSettings.highlightKey
-    if (highlightKey != null) {
-        LaunchedEffect(Unit) {
-            val i = items.findHighlightedIndex(highlightKey)
+    val incomingHighlightKey = SearchableSettings.highlightKey
+    var activeHighlightKey by remember { mutableStateOf(incomingHighlightKey) }
+    LaunchedEffect(incomingHighlightKey) {
+        if (incomingHighlightKey != null) {
+            activeHighlightKey = incomingHighlightKey
+            SearchableSettings.highlightKey = null
+            val i = items.findHighlightedIndex(incomingHighlightKey)
             if (i >= 0) {
                 delay(0.5.seconds)
                 state.animateScrollToItem(i)
             }
-            SearchableSettings.highlightKey = null
+            delay(3.seconds)
+            activeHighlightKey = null
         }
     }
 
@@ -65,7 +73,7 @@ fun PreferenceScreen(
                                 preference.preferenceItems.forEach { item ->
                                     PreferenceItem(
                                         item = item,
-                                        highlightKey = highlightKey,
+                                        highlightKey = activeHighlightKey,
                                     )
                                 }
                             }
@@ -82,7 +90,7 @@ fun PreferenceScreen(
                 is Preference.PreferenceItem<*, *> -> item {
                     PreferenceItem(
                         item = preference,
-                        highlightKey = highlightKey,
+                        highlightKey = activeHighlightKey,
                     )
                 }
             }
@@ -91,15 +99,21 @@ fun PreferenceScreen(
 }
 
 private fun List<Preference>.findHighlightedIndex(highlightKey: String): Int {
-    return flatMap {
-        if (it is Preference.PreferenceGroup) {
-            buildList<String?> {
-                add(null) // Header
-                addAll(it.preferenceItems.map { groupItem -> groupItem.title })
-                add(null) // Spacer
+    var lazyIndex = 0
+    for (pref in this) {
+        when (pref) {
+            is Preference.PreferenceGroup -> {
+                if (!pref.enabled) continue
+                if (pref.preferenceItems.any { it.enabled && it.title == highlightKey }) {
+                    return lazyIndex
+                }
+                lazyIndex += 2
             }
-        } else {
-            listOf(it.title)
+            is Preference.PreferenceItem<*, *> -> {
+                if (pref.title == highlightKey) return lazyIndex
+                lazyIndex += 1
+            }
         }
-    }.indexOfFirst { it == highlightKey }
+    }
+    return -1
 }

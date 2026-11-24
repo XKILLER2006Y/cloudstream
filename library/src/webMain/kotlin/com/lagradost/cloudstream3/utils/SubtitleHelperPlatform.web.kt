@@ -25,7 +25,11 @@ actual fun localizedLanguageName(ietfTag: String, localizedTo: String): String? 
     try {
         val dn = makeDisplayNames(localizedTo, buildOptions())
         val name = dn.of(ietfTag)
-        if (name.isNullOrBlank() || name.equals(ietfTag, ignoreCase = true)) null else name
+        val langPrefix = "${ietfTag.substringBefore('-')} ("
+        if (name.isNullOrBlank() ||
+            name.equals(ietfTag, ignoreCase = true) ||
+            name.contains(langPrefix, ignoreCase = true)
+        ) null else name
     } catch (_: Throwable) {
         null
     }

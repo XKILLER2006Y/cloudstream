@@ -38,7 +38,7 @@ fun EditTextPreferenceWidget(
 
     TextPreferenceWidget(
         title = title,
-        subtitle = subtitle?.format(value),
+        subtitle = subtitle?.let { s -> runCatching { s.format(value) }.getOrElse { s.replace("%s", value) } },
         icon = icon,
         onPreferenceClick = { isDialogShown = true },
     )

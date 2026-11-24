@@ -30,7 +30,7 @@ open class Uqload : ExtractorApi() {
     override var mainUrl: String = "https://www.uqload.com"
     override val requiresReferer = true
 
-    private val  srcRegex = Regex("""sources:.*"(.*?)".*""")  // would be possible to use the parse and find src attribute
+    private val srcRegex = Regex("""sources:\s*\[\s*["']([^"']+)["']""")
 
     override suspend fun getUrl(
         url: String,
@@ -38,19 +38,19 @@ open class Uqload : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        with(app.get(url)) {  // raised error ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED (3003) is due to the response: "error_nofile"
-            srcRegex.find(this.text)?.groupValues?.get(1)?.let { link ->
-                // Log.d("CS3debugUQload","decoded URL: $link")
-                callback.invoke(
-                    newExtractorLink(
-                        source = name,
-                        name = name,
-                        url = link
-                    ) {
-                        this.referer = "$mainUrl/"
-                    }
-                )
-            }
+        val reqReferer = referer ?: "$mainUrl/"
+        val response = app.get(url, referer = reqReferer, timeout = 15_000L)
+        if (!response.isSuccessful) return
+        srcRegex.find(response.text)?.groupValues?.get(1)?.let { link ->
+            callback.invoke(
+                newExtractorLink(
+                    source = name,
+                    name = name,
+                    url = link
+                ) {
+                    this.referer = "$mainUrl/"
+                }
+            )
         }
     }
 }

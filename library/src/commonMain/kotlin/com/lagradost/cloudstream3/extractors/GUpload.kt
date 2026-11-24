@@ -35,6 +35,7 @@ open class GUpload: ExtractorApi() {
                 name = name,
                 url = playerConfig.videoUrl,
             ) {
+                this.referer = mainUrl
                 Regex("/(\\d+p)\\.").find(playerConfig.videoUrl)?.groupValues?.get(1)?.let {
                     quality = getQualityFromName(it)
                 }

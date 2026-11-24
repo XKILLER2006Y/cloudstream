@@ -88,6 +88,9 @@ class AndroidPreferenceStore(private val sharedPreferences: SharedPreferences) :
     }
 }
 
+private val activePreferenceListeners =
+    java.util.Collections.synchronizedSet(mutableSetOf<SharedPreferences.OnSharedPreferenceChangeListener>())
+
 private val SharedPreferences.keyFlow
     get() = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key: String? ->
@@ -95,8 +98,10 @@ private val SharedPreferences.keyFlow
                 key,
             )
         }
+        activePreferenceListeners.add(listener)
         registerOnSharedPreferenceChangeListener(listener)
         awaitClose {
             unregisterOnSharedPreferenceChangeListener(listener)
+            activePreferenceListeners.remove(listener)
         }
     }

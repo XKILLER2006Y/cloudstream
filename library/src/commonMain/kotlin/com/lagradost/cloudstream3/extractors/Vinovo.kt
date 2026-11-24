@@ -8,6 +8,7 @@ import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -27,41 +28,48 @@ open class VinovoTo : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ) {
-        val fixedUrl = url.replace("/d/", "/e/")
-        val resp = app.get(fixedUrl, referer = referer)
-        val doc = resp.document
+        try {
+            val fixedUrl = url.replace("/d/", "/e/")
+            val resp = app.get(fixedUrl, referer = referer)
+            val doc = resp.document
 
-        val videoBaseUrl = doc.selectFirst("video")?.attr("data-base") ?: return
-        val videoToken = doc.selectFirst("meta[name=token]")?.attr("content") ?: return
-        val fileCode = doc.selectFirst("meta[name=\"file_code\"]")?.attr("content") ?: return
+            val videoBaseUrl = doc.selectFirst("video")?.attr("data-base") ?: return
+            val videoToken = doc.selectFirst("meta[name=token]")?.attr("content") ?: return
+            val fileCode = doc.selectFirst("meta[name=\"file_code\"]")?.attr("content") ?: return
 
-        val captchaToken = doc.selectFirst("meta[name=recaptcha]")?.attr("content") ?: return
-        val captchaSolution = getCaptchaToken(fixedUrl, captchaToken, "$mainUrl/") ?: return
+            val captchaToken = doc.selectFirst("meta[name=recaptcha]")?.attr("content") ?: return
+            val captchaSolution = getCaptchaToken(fixedUrl, captchaToken, "$mainUrl/") ?: return
 
-        val streamInfo = app.post(
-            url = "$mainUrl/api/file/url/$fileCode",
-            data = mapOf("token" to videoToken, "recaptcha" to captchaSolution),
-            headers = mapOf(
-                "Origin" to mainUrl,
-                "X-Requested-With" to "XMLHttpRequest",
-            ),
-            cookies = resp.cookies,
-            referer = fixedUrl,
-        ).parsed<VinovoFileResp>()
+            val streamInfo = app.post(
+                url = "$mainUrl/api/file/url/$fileCode",
+                data = mapOf("token" to videoToken, "recaptcha" to captchaSolution),
+                headers = mapOf(
+                    "Origin" to mainUrl,
+                    "X-Requested-With" to "XMLHttpRequest",
+                ),
+                cookies = resp.cookies,
+                referer = fixedUrl,
+            ).parsedSafe<VinovoFileResp>()
 
-        val fileUrl = "$videoBaseUrl/stream/${streamInfo.token}"
-        callback.invoke(
-            newExtractorLink(source = name, name = name, url = fileUrl) {
-                val dataTitle = doc.selectFirst("video")?.attr("data-title").orEmpty()
-                quality = Regex("""\.(\d+)p\.""").find(dataTitle)?.groupValues?.getOrNull(1)
-                    ?.toIntOrNull() ?: Qualities.Unknown.value
-            }
-        )
+            val token = streamInfo?.token ?: return
+            val fileUrl = "$videoBaseUrl/stream/$token"
+            callback.invoke(
+                newExtractorLink(source = name, name = name, url = fileUrl) {
+                    this.referer = mainUrl
+                    val dataTitle = doc.selectFirst("video")?.attr("data-title").orEmpty()
+                    quality = Regex("""\.(\d+)p\.""").find(dataTitle)?.groupValues?.getOrNull(1)
+                        ?.toIntOrNull() ?: Qualities.Unknown.value
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     @Serializable
     private data class VinovoFileResp(
-        @JsonProperty("status") @SerialName("status") val status: String,
-        @JsonProperty("token") @SerialName("token") val token: String,
+        @JsonProperty("status") @SerialName("status") val status: String? = null,
+        @JsonProperty("token") @SerialName("token") val token: String? = null,
     )
 }

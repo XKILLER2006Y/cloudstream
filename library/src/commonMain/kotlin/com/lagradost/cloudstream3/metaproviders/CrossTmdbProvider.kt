@@ -16,6 +16,9 @@ import com.lagradost.cloudstream3.toNewSearchResponseList
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
 import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -53,6 +56,8 @@ class CrossTmdbProvider : TmdbProvider() {
                 getApiFromNameNull(apiName)?.let {
                     try {
                         it.loadLinks(data, isCasting, subtitleCallback, callback)
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         logError(e)
                     }
@@ -79,35 +84,40 @@ class CrossTmdbProvider : TmdbProvider() {
             val matchName = filterName(this.name)
             when (this) {
                 is MovieLoadResponse -> {
+                    val semaphore = Semaphore(5)
                     val data = validApis.amap { api ->
-                        try {
-                            if (api.supportedTypes.contains(TvType.Movie)) { //|| api.supportedTypes.contains(TvType.AnimeMovie)
-                                return@amap api.search(this.name)?.firstOrNull {
-                                    if (filterName(it.name).equals(
-                                            matchName,
-                                            ignoreCase = true
-                                        )
-                                    ) {
-                                        if (it is MovieSearchResponse)
-                                            if (it.year != null && this.year != null && it.year != this.year) // if year exist then do a check
-                                                return@firstOrNull false
+                        semaphore.withPermit {
+                            try {
+                                if (api.supportedTypes.contains(TvType.Movie)) { //|| api.supportedTypes.contains(TvType.AnimeMovie)
+                                    return@withPermit api.search(this.name)?.firstOrNull {
+                                        if (filterName(it.name).equals(
+                                                matchName,
+                                                ignoreCase = true
+                                            )
+                                        ) {
+                                            if (it is MovieSearchResponse)
+                                                if (it.year != null && this.year != null && it.year != this.year) // if year exist then do a check
+                                                    return@firstOrNull false
 
-                                        return@firstOrNull true
-                                    }
-                                    false
-                                }?.let { search ->
-                                    val response = api.load(search.url)
-                                    if (response is MovieLoadResponse) {
-                                        response
-                                    } else {
-                                        null
+                                            return@firstOrNull true
+                                        }
+                                        false
+                                    }?.let { search ->
+                                        val response = api.load(search.url)
+                                        if (response is MovieLoadResponse) {
+                                            response
+                                        } else {
+                                            null
+                                        }
                                     }
                                 }
+                                null
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                logError(e)
+                                null
                             }
-                            null
-                        } catch (e: Exception) {
-                            logError(e)
-                            null
                         }
                     }.filterNotNull()
                     this.dataUrl =

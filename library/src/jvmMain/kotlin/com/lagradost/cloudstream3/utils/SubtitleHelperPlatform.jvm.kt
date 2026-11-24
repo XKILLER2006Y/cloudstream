@@ -14,6 +14,7 @@ actual fun localizedLanguageName(ietfTag: String, localizedTo: String): String? 
     // when it doesn't know how to render the name.
     val langCodeWithCountry = "${localeOfLangCode.language} ("
     val failed =
+        displayName.isBlank() ||
         displayName.equals(ietfTag, ignoreCase = true) ||
         displayName.contains(langCodeWithCountry, ignoreCase = true)
 

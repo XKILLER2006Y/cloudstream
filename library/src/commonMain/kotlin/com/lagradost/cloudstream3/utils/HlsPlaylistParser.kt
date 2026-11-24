@@ -1152,7 +1152,7 @@ object HlsPlaylistParser {
         defaultValue: String?,
         variableDefinitions: Map<String, String>?
     ): String? {
-        val value: String? = pattern.find(line)?.groupValues?.get(1) ?: defaultValue
+        val value: String? = pattern.find(line)?.groupValues?.getOrNull(1) ?: defaultValue
         return if (variableDefinitions.isNullOrEmpty() || value == null)
             value
         else
@@ -1163,7 +1163,8 @@ object HlsPlaylistParser {
         string: String, variableDefinitions: Map<String, String>?
     ): String =
         string.replace(REGEX_VARIABLE_REFERENCE) { matchResult ->
-            variableDefinitions?.get(matchResult.groupValues[1]) ?: matchResult.value
+            val varName = matchResult.groupValues.getOrNull(1)
+            (if (varName != null) variableDefinitions?.get(varName) else null) ?: matchResult.value
         }
 
 
@@ -1181,10 +1182,14 @@ object HlsPlaylistParser {
             parseOptionalStringAttr(line, REGEX_KEYFORMATVERSIONS, "1", variableDefinitions)
         if (KEYFORMAT_WIDEVINE_PSSH_BINARY == keyFormat) {
             val urlString = parseStringAttr(line, REGEX_URI, variableDefinitions)
+            val commaIndex = urlString.indexOf(',')
+            if (commaIndex == -1) {
+                throw ParserException.createForMalformedManifest("Missing comma in DRM URI", null)
+            }
             return SchemeData(
                 uuid = C.WIDEVINE_UUID,
                 mimeType = MimeTypes.VIDEO_MP4,
-                data = base64DecodeArray(urlString.substring(urlString.indexOf(',')))
+                data = base64DecodeArray(urlString.substring(commaIndex + 1))
             )
         } else if (KEYFORMAT_WIDEVINE_PSSH_JSON == keyFormat) {
             return SchemeData(
@@ -1194,8 +1199,12 @@ object HlsPlaylistParser {
             )
         } else if (KEYFORMAT_PLAYREADY == keyFormat && "1" == keyFormatVersions) {
             val urlString = parseStringAttr(line, REGEX_URI, variableDefinitions)
+            val commaIndex = urlString.indexOf(',')
+            if (commaIndex == -1) {
+                throw ParserException.createForMalformedManifest("Missing comma in DRM URI", null)
+            }
             val data: ByteArray =
-                base64DecodeArray(urlString.substring(urlString.indexOf(',')))
+                base64DecodeArray(urlString.substring(commaIndex + 1))
             val psshData: ByteArray =
                 PsshAtomUtil.buildPsshAtom(
                     systemId = C.PLAYREADY_UUID,
@@ -1721,7 +1730,7 @@ object HlsPlaylistParser {
 
 
     fun parse(baseUri: String, text: String): HlsMultivariantPlaylist? {
-        val lines = text.lines()
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.any { it.startsWith(TAG_STREAM_INF) }) {
             return parseMultivariantPlaylist(lines.iterator(), baseUri)
         }
@@ -1846,7 +1855,10 @@ object HlsPlaylistParser {
                 val frameRateString: String? =
                     parseOptionalStringAttr(line, REGEX_FRAME_RATE, variableDefinitions)
                 if (frameRateString != null) {
-                    frameRate = frameRateString.toFloat()
+                    frameRate = frameRateString.toFloatOrNull()
+                        ?: throw ParserException.createForMalformedManifest(
+                            "Invalid FRAME-RATE value: $frameRateString", /* cause= */ null
+                        )
                 }
                 val videoGroupId: String? =
                     parseOptionalStringAttr(line, REGEX_VIDEO, variableDefinitions)
@@ -1986,8 +1998,11 @@ object HlsPlaylistParser {
                     val channelsString: String? =
                         parseOptionalStringAttr(line, REGEX_CHANNELS, variableDefinitions)
                     if (channelsString != null) {
-                        val channelCount: Int =
-                            Util.splitAtFirst(channelsString, "/")[0].toInt()
+                        val rawChannels = Util.splitAtFirst(channelsString, "/")[0]
+                        val channelCount: Int = rawChannels.toIntOrNull()
+                            ?: throw ParserException.createForMalformedManifest(
+                                "Invalid CHANNELS value: $channelsString", /* cause= */ null
+                            )
                         formatBuilder = formatBuilder.copy(channelCount = channelCount)
                         if (MimeTypes.AUDIO_E_AC3 == sampleMimeType && channelsString.endsWith(
                                 "/JOC"

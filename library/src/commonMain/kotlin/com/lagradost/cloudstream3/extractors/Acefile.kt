@@ -31,7 +31,9 @@ open class Acefile : ExtractorApi() {
                 this.name,
                 this.name,
                 video ?: return,
-            )
+            ) {
+                this.referer = mainUrl
+            }
         )
 
     }

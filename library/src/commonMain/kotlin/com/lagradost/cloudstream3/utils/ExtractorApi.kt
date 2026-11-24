@@ -336,8 +336,12 @@ import com.lagradost.cloudstream3.utils.Coroutines.atomicListOf
 import io.ktor.http.Url
 import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -442,18 +446,30 @@ enum class ExtractorLinkType {
     }
 }
 
-private fun inferTypeFromUrl(url: String): ExtractorLinkType {
+fun inferTypeFromUrl(url: String): ExtractorLinkType {
     val path = try {
         Url(url).encodedPath.decodeURLPart()
     } catch (_: Throwable) {
         // don't log magnet links as errors
         null
     }
+    val lowerUrl = url.lowercase()
+    val lowerPath = path?.lowercase()
     return when {
-        path?.endsWith(".m3u8") == true -> ExtractorLinkType.M3U8
-        path?.endsWith(".mpd") == true -> ExtractorLinkType.DASH
-        path?.endsWith(".torrent") == true -> ExtractorLinkType.TORRENT
-        url.startsWith("magnet:") -> ExtractorLinkType.MAGNET
+        lowerPath?.endsWith(".m3u8") == true ||
+            lowerPath?.contains("/m3u8") == true ||
+            lowerPath?.contains("m3u8") == true ||
+            lowerUrl.contains(".m3u8") ||
+            lowerUrl.contains("/hls/") ||
+            lowerUrl.contains("getm3u8") ||
+            lowerUrl.contains("/m3u8/") -> ExtractorLinkType.M3U8
+        lowerPath?.endsWith(".mpd") == true ||
+            lowerPath?.contains("/dash") == true ||
+            lowerPath?.contains("mpd") == true ||
+            lowerUrl.contains(".mpd") ||
+            lowerUrl.contains("/dash/") -> ExtractorLinkType.DASH
+        lowerPath?.endsWith(".torrent") == true || lowerUrl.contains(".torrent") -> ExtractorLinkType.TORRENT
+        lowerUrl.startsWith("magnet:") -> ExtractorLinkType.MAGNET
         else -> ExtractorLinkType.VIDEO
     }
 }
@@ -724,11 +740,15 @@ constructor(
         // Content-Length is not applicable to other types of formats
         if (this.type != ExtractorLinkType.VIDEO) return null
 
-        videoSize = videoSize ?: runCatching {
+        videoSize = videoSize ?: try {
             val response =
                 app.head(this.url, headers = headers, referer = referer, timeout = timeoutSeconds)
             response.headers["Content-Length"]?.toLong()
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
 
         return videoSize
     }
@@ -888,7 +908,7 @@ fun getQualityFromName(qualityName: String?): Int {
     }?.value ?: match.toIntOrNull() ?: Qualities.Unknown.value
 }
 
-private val packedRegex = Regex("""eval\(function\(p,a,c,k,e,.*\)\)""")
+private val packedRegex = Regex("""eval\(function\(p,a,c,k,e,.*?\)\)""")
 fun getPacked(string: String): String? {
     return packedRegex.find(string)?.value
 }
@@ -903,6 +923,8 @@ suspend fun unshortenLinkSafe(url: String): String {
         if (ShortLink.isShortLink(url))
             ShortLink.unshorten(url)
         else url
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         logError(e)
         url
@@ -922,6 +944,31 @@ suspend fun loadExtractor(
     )
 }
 
+class ExtractorContext(
+    val depth: Int = 3,
+    val visitedUrls: Set<String> = emptySet()
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ExtractorContext>
+}
+
+suspend fun loadExtractor(
+    url: String,
+    referer: String? = null,
+    subtitleCallback: (SubtitleFile) -> Unit,
+    callback: (ExtractorLink) -> Unit
+): Boolean {
+    val ctx = currentCoroutineContext()[ExtractorContext]
+    val depth = ctx?.depth ?: 3
+    val visited = ctx?.visitedUrls ?: emptySet()
+    return loadExtractor(
+        url = url,
+        referer = referer,
+        depth = depth,
+        visitedUrls = visited,
+        subtitleCallback = subtitleCallback,
+        callback = callback
+    )
+}
 
 /**
  * Tries to load the appropriate extractor based on link, returns true if any extractor is loaded.
@@ -930,54 +977,64 @@ suspend fun loadExtractor(
 suspend fun loadExtractor(
     url: String,
     referer: String? = null,
+    depth: Int = 3,
+    visitedUrls: Set<String> = emptySet(),
     subtitleCallback: (SubtitleFile) -> Unit,
-    callback: (ExtractorLink) -> Unit
+    callback: (ExtractorLink) -> Unit,
 ): Boolean {
+    if (depth <= 0) return false
+    val normalizedUrl = url.trim()
+    if (normalizedUrl in visitedUrls) return false
+
     // Ensure this coroutine has not timed out
     coroutineScope { ensureActive() }
 
     val currentUrl = unshortenLinkSafe(url)
     val compareUrl = currentUrl.lowercase().replace(schemaStripRegex, "")
+    val nextVisited = visitedUrls + normalizedUrl + currentUrl
 
-    // Iterate in reverse order so the new registered ExtractorApi takes priority
-    for (index in extractorApis.lastIndex downTo 0) {
-        val extractor = extractorApis[index]
-        if (compareUrl.startsWith(extractor.mainUrl.replace(schemaStripRegex, ""))) {
-            try {
-                extractor.getUrl(currentUrl, referer, subtitleCallback, callback)
-            } catch (e: Exception) {
-                logError(e)
-                // Rethrow if we have timed out
-                if (e is CancellationException) {
-                    throw e
+    return withContext(ExtractorContext(depth - 1, nextVisited)) {
+        val apis = extractorApis.toList()
+        // Iterate in reverse order so the new registered ExtractorApi takes priority
+        for (index in apis.lastIndex downTo 0) {
+            val extractor = apis[index]
+            if (compareUrl.startsWith(extractor.mainUrl.lowercase().replace(schemaStripRegex, ""))) {
+                try {
+                    extractor.getUrl(currentUrl, referer, subtitleCallback, callback)
+                } catch (e: Exception) {
+                    logError(e)
+                    // Rethrow if we have timed out
+                    if (e is CancellationException) {
+                        throw e
+                    }
                 }
+                return@withContext true
             }
-            return true
         }
-    }
 
-    // this is to match mirror domains - like example.com, example.net
-    for (index in extractorApis.lastIndex downTo 0) {
-        val extractor = extractorApis[index]
-        if (Levenshtein.partialRatio(
-                extractor.mainUrl,
-                currentUrl
-            ) > 80
-        ) {
-            try {
-                extractor.getUrl(currentUrl, referer, subtitleCallback, callback)
-            } catch (e: Exception) {
-                logError(e)
-                // Rethrow if we have timed out
-                if (e is CancellationException) {
-                    throw e
+        // this is to match mirror domains - like example.com, example.net
+        for (index in apis.lastIndex downTo 0) {
+            val extractor = apis[index]
+            if (Levenshtein.partialRatio(
+                    extractor.mainUrl,
+                    currentUrl
+                ) > 80
+            ) {
+                try {
+                    extractor.getUrl(currentUrl, referer, subtitleCallback, callback)
+                } catch (e: Exception) {
+                    logError(e)
+                    // Rethrow if we have timed out
+                    if (e is CancellationException) {
+                        throw e
+                    }
                 }
+                return@withContext true
             }
-            return true
         }
-    }
 
-    return false
+        false
+    }
 }
 
 val extractorApis: AtomicMutableList<ExtractorApi> = atomicListOf(
@@ -1449,6 +1506,8 @@ abstract class ExtractorApi {
     ) {
         try {
             getUrl(url, referer, subtitleCallback, callback)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logError(e)
         }

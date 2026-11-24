@@ -27,10 +27,14 @@ open class Firestream : ExtractorApi() {
         val id = url.removeSuffix("/").substringAfterLast("/").substringBefore("?")
         val url = getExtractorUrl(id)
 
-        val doc = app.get(url).document
-        val token = doc.selectFirst("script[id=token-blob]")!!.data()
-        val videoResponse = app.post("$mainUrl/api/videos/$id/resolve", json = mapOf("blob" to token))
-            .parsed<VideoResponse>()
+        val doc = app.get(url, referer = referer, timeout = 15_000L).document
+        val token = doc.selectFirst("script[id=token-blob]")?.data() ?: return
+        val videoResponse = app.post(
+            "$mainUrl/api/videos/$id/resolve",
+            json = mapOf("blob" to token),
+            referer = url,
+            timeout = 15_000L
+        ).parsedSafe<VideoResponse>() ?: return
 
         callback.invoke(
             newExtractorLink(

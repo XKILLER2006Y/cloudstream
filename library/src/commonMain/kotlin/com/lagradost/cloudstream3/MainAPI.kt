@@ -50,6 +50,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.encoding.Base64
 import kotlin.jvm.JvmName
 import kotlin.math.absoluteValue
@@ -238,6 +239,8 @@ object APIHolder {
                     .substringAfter("rresp\",\"")
                     .substringBefore("\"")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logError(e)
         }
@@ -290,7 +293,7 @@ object APIHolder {
                     }
                 } ?: false
 
-                val matchingTypes = types?.any { it.name.equals(media.format, true) } == true
+                val matchingTypes = types == null || types.any { it.name.equals(media.format, true) }
                 if (lessAccurate) matchingTitles || matchingTypes && matchingYears else matchingTitles && matchingTypes && matchingYears
             } ?: return null
 
@@ -301,7 +304,9 @@ object APIHolder {
                 res.coverImage?.extraLarge ?: res.coverImage?.large,
                 res.bannerImage
             )
-        } catch (t: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Exception) {
             logError(t)
             null
         }
@@ -1094,38 +1099,38 @@ class Score private constructor(
 
         /** `value ∈ [0, maxScore]` */
         fun from(value: Int?, maxScore: Int): Score? {
-            if (value == null) {
+            if (value == null || maxScore <= 0) {
                 return null
             }
             if (value < 0 || value > maxScore) {
                 com.lagradost.api.Log.w(TAG, "fromInt: $value ∉ [0, $maxScore]")
                 return null
             }
-            return Score((MAX / maxScore) * value)
+            return Score(((value.toLong() * MAX) / maxScore).toInt())
         }
 
         /** `value ∈ [0.0, maxScore]` */
         fun from(value: Double?, maxScore: Int): Score? {
-            if (value == null) {
+            if (value == null || maxScore <= 0) {
                 return null
             }
-            if (value < 0.0 || value > maxScore) {
+            if (value.isNaN() || value < 0.0 || value > maxScore) {
                 com.lagradost.api.Log.w(TAG, "fromDouble: $value ∉ [0.0, $maxScore]")
                 return null
             }
-            return Score(((MAX / maxScore).toDouble() * value).roundToInt())
+            return Score(((value / maxScore.toDouble()) * MAX).roundToInt())
         }
 
         /** `value ∈ [0.0f, maxScore]` */
         fun from(value: Float?, maxScore: Int): Score? {
-            if (value == null) {
+            if (value == null || maxScore <= 0) {
                 return null
             }
-            if (value < 0.0 || value > maxScore) {
+            if (value.isNaN() || value < 0.0f || value > maxScore) {
                 com.lagradost.api.Log.w(TAG, "fromFloat: $value ∉ [0.0f, $maxScore]")
                 return null
             }
-            return Score(((MAX / maxScore).toFloat() * value).roundToInt())
+            return Score(((value.toDouble() / maxScore.toDouble()) * MAX).roundToInt())
         }
 
         /** `value ∈ ["0.0", maxScore]` */
@@ -1767,7 +1772,7 @@ constructor(
         id: Int? = null,
         quality: SearchQuality? = null,
         posterHeaders: Map<String, String>? = null
-    ) : this(name, url, apiName, type, posterUrl, id, year, quality, posterHeaders, null)
+    ) : this(name, url, apiName, type, posterUrl, year, id, quality, posterHeaders, null)
 }
 
 /** Data class of [SearchResponse] interface for Live streams.
@@ -1989,9 +1994,10 @@ interface LoadResponse {
             database: SimklSyncServices,
             id: String?
         ) {
+            if (id == null) return
             safe {
                 this.syncData[simklIdPrefix] =
-                    addIdToString(this.syncData[simklIdPrefix], database, id.toString())
+                    addIdToString(this.syncData[simklIdPrefix], database, id)
                         ?: return@safe
             }
         }
@@ -2039,6 +2045,7 @@ interface LoadResponse {
         }
 
         fun LoadResponse.addSimklId(id: Int?) {
+            if (id == null) return
             this.addSimklId(SimklSyncServices.Simkl, id.toString())
         }
 
@@ -2193,7 +2200,7 @@ fun getDurationFromString(input: String?): Int? {
         values.forEach {
             val timeText = it.value
             if (timeText.isNotBlank()) {
-                val time = timeText.filter { s -> s.isDigit() }.trim().toInt()
+                val time = timeText.filter { s -> s.isDigit() }.trim().toIntOrNull() ?: return@forEach
                 val scale = timeText.filter { s -> !s.isDigit() }.trim()
                 //println("Scale: $scale")
                 val timeval = when (scale) {
@@ -2463,7 +2470,7 @@ constructor(
     override fun getTotalEpisodeIndex(episode: Int, season: Int): Int {
         val displayMap = this.seasonNames?.associate { it.season to it.displaySeason } ?: emptyMap()
 
-        return this.episodes.maxOf { (_, episodes) ->
+        return (this.episodes.maxOfOrNull { (_, episodes) ->
             episodes.count { episodeData ->
                 // Prioritize display season as actual season may be something random to fit multiple seasons into one.
                 val episodeSeason =
@@ -2471,7 +2478,7 @@ constructor(
                 // Count all episodes from season 1 to below the current season.
                 episodeSeason in 1..<season
             }
-        } + episode
+        } ?: 0) + episode
     }
 }
 

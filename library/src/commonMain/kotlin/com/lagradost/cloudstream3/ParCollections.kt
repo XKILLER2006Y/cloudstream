@@ -97,6 +97,8 @@ fun <R> argamap(
         async {
             try {
                 it.invoke()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logError(e)
                 null
@@ -118,6 +120,8 @@ suspend fun <R> runAllAsync(
         async {
             try {
                 fn.invoke()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logError(e)
                 null
@@ -131,7 +135,7 @@ suspend fun <R> runAllAsync(
 @InternalAPI
 @Throws
 suspend fun <A, B> Collection<A>.cmap(f: suspend (A) -> B): List<B> =
-    with(CoroutineScope(currentCoroutineContext())) {
+    supervisorScope {
         // 1. Spawn all jobs
         map { async { f(it) } }.map { deferred ->
             // 2. Await all jobs without throwing, and join if canceled

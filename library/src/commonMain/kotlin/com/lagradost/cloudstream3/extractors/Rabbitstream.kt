@@ -32,8 +32,12 @@ class Megacloud : Rabbitstream() {
         var extractedKey = ""
         var currentIndex = 0
         for (index in rawKeys) {
+            if (index.size < 2) continue
             val start = index[0] + currentIndex
             val end = start + index[1]
+            if (start < 0 || end > sourcesArray.size || start > end) {
+                throw ErrorLoadingException("Invalid key bounds: [$start, $end) for size ${sourcesArray.size}")
+            }
             for (i in start until end) {
                 extractedKey += sourcesArray[i].toString()
                 sourcesArray[i] = ' '
@@ -136,9 +140,13 @@ open class Rabbitstream : ExtractorApi() {
     }
 
     private suspend fun decrypt(input: String, key: String): String {
+        val decoded = base64DecodeArray(input)
+        if (decoded.size < 16) {
+            throw ErrorLoadingException("Encrypted payload too short: ${decoded.size}")
+        }
         return decryptSourceUrl(
             generateKey(
-                salt = base64DecodeArray(input).copyOfRange(8, 16),
+                salt = decoded.copyOfRange(8, 16),
                 secret = key.encodeToByteArray(),
             ), input
         )
@@ -161,9 +169,15 @@ open class Rabbitstream : ExtractorApi() {
     @OptIn(DelicateCryptographyApi::class)
     private suspend fun decryptSourceUrl(decryptionKey: ByteArray, sourceUrl: String): String {
         val cipherData = base64DecodeArray(sourceUrl)
+        if (cipherData.size < 16) {
+            throw ErrorLoadingException("Encrypted payload too short: ${cipherData.size}")
+        }
+        if (decryptionKey.size < 48) {
+            throw ErrorLoadingException("Decryption key too short: ${decryptionKey.size}")
+        }
         val encrypted = cipherData.copyOfRange(16, cipherData.size)
         val keyBytes = decryptionKey.copyOfRange(0, 32)
-        val ivBytes = decryptionKey.copyOfRange(32, decryptionKey.size)
+        val ivBytes = decryptionKey.copyOfRange(32, 48)
 
         val aesKey = aesCbc.keyDecoder().decodeFromByteArray(AES.Key.Format.RAW, keyBytes)
         val decryptedData = aesKey.cipher(padding = true).decryptWithIv(ivBytes, encrypted)

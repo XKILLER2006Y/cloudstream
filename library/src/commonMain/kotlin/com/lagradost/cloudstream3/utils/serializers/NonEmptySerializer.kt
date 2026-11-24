@@ -34,10 +34,10 @@ abstract class NonEmptySerializer<T : Any>(tSerializer: KSerializer<T>) :
         if (element !is JsonObject) return element
         return JsonObject(element.filterValues { value ->
             when (value) {
+                JsonNull -> false
                 is JsonPrimitive -> value.content.isNotEmpty()
                 is JsonArray -> value.isNotEmpty()
                 is JsonObject -> value.isNotEmpty()
-                JsonNull -> false
             }
         })
     }

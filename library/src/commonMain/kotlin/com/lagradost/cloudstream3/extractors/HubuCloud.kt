@@ -20,6 +20,7 @@ open class HubuCloud: ExtractorApi() {
         val doc = app.get(url).document
 
         val streamUrl = doc.select("source").attr("src")
+        if (streamUrl.isBlank()) return
         callback.invoke(newExtractorLink(source = name, name = name, url = streamUrl))
     }
 }

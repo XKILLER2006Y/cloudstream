@@ -29,12 +29,9 @@ fun LabeledCheckbox(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(
+                enabled = enabled,
                 role = Role.Checkbox,
-                onClick = {
-                    if (enabled) {
-                        onCheckedChange(!checked)
-                    }
-                },
+                onClick = { onCheckedChange(!checked) },
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),

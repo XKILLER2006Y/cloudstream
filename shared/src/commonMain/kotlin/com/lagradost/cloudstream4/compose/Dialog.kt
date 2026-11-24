@@ -44,6 +44,7 @@ import com.lagradost.cloudstream4.generated.resources.check
 import com.mihon.material.padding
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
 
 
@@ -60,6 +61,29 @@ val LiquidGlassBorderBrush: Brush = Brush.verticalGradient(
 val LiquidGlassDialogBorder: BorderStroke = BorderStroke(1.5.dp, LiquidGlassBorderBrush)
 
 @Composable
+fun getLiquidGlassDialogBackground(): Color {
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    return if (isLight) Color(0xF2F6F8FB) else Color(0xDE121824)
+}
+
+@Composable
+fun getLiquidGlassBorderBrush(): Brush {
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    return if (isLight) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0x66000000),
+                Color(0x1F000000),
+                Color(0x0F000000),
+                Color(0x33000000)
+            )
+        )
+    } else {
+        LiquidGlassBorderBrush
+    }
+}
+
+@Composable
 fun ActionDialog(
     title: String,
     text: String,
@@ -71,10 +95,12 @@ fun ActionDialog(
     dismiss: () -> Unit,
     confirm: () -> Unit
 ) {
+    val bg = getLiquidGlassDialogBackground()
+    val borderBrush = getLiquidGlassBorderBrush()
     AlertDialog(
-        containerColor = LiquidGlassDialogBackground,
+        containerColor = bg,
         shape = LiquidGlassDialogShape,
-        modifier = Modifier.shadow(24.dp, LiquidGlassDialogShape, spotColor = Color(0x66000000)).border(LiquidGlassDialogBorder, LiquidGlassDialogShape),
+        modifier = Modifier.shadow(24.dp, LiquidGlassDialogShape, spotColor = Color(0x66000000)).border(BorderStroke(1.5.dp, borderBrush), LiquidGlassDialogShape),
         onDismissRequest = dismiss,
         title = {
             if (icon == null) {
@@ -161,15 +187,17 @@ fun <T> SingleSelectDialog(
     var selected by remember { mutableStateOf(selectedKey) }
     val selectedPainter = painterResource(Res.drawable.check)
     val (dismissFocus, confirmFocus) = remember { FocusRequester.createRefs() }
+    val resolvedBg = if (containerColor == LiquidGlassDialogBackground) getLiquidGlassDialogBackground() else containerColor
+    val borderBrush = getLiquidGlassBorderBrush()
 
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier.shadow(24.dp, shape, spotColor = Color(0x66000000)).border(LiquidGlassDialogBorder, shape),
+        modifier = modifier.shadow(24.dp, shape, spotColor = Color(0x66000000)).border(BorderStroke(1.5.dp, borderBrush), shape),
         icon = icon,
         shape = shape,
         iconContentColor = iconContentColor,
-        containerColor = containerColor,
+        containerColor = resolvedBg,
         onDismissRequest = dismiss,
         title = title?.let { { Text(text = it) } },
         text = {
@@ -382,15 +410,17 @@ fun <T> MultiSelectDialog(
 
     val selectedPainter = painterResource(Res.drawable.check)
     val (dismissFocus, confirmFocus) = remember { FocusRequester.createRefs() }
+    val resolvedBg = if (containerColor == LiquidGlassDialogBackground) getLiquidGlassDialogBackground() else containerColor
+    val borderBrush = getLiquidGlassBorderBrush()
 
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier.shadow(24.dp, shape, spotColor = Color(0x66000000)).border(LiquidGlassDialogBorder, shape),
+        modifier = modifier.shadow(24.dp, shape, spotColor = Color(0x66000000)).border(BorderStroke(1.5.dp, borderBrush), shape),
         icon = icon,
         shape = shape,
         iconContentColor = iconContentColor,
-        containerColor = containerColor,
+        containerColor = resolvedBg,
         onDismissRequest = {
             if (confirmText == null) {
                 confirm(selected.toSet())

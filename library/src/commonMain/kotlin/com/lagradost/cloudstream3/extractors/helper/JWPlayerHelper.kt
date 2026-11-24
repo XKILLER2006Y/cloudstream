@@ -73,7 +73,7 @@ object JwPlayerHelper {
                         name = sourceName,
                         url = fixUrl(cleanUrl, mainUrl),
                     ) {
-                        this.referer = url
+                        this.referer = mainUrl
                         this.headers = headers
                     }
                 )
@@ -108,7 +108,7 @@ object JwPlayerHelper {
                     url = fixUrl(cleanUrl, mainUrl),
                     type = if (isM3u8) ExtractorLinkType.M3U8 else INFER_TYPE,
                 ) {
-                    this.referer = url
+                    this.referer = mainUrl
                     this.headers = headers
                 }
             }
@@ -131,7 +131,7 @@ object JwPlayerHelper {
 
         extractedLinks.forEach { callback.invoke(it) }
         subtitleFiles.forEach { subtitleCallback.invoke(it) }
-        return sourceMatches.isNotEmpty() || subtitleFiles.isNotEmpty()
+        return extractedLinks.isNotEmpty() || subtitleFiles.isNotEmpty()
     }
 
     fun canParseJwScript(script: String): Boolean {
@@ -139,16 +139,18 @@ object JwPlayerHelper {
     }
 
     private fun fixUrl(url: String, mainUrl: String): String {
+        val base = mainUrl.trimEnd('/')
         return when {
-            url.startsWith("/") -> mainUrl + url
+            url.startsWith("//") -> "https:$url"
+            url.startsWith("/") -> "$base$url"
             url.startsWith("http") -> url
-            else -> "$mainUrl/$url"
+            else -> "$base/$url"
         }
     }
 
     private fun String.addMarks(vararg strings: String): String {
         return strings.fold(this) { accumulator, str ->
-            accumulator.replace(Regex("\"?$str\"?"), "\"$str\"")
+            accumulator.replace(Regex("""(?<=[\{,\s])$str(?=\s*:)"""), "\"$str\"")
         }
     }
 

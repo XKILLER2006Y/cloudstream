@@ -1,6 +1,5 @@
 package com.mihon.presentation.settings
 
-import com.mihon.presentation.settings.widget.ColorPreferenceWidget
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -19,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.mihon.material.BaseSliderItem
+import com.mihon.presentation.settings.widget.ColorPreferenceWidget
 import com.mihon.presentation.settings.widget.EditTextPreferenceWidget
 import com.mihon.presentation.settings.widget.InfoWidget
 import com.mihon.presentation.settings.widget.ListPreferenceWidget
@@ -28,7 +28,13 @@ import com.mihon.presentation.settings.widget.PrefsVerticalPadding
 import com.mihon.presentation.settings.widget.SwitchPreferenceWidget
 import com.mihon.presentation.settings.widget.TextPreferenceWidget
 import com.mihon.presentation.settings.widget.TitleFontSize
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+
+private val preferenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 val LocalPreferenceHighlighted = compositionLocalOf(structuralEqualityPolicy()) { false }
 val LocalPreferenceMinHeight = compositionLocalOf(structuralEqualityPolicy()) { 56.dp }
@@ -73,7 +79,7 @@ internal fun PreferenceItem(
                     icon = item.icon,
                     checked = value,
                     onCheckedChanged = { newValue ->
-                        scope.launch {
+                        preferenceScope.launch {
                             if (item.onValueChanged(newValue)) {
                                 item.preference.set(newValue)
                             }
@@ -91,7 +97,7 @@ internal fun PreferenceItem(
                     icon = item.icon,
                     color = derivedColor,
                     onValueChange = { newValue ->
-                        scope.launch {
+                        preferenceScope.launch {
                             if(item.onValueChanged(newValue.toArgb())) {
                                 item.preference.set(newValue.toArgb())
                             }
@@ -110,7 +116,7 @@ internal fun PreferenceItem(
                     entries = item.entries,
                     iconProvider = item::InternalIconProvider,
                     onValueChange = { newValue ->
-                        scope.launch {
+                        preferenceScope.launch {
                             if (item.internalOnValueChanged(newValue)) {
                                 item.internalSet(newValue)
                             }
@@ -128,7 +134,7 @@ internal fun PreferenceItem(
                     icon = item.icon,
                     entries = item.entries,
                     onValuesChange = { newValues ->
-                        scope.launch {
+                        preferenceScope.launch {
                             if (item.internalOnValueChanged(newValues)) {
                                 item.internalSet(newValues)
                             }
@@ -180,7 +186,7 @@ internal fun PreferenceItem(
                     valueString = item.valueString.takeUnless { it.isNullOrEmpty() }
                         ?: state.toString(),
                     onChange = { newValue ->
-                        scope.launch {
+                        preferenceScope.launch {
                             if(item.onValueChanged(newValue)) {
                                 item.preference.set(newValue)
                             }

@@ -26,7 +26,7 @@ class JsUnpacker(packedJS: String?) {
         val js = packedJS ?: return null
         try {
             val match = Regex(
-                """(?s)\}\s*\('(.*)',\s*(.*?),\s*(\d+),\s*'(.*?)'\.split\('\|'\)"""
+                """(?s)\}\s*\('(.*?)',\s*(.*?),\s*(\d+),\s*'(.*?)'\.split\('\|'\)"""
             ).find(js)
             if (match != null && match.groupValues.size == 5) {
                 val payload = match.groupValues[1].replace("\\'", "'")
@@ -74,18 +74,19 @@ class JsUnpacker(packedJS: String?) {
     private inner class Unbase(private val radix: Int) {
         private val ALPHABET_62 = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
         private val ALPHABET_95 =
-            " !\"#$%&\\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+            " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
         private var alphabet: String? = null
         private var dictionary: HashMap<String, Int>? = null
 
         fun unbase(str: String): Int {
             var ret = 0
             if (alphabet == null) {
-                ret = str.toInt(radix)
+                ret = str.toIntOrNull(radix) ?: 0
             } else {
                 val tmp = StringBuilder(str).reverse().toString()
                 for (i in tmp.indices) {
-                    ret += (radix.toDouble().pow(i.toDouble()) * dictionary!![tmp.substring(i, i + 1)]!!).toInt()
+                    val charVal = dictionary?.get(tmp.substring(i, i + 1)) ?: 0
+                    ret += (radix.toDouble().pow(i.toDouble()) * charVal).toInt()
                 }
             }
             return ret
@@ -99,9 +100,13 @@ class JsUnpacker(packedJS: String?) {
                     radix == 62 -> alphabet = ALPHABET_62
                     radix == 95 -> alphabet = ALPHABET_95
                 }
-                dictionary = HashMap(95)
-                for (i in 0 until alphabet!!.length) {
-                    dictionary!![alphabet!!.substring(i, i + 1)] = i
+                val alpha = alphabet
+                if (alpha != null) {
+                    val dict = HashMap<String, Int>(alpha.length)
+                    for (i in 0 until alpha.length) {
+                        dict[alpha.substring(i, i + 1)] = i
+                    }
+                    dictionary = dict
                 }
             }
         }

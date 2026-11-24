@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -176,7 +177,7 @@ fun SliderItem(
     valueRange: IntProgression,
     label: String,
     onChange: (Int) -> Unit,
-    steps: Int = with(valueRange) { (last - first) - 1 },
+    steps: Int = maxOf(0, with(valueRange) { (last - first) - 1 }),
     valueString: String = value.toString(),
     labelStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     pillColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -205,7 +206,7 @@ fun BaseSliderItem(
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    steps: Int = with(valueRange) { (last - first) - 1 },
+    steps: Int = maxOf(0, with(valueRange) { (last - first) - 1 }),
     valueString: String = value.toString(),
     titleStyle: TextStyle = MaterialTheme.typography.titleLarge,
     subtitleStyle: TextStyle = MaterialTheme.typography.bodySmall,
@@ -315,7 +316,7 @@ fun SelectItem(
                     vertical = SettingsItemsPaddings.Vertical,
                 ),
             label = { Text(text = label) },
-            value = options[selectedIndex].toString(),
+            value = options.getOrNull(selectedIndex)?.toString() ?: "",
             onValueChange = {},
             readOnly = true,
             singleLine = true,
@@ -431,16 +432,22 @@ fun SettingsChipRow(labelRes: StringResource, content: @Composable FlowRowScope.
 }
 
 @Composable
-fun SettingsIconGrid(labelRes: StringResource, content: LazyGridScope.() -> Unit) {
-    Column {
+fun SettingsIconGrid(
+    labelRes: StringResource,
+    modifier: Modifier = Modifier,
+    content: LazyGridScope.() -> Unit
+) {
+    Column(modifier = modifier) {
         HeadingItem(labelRes)
         LazyVerticalGrid(
             columns = GridCells.Adaptive(128.dp),
-            modifier = Modifier.padding(
-                start = SettingsItemsPaddings.Horizontal,
-                end = SettingsItemsPaddings.Horizontal,
-                bottom = SettingsItemsPaddings.Vertical,
-            ),
+            modifier = Modifier
+                .heightIn(max = 320.dp)
+                .padding(
+                    start = SettingsItemsPaddings.Horizontal,
+                    end = SettingsItemsPaddings.Horizontal,
+                    bottom = SettingsItemsPaddings.Vertical,
+                ),
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             content = content,

@@ -10,8 +10,12 @@ import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.loadExtractor
 import io.ktor.http.Url
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 class Techinmind : GDMirrorbot() {
     override val name = "Techinmind Cloud AIO"
@@ -55,6 +59,7 @@ open class GDMirrorbot : ExtractorApi() {
             Pair(sidValue, hostUrl)
         }
 
+        if (host.isNullOrBlank()) return
         val postData = mapOf("sid" to sid)
         val responseText = app.post("$host/embedhelper.php", data = postData).text
 
@@ -64,20 +69,23 @@ open class GDMirrorbot : ExtractorApi() {
 
         // mresult can arrive as a JSON object or a base64-encoded string
         val mresult: Map<String, String>? = run {
-            val raw = responseText
-                .substringAfter("\"mresult\":")
-                .trimStart()
-            when {
-                raw.startsWith("\"") -> {
-                    // base64-encoded string
+            val mresultElement = try {
+                (Json.parseToJsonElement(responseText) as? JsonObject)?.get("mresult")
+            } catch (_: Exception) {
+                null
+            }
+            when (mresultElement) {
+                is JsonPrimitive -> {
+                    if (!mresultElement.isString) return@run null
                     tryParseJson<Map<String, String>>(
-                        try { base64Decode(raw.trim('"')) } catch (_: Exception) { return }
+                        try { base64Decode(mresultElement.content) } catch (_: Exception) { return@run null }
                     )
                 }
-                raw.startsWith("{") -> tryParseJson<Map<String, String>>(
-                    raw.substringBefore("\n}").substringBefore(",\n\"").let { "$it" }
-                        .let { responseText.substringAfter("\"mresult\":").trimStart() }
-                )
+                is JsonObject -> {
+                    mresultElement.mapNotNull { (k, v) ->
+                        (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { k to it }
+                    }.toMap()
+                }
                 else -> null
             }
         }
@@ -94,6 +102,8 @@ open class GDMirrorbot : ExtractorApi() {
                     "RpmShare", "UpnShare", "StreamP2p" -> VidStack().getUrl(fullUrl, referer, subtitleCallback, callback)
                     else -> loadExtractor(fullUrl, referer ?: mainUrl, subtitleCallback, callback)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("GDMirrorbot", "Failed to extract from $friendlyName at $fullUrl: $e")
             }

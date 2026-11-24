@@ -200,7 +200,7 @@ open class StreamWishExtractor : ExtractorApi() {
                 interceptor = webViewM3u8Resolver
             ).url
 
-            if (interceptedStreamUrl.isNotEmpty()) {
+            if (interceptedStreamUrl.isNotEmpty() && (interceptedStreamUrl.contains(".m3u8") || interceptedStreamUrl != url)) {
                 M3u8Helper.generateM3u8(
                     name,
                     interceptedStreamUrl,

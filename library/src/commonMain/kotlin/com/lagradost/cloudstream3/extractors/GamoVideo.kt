@@ -5,6 +5,7 @@ import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.extractors.helper.JwPlayerHelper
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import kotlin.coroutines.cancellation.CancellationException
 
 
 open class GamoVideo : ExtractorApi() {
@@ -18,9 +19,14 @@ open class GamoVideo : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        app.get(url, referer = referer).document.select("script")
-            .firstOrNull { JwPlayerHelper.canParseJwScript(it.data()) }!!.let {
-                JwPlayerHelper.extractStreamLinks(it.data(), name, mainUrl, callback, subtitleCallback)
-            }
+        try {
+            app.get(url, referer = referer).document.select("script")
+                .firstOrNull { JwPlayerHelper.canParseJwScript(it.data()) }?.let {
+                    JwPlayerHelper.extractStreamLinks(it.data(), name, mainUrl, callback, subtitleCallback)
+                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 }

@@ -81,7 +81,8 @@ open class ByseSX : ExtractorApi() {
         return app.get(playbackUrl, headers = headers).parsedSafe<PlaybackRoot>()
     }
 
-    private fun buildAesKey(playback: Playback): ByteArray {
+    private fun buildAesKey(playback: Playback): ByteArray? {
+        if (playback.keyParts.size < 2) return null
         val p1 = b64UrlDecode(playback.keyParts[0])
         val p2 = b64UrlDecode(playback.keyParts[1])
         return p1 + p2
@@ -89,7 +90,7 @@ open class ByseSX : ExtractorApi() {
 
     @OptIn(DelicateCryptographyApi::class)
     private suspend fun decryptPlayback(playback: Playback): String? {
-        val keyBytes = buildAesKey(playback)
+        val keyBytes = buildAesKey(playback) ?: return null
         val ivBytes = b64UrlDecode(playback.iv)
         val cipherBytes = b64UrlDecode(playback.payload)
 

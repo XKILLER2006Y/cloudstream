@@ -71,9 +71,7 @@ actual class WebViewResolver actual constructor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         return runBlocking(Dispatchers.IO) {
-            val fixedRequest = withTimeoutOrNull(timeout) {
-                resolveUsingWebView(request).first
-            }
+            val fixedRequest = resolveUsingWebView(request).first
             chain.proceed(fixedRequest ?: request)
         }
     }
@@ -113,19 +111,28 @@ actual class WebViewResolver actual constructor(
         val headers = request.headers
         Log.i(TAG, "Initial web-view request: $url")
         var webView: WebView? = null
-        var shouldExit = false
+        val destroyed = java.util.concurrent.atomic.AtomicBoolean(false)
         val deferred = CompletableDeferred<Request?>()
 
         fun destroyWebView() {
+            destroyed.set(true)
             main {
-                try {
-                    webView?.stopLoading()
-                    webView?.destroy()
-                    webView = null
-                    shouldExit = true
-                    Log.i(TAG, "Destroyed webview")
-                } catch (e: Exception) {
-                    logError(e)
+                val wv = webView
+                webView = null
+                if (wv != null) {
+                    try {
+                        wv.onPause()
+                        wv.stopLoading()
+                        wv.webViewClient = WebViewClient()
+                        (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+                        wv.loadUrl("about:blank")
+                        wv.clearHistory()
+                        wv.removeAllViews()
+                        wv.destroy()
+                        Log.i(TAG, "Destroyed webview")
+                    } catch (e: Exception) {
+                        logError(e)
+                    }
                 }
             }
         }
@@ -134,6 +141,7 @@ actual class WebViewResolver actual constructor(
         val extraRequestList = atomicListOf<Request>()
 
         main {
+            if (destroyed.get()) return@main
             try {
                 webView = WebView(
                     (getContext() as? Context)
@@ -159,6 +167,7 @@ actual class WebViewResolver actual constructor(
                         view: WebView,
                         request: WebResourceRequest
                     ): WebResourceResponse? {
+                        if (destroyed.get()) return null
                         val webViewUrl = request.url.toString()
                         Log.i(TAG, "Loading WebView URL: $webViewUrl")
 
@@ -181,12 +190,13 @@ actual class WebViewResolver actual constructor(
                         }
 
                         if (additionalUrls.any { it.containsMatchIn(webViewUrl) }) {
-                            request.toRequest()?.also {
+                            request.toRequest()?.let {
+                                extraRequestList.add(it)
                                 if (requestCallBack(it)) {
                                     destroyWebView()
                                     deferred.complete(fixedRequest)
                                 }
-                            }?.let(extraRequestList::add)
+                            }
                         }
 
                         // Suppress image requests as we don't display them anywhere
@@ -218,9 +228,7 @@ actual class WebViewResolver actual constructor(
                             ".vtt",
                             ".srt",
                             ".ts",
-                            ".gif",
-                            // Warning, this might fuck some future sites, but it's used to make Sflix work.
-                            "wss://"
+                            ".gif"
                         )
 
                         /** NOTE!  request.requestHeaders is not perfect!
@@ -230,9 +238,10 @@ actual class WebViewResolver actual constructor(
                          * */
                         return try {
                             when {
-                                blacklistedFiles.any { Url(webViewUrl).encodedPath.decodeURLPart().contains(it) } || webViewUrl.endsWith(
-                                    "/favicon.ico"
-                                ) -> WebResourceResponse(
+                                // Warning, this might fuck some future sites, but it's used to make Sflix work.
+                                webViewUrl.startsWith("wss://", ignoreCase = true) ||
+                                    blacklistedFiles.any { Url(webViewUrl).encodedPath.decodeURLPart().contains(it) } ||
+                                    webViewUrl.endsWith("/favicon.ico") -> WebResourceResponse(
                                     "image/png",
                                     null,
                                     null
@@ -291,6 +300,10 @@ actual class WebViewResolver actual constructor(
                         deferred.complete(null)
                     }
                 }
+                if (destroyed.get()) {
+                    destroyWebView()
+                    return@main
+                }
                 webView?.loadUrl(url, headers.toMap())
             } catch (e: Exception) {
                 logError(e)
@@ -298,13 +311,16 @@ actual class WebViewResolver actual constructor(
             }
         }
 
-        val res = withTimeoutOrNull(timeout) {
-            deferred.await()
+        val res = try {
+            withTimeoutOrNull(timeout) {
+                deferred.await()
+            }
+        } finally {
+            destroyWebView()
         }
         if (res == null) {
             Log.i(TAG, "Web-view timeout after ${timeout / 1000}s")
         }
-        destroyWebView()
         return (res ?: fixedRequest) to extraRequestList
     }
 }

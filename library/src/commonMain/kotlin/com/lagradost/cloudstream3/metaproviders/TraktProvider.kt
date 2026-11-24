@@ -35,6 +35,8 @@ import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.newTvSeriesSearchResponse
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
+import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -107,7 +109,15 @@ open class TraktProvider : MainAPI() {
     }
 
     override suspend fun search(query: String, page: Int): SearchResponseList? {
-        val apiResponse = getApi("$traktApiUrl/search/movie,show?extended=full,images&limit=20&page=$page&query=$query")
+        val apiResponse = getApi(
+            "$traktApiUrl/search/movie,show",
+            params = mapOf(
+                "extended" to "full,images",
+                "limit" to "20",
+                "page" to "$page",
+                "query" to query
+            )
+        )
         return newSearchResponseList(parseJson<List<MediaDetails>>(apiResponse).map { element ->
             element.toSearchResponse()
         })
@@ -115,14 +125,37 @@ open class TraktProvider : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse {
         val data = parseJson<Data>(url)
-        val mediaDetails = data.mediaDetails ?: throw ErrorLoadingException("No media details found")
+        val rawDetails = data.mediaDetails ?: throw ErrorLoadingException("No media details found")
+        val resolvedMedia = rawDetails.media
+        val traktId = rawDetails.ids?.trakt ?: resolvedMedia?.ids?.trakt
+            ?: throw ErrorLoadingException("No Trakt id found")
         val moviesOrShows = if (data.type == TvType.Movie) "movies" else "shows"
 
-        val posterUrl = fixPath(mediaDetails?.images?.poster?.firstOrNull())
-        val backDropUrl = fixPath(mediaDetails?.images?.fanart?.firstOrNull())
-        val logoUrl = fixPath(mediaDetails?.images?.logo?.firstOrNull())
+        val mediaDetails = (if (rawDetails.ids == null && resolvedMedia != null) {
+            try {
+                tryParseJson<MediaDetails>(
+                    getApi("$traktApiUrl/$moviesOrShows/$traktId?extended=full,images")
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }) ?: rawDetails.copy(
+            title = rawDetails.title ?: resolvedMedia?.title,
+            year = rawDetails.year ?: resolvedMedia?.year,
+            ids = rawDetails.ids ?: resolvedMedia?.ids,
+            rating = rawDetails.rating ?: resolvedMedia?.rating,
+            images = rawDetails.images ?: resolvedMedia?.images,
+        )
 
-        val resActor = getApi("$traktApiUrl/$moviesOrShows/${mediaDetails?.ids?.trakt}/people?extended=full,images")
+        val posterUrl = fixPath(mediaDetails.images?.poster?.firstOrNull())
+        val backDropUrl = fixPath(mediaDetails.images?.fanart?.firstOrNull())
+        val logoUrl = fixPath(mediaDetails.images?.logo?.firstOrNull())
+
+        val resActor = getApi("$traktApiUrl/$moviesOrShows/$traktId/people?extended=full,images")
         val actors = parseJson<People>(resActor).cast?.map {
             ActorData(
                 Actor(
@@ -133,34 +166,34 @@ open class TraktProvider : MainAPI() {
             )
         }
 
-        val resRelated = getApi("$traktApiUrl/$moviesOrShows/${mediaDetails?.ids?.trakt}/related?extended=full,images&limit=20")
+        val resRelated = getApi("$traktApiUrl/$moviesOrShows/$traktId/related?extended=full,images&limit=20")
         val relatedMedia = parseJson<List<MediaDetails>>(resRelated).map { it.toSearchResponse() }
 
         val isCartoon =
-            mediaDetails?.genres?.contains("animation") == true || mediaDetails?.genres?.contains("anime") == true
+            mediaDetails.genres?.contains("animation") == true || mediaDetails.genres?.contains("anime") == true
         val isAnime =
             isCartoon && (mediaDetails.language == "zh" || mediaDetails.language == "ja")
-        val isAsian = !isAnime && (mediaDetails?.language == "zh" || mediaDetails?.language == "ko")
-        val isBollywood = mediaDetails?.country == "in"
-        val uniqueUrl = data.mediaDetails?.ids?.trakt?.toJson() ?: data.toJson()
+        val isAsian = !isAnime && (mediaDetails.language == "zh" || mediaDetails.language == "ko")
+        val isBollywood = mediaDetails.country == "in"
+        val uniqueUrl = (mediaDetails.ids?.trakt ?: traktId).toJson()
 
         if (data.type == TvType.Movie) {
             val linkData = LinkData(
-                id = mediaDetails?.ids?.tmdb,
-                traktId = mediaDetails?.ids?.trakt,
-                traktSlug = mediaDetails?.ids?.slug,
-                tmdbId = mediaDetails?.ids?.tmdb,
-                imdbId = mediaDetails?.ids?.imdb.toString(),
-                tvdbId = mediaDetails?.ids?.tvdb,
-                tvrageId = mediaDetails?.ids?.tvrage,
+                id = mediaDetails.ids?.tmdb,
+                traktId = mediaDetails.ids?.trakt ?: traktId,
+                traktSlug = mediaDetails.ids?.slug,
+                tmdbId = mediaDetails.ids?.tmdb,
+                imdbId = mediaDetails.ids?.imdb,
+                tvdbId = mediaDetails.ids?.tvdb,
+                tvrageId = mediaDetails.ids?.tvrage,
                 type = data.type.toString(),
-                title = mediaDetails?.title,
-                year = mediaDetails?.year,
-                orgTitle = mediaDetails?.title,
+                title = mediaDetails.title,
+                year = mediaDetails.year,
+                orgTitle = mediaDetails.title,
                 isAnime = isAnime,
                 // jpTitle = later if needed as it requires another network request,
-                airedDate = mediaDetails?.released
-                    ?: mediaDetails?.firstAired,
+                airedDate = mediaDetails.released
+                    ?: mediaDetails.firstAired,
                 isAsian = isAsian,
                 isBollywood = isBollywood,
             ).toJson()
@@ -189,11 +222,11 @@ open class TraktProvider : MainAPI() {
                 this.contentRating = mediaDetails.certification
                 addTrailer(mediaDetails.trailer)
                 addImdbId(mediaDetails.ids?.imdb)
-                addTMDbId(mediaDetails.ids?.tmdb.toString())
+                addTMDbId(mediaDetails.ids?.tmdb?.toString())
             }
         } else {
             val resSeasons =
-                getApi("$traktApiUrl/shows/${mediaDetails?.ids?.trakt.toString()}/seasons?extended=full,images,episodes")
+                getApi("$traktApiUrl/shows/$traktId/seasons?extended=full,images,episodes")
             val episodes = mutableListOf<Episode>()
             val seasons = parseJson<List<Seasons>>(resSeasons)
             var nextAir: NextAiring? = null
@@ -201,21 +234,21 @@ open class TraktProvider : MainAPI() {
             seasons.forEach { season ->
                 season.episodes?.map { episode ->
                     val linkData = LinkData(
-                        id = mediaDetails?.ids?.tmdb,
-                        traktId = mediaDetails?.ids?.trakt,
-                        traktSlug = mediaDetails?.ids?.slug,
-                        tmdbId = mediaDetails?.ids?.tmdb,
-                        imdbId = mediaDetails?.ids?.imdb.toString(),
-                        tvdbId = mediaDetails?.ids?.tvdb,
-                        tvrageId = mediaDetails?.ids?.tvrage,
+                        id = mediaDetails.ids?.tmdb,
+                        traktId = mediaDetails.ids?.trakt ?: traktId,
+                        traktSlug = mediaDetails.ids?.slug,
+                        tmdbId = mediaDetails.ids?.tmdb,
+                        imdbId = mediaDetails.ids?.imdb,
+                        tvdbId = mediaDetails.ids?.tvdb,
+                        tvrageId = mediaDetails.ids?.tvrage,
                         type = data.type.toString(),
                         season = episode.season,
                         episode = episode.number,
-                        title = mediaDetails?.title,
-                        year = mediaDetails?.year,
-                        orgTitle = mediaDetails?.title,
+                        title = mediaDetails.title,
+                        year = mediaDetails.year,
+                        orgTitle = mediaDetails.title,
                         isAnime = isAnime,
-                        airedYear = mediaDetails?.year,
+                        airedYear = mediaDetails.year,
                         lastSeason = seasons.size,
                         epsTitle = episode.title,
                         //jpTitle = later if needed as it requires another network request,
@@ -237,9 +270,9 @@ open class TraktProvider : MainAPI() {
                             this.score = Score.from10(episode.rating)
 
                             this.addDate(episode.firstAired, "yyyy-MM-dd'T'HH:mm:ss.SSSXXX")
-                            if (nextAir == null && this.date != null && this.date!! > unixTimeMS && this.season != 0) {
+                            if (nextAir == null && this.date != null && this.date!! > unixTimeMS && this.season != 0 && this.episode != null) {
                                 nextAir = NextAiring(
-                                    episode = this.episode!!,
+                                    episode = this.episode ?: 1,
                                     unixTime = this.date!!.div(1000L),
                                     season = if (this.season == 1) null else this.season,
                                 )
@@ -276,12 +309,12 @@ open class TraktProvider : MainAPI() {
                 this.contentRating = mediaDetails.certification
                 addTrailer(mediaDetails.trailer)
                 addImdbId(mediaDetails.ids?.imdb)
-                addTMDbId(mediaDetails.ids?.tmdb.toString())
+                addTMDbId(mediaDetails.ids?.tmdb?.toString())
             }
         }
     }
 
-    private suspend fun getApi(url: String): String {
+    private suspend fun getApi(url: String, params: Map<String, String> = emptyMap()): String {
         val headers = mutableMapOf(
             "Content-Type" to "application/json",
             "trakt-api-version" to "2",
@@ -291,7 +324,8 @@ open class TraktProvider : MainAPI() {
         }
         return app.get(
             url = url,
-            headers = headers
+            headers = headers,
+            params = params
         ).text
     }
 

@@ -247,8 +247,12 @@ fun ColorCircle(
 }
 
 internal fun DrawScope.drawTransparentBackground(verticalBoxesSize: Int = 10) {
+    if (size.height <= 0f || size.width <= 0f || verticalBoxesSize <= 0) return
     val boxSize = size.height / verticalBoxesSize
-    repeat((size.width / boxSize).roundToInt() + 1) { x ->
+    if (boxSize <= 0f) return
+    val countX = (size.width / boxSize).roundToInt() + 1
+    if (countX <= 0) return
+    repeat(countX) { x ->
         repeat(verticalBoxesSize) { y ->
             drawRect(
                 if ((y + x) % 2 == 0) {

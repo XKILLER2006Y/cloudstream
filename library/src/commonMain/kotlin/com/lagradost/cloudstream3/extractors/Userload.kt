@@ -34,11 +34,11 @@ open class Userload : ExtractorApi() {
     }
 
     private suspend fun decodeVideoJs(text: String): List<String> {
-        text.replace("""\s+|/\*.*?\*/""".toRegex(), "")
+        val cleaned = text.replace("""\s+|/\*.*?\*/""".toRegex(), "")
         val marker = """+(ﾟДﾟ)[ﾟoﾟ]"""
-        if (!text.contains(marker)) return emptyList()
-        val data = text.split(marker).getOrNull(1) ?: return emptyList()
-        val chars = data.split("""+ (ﾟДﾟ)[ﾟεﾟ]+""").drop(1)
+        if (!cleaned.contains(marker)) return emptyList()
+        val data = cleaned.split(marker).getOrNull(1) ?: return emptyList()
+        val chars = data.split("""+(ﾟДﾟ)[ﾟεﾟ]+""").drop(1)
         val newchars = chars.map { char ->
             char.replace("(oﾟｰﾟo)", "u")
                 .replace("c", "0")
@@ -59,7 +59,8 @@ open class Userload : ExtractorApi() {
         }
         var txtresult = ""
         subchar.forEach {
-            txtresult = txtresult.plus(it.toInt(8).toChar())
+            val code = it.toIntOrNull(8) ?: return emptyList()
+            txtresult = txtresult.plus(code.toChar())
         }
         val val1 = Regex(""""morocco="([\s\S]*?)"&mycountry="""").find(txtresult)?.groups?.get(1)?.value.toString().drop(1).dropLast(1)
         val val2 = txtresult.substringAfter("""&mycountry="+""").substringBefore(")")

@@ -30,19 +30,34 @@ open class VidMoxy : ExtractorApi() {
             )
         }
 
-        var extractedValue  = Regex("""file": "(.*)",""").find(videoReq)?.groupValues?.get(1)
+        var extractedValue = Regex("""file": "([^"]+)",""").find(videoReq)?.groupValues?.get(1)
         var decoded: String? = null
 
         if (extractedValue != null) {
-            val bytes = extractedValue.split("\\x").filter { it.isNotEmpty() }.map { it.toInt(16).toByte() }.toByteArray()
-            decoded   = bytes.decodeToString()
+            decoded = if (extractedValue.contains("\\x")) {
+                val bytes = extractedValue.split("\\x").filter { it.isNotEmpty() }.mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+                bytes.decodeToString()
+            } else {
+                extractedValue
+            }
         } else {
             val evaljwSetup = Regex("""\};\s*(eval\(function[\s\S]*?)var played = \d+;""").find(videoReq)?.groupValues?.get(1) ?: throw ErrorLoadingException("File not found")
-            val jwSetup     = getAndUnpack(getAndUnpack(evaljwSetup)).replace("\\\\", "\\")
-            extractedValue  = Regex("""file":"(.*)","label""").find(jwSetup)?.groupValues?.get(1)?.replace("\\\\x", "")
+            val jwSetup = getAndUnpack(getAndUnpack(evaljwSetup)).replace("\\\\", "\\")
+            extractedValue = Regex("""file":"([^"]+)","label""").find(jwSetup)?.groupValues?.get(1)
 
-            val bytes = extractedValue?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray()
-            decoded   = bytes?.decodeToString() ?: throw ErrorLoadingException("File not found")
+            val hexCandidate = extractedValue?.replace("\\\\x", "\\x")
+            decoded = when {
+                hexCandidate == null -> null
+                hexCandidate.contains("\\x") -> {
+                    val bytes = hexCandidate.split("\\x").filter { it.isNotEmpty() }.mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+                    bytes.decodeToString().ifEmpty { null }
+                }
+                hexCandidate.length % 2 == 0 && hexCandidate.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' } -> {
+                    val bytes = hexCandidate.chunked(2).mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+                    bytes.decodeToString().ifEmpty { null }
+                }
+                else -> extractedValue
+            } ?: throw ErrorLoadingException("File not found")
         }
 
         callback.invoke(

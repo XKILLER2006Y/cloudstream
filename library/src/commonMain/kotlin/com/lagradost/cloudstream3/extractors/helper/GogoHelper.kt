@@ -111,8 +111,12 @@ object GogoHelper {
             headers = mapOf("X-Requested-With" to "XMLHttpRequest")
         )
         val dataencrypted = jsonResponse.parsedSafe<GogoJsonData>()?.data ?: return@safeApiCall
-        val datadecrypted = cryptoHandler(dataencrypted, foundIv, foundDecryptKey, false)
-        val sources = AppUtils.parseJson<GogoSources>(datadecrypted)
+        val datadecrypted = try {
+            cryptoHandler(dataencrypted, foundIv, foundDecryptKey, false)
+        } catch (_: Throwable) {
+            return@safeApiCall
+        }
+        val sources = AppUtils.tryParseJson<GogoSources>(datadecrypted) ?: return@safeApiCall
 
         suspend fun invokeGogoSource(
             source: GogoSource,

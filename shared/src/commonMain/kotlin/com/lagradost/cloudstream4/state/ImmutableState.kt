@@ -35,9 +35,10 @@ data class FilterByQuery<Value>(
     override fun invoke(value: Value): Boolean {
         if (query.isEmpty()) return onEmpty
         val transformed = transform(value)
+        val normalizedQuery = if (ignoreCase) query.lowercase() else query
         val matchAgainst = if (ignoreCase) transformed.lowercase() else transformed
         return Levenshtein.partialRatio(
-            query,
+            normalizedQuery,
             matchAgainst
         ) > ratio
     }
@@ -47,6 +48,8 @@ data class FilterByQuery<Value>(
         val other = other as? FilterByQuery<Value> ?: return false
         if (query != other.query) return false
         if (ratio != other.ratio) return false
+        if (onEmpty != other.onEmpty) return false
+        if (ignoreCase != other.ignoreCase) return false
         if (transform != other.transform) return false
         return true
     }
@@ -54,6 +57,8 @@ data class FilterByQuery<Value>(
     override fun hashCode(): Int {
         var result = ratio
         result = 31 * result + query.hashCode()
+        result = 31 * result + onEmpty.hashCode()
+        result = 31 * result + ignoreCase.hashCode()
         result = 31 * result + transform.hashCode()
         return result
     }
@@ -85,9 +90,10 @@ data class SortByMatching<Value>(
 
     fun score(p0: Value) : Int {
         val transformed = transform(p0)
+        val normalizedQuery = if (ignoreCase) query.lowercase() else query
         val matchAgainst = if (ignoreCase) transformed.lowercase() else transformed
         return Levenshtein.partialRatio(
-            query,
+            normalizedQuery,
             matchAgainst
         )
     }

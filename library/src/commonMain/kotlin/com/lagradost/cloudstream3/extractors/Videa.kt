@@ -24,7 +24,6 @@ class Videa : ExtractorApi() {
         callback: (ExtractorLink) -> Unit
     ) {
         var currentUrl = url
-        var key = ""
         // Handle redirect loop until we get valid XML
         val visitedUrls = mutableSetOf<String>()
         var count = 10
@@ -32,7 +31,7 @@ class Videa : ExtractorApi() {
             visitedUrls += currentUrl
             count -= 1
 
-            val webUrl = getXmlUrl(currentUrl) { cookie -> /* no-op, cookie not used */ } ?: return
+            val (webUrl, baseKey) = getXmlUrl(currentUrl) { cookie -> /* no-op, cookie not used */ } ?: return
             val response = app.get(webUrl)
             val body = response.body
             val rawBytes = body.bytes()
@@ -51,12 +50,12 @@ class Videa : ExtractorApi() {
             } else {
                 // Handle encrypted XML response
                 val xsHeader = response.headers["X-Videa-Xs"] ?: return
-                key += xsHeader
-                rc4DecryptBytes(rawBytes, key)
+                val fullKey = baseKey + xsHeader
+                rc4DecryptBytes(rawBytes, fullKey)
             }
 
             // Check for redirect in XML error
-            val redirectMatch = """<error.*?"noembed".*>(.*)</error>""".toRegex().find(videaXml)
+            val redirectMatch = """<error[^>]*?"noembed"[^>]*>(.*?)</error>""".toRegex().find(videaXml)
 
             if (redirectMatch != null && redirectMatch.groupValues[1] != currentUrl) {
                 currentUrl = redirectMatch.groupValues[1]
@@ -67,7 +66,7 @@ class Videa : ExtractorApi() {
         }
     }
 
-    private suspend fun getXmlUrl(url: String, cookieCallback: (String) -> Unit = {}): String? {
+    private suspend fun getXmlUrl(url: String, cookieCallback: (String) -> Unit = {}): Pair<String, String>? {
         val response = app.get(url)
         val size = response.size
         /* OOM Protection */
@@ -115,7 +114,7 @@ class Videa : ExtractorApi() {
             else -> return null
         }
 
-        return "$mainUrl/player/xml?platform=desktop&$videoParam&_s=$s&_t=$t"
+        return "$mainUrl/player/xml?platform=desktop&$videoParam&_s=$s&_t=$t" to key
     }
 
     private fun generateTokens(nonce: String): Triple<String, String, String> {
@@ -203,6 +202,7 @@ class Videa : ExtractorApi() {
         }
 
         val keyBytes = key.encodeToByteArray()
+        if (keyBytes.isEmpty()) return ""
 
         // RC4 key-scheduling algorithm (KSA)
         val s = IntArray(256) { it }

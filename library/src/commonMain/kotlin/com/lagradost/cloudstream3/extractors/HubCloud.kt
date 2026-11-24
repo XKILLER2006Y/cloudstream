@@ -62,6 +62,7 @@ class HubCloud : ExtractorApi() {
         }
         val quality = getIndexQuality(header)
 
+        val labelPrefix = referer?.takeIf { it.isNotBlank() } ?: name
         document.select("div.card-body h2 a.btn").amap { element ->
             val link = element.attr("href")
             val text = element.text()
@@ -70,8 +71,8 @@ class HubCloud : ExtractorApi() {
                 text.contains("FSL Server", ignoreCase = true) -> {
                     callback.invoke(
                         newExtractorLink(
-                            "$referer [FSL Server]",
-                            "$referer [FSL Server] $labelExtras",
+                            "$labelPrefix [FSL Server]",
+                            "$labelPrefix [FSL Server] $labelExtras",
                             link,
                         ) { this.quality = quality }
                     )
@@ -80,8 +81,8 @@ class HubCloud : ExtractorApi() {
                 text.contains("Download File", ignoreCase = true) -> {
                     callback.invoke(
                         newExtractorLink(
-                            "$referer",
-                            "$referer $labelExtras",
+                            labelPrefix,
+                            "$labelPrefix $labelExtras",
                             link,
                         ) { this.quality = quality }
                     )
@@ -93,8 +94,8 @@ class HubCloud : ExtractorApi() {
                     if (dlink.isNotBlank()) {
                         callback.invoke(
                             newExtractorLink(
-                                "$referer [BuzzServer]",
-                                "$referer [BuzzServer] $labelExtras",
+                                "$labelPrefix [BuzzServer]",
+                                "$labelPrefix [BuzzServer] $labelExtras",
                                 dlink,
                             ) { this.quality = quality }
                         )
@@ -120,8 +121,8 @@ class HubCloud : ExtractorApi() {
                 text.contains("S3 Server", ignoreCase = true) -> {
                     callback.invoke(
                         newExtractorLink(
-                            "$referer S3 Server",
-                            "$referer S3 Server $labelExtras",
+                            "$labelPrefix S3 Server",
+                            "$labelPrefix S3 Server $labelExtras",
                             link,
                         ) { this.quality = quality }
                     )
@@ -130,8 +131,8 @@ class HubCloud : ExtractorApi() {
                 text.contains("FSLv2", ignoreCase = true) -> {
                     callback.invoke(
                         newExtractorLink(
-                            "$referer FSLv2",
-                            "$referer FSLv2 $labelExtras",
+                            "$labelPrefix FSLv2",
+                            "$labelPrefix FSLv2 $labelExtras",
                             link,
                         ) { this.quality = quality }
                     )
@@ -140,15 +141,15 @@ class HubCloud : ExtractorApi() {
                 text.contains("Mega Server", ignoreCase = true) -> {
                     callback.invoke(
                         newExtractorLink(
-                            "$referer [Mega Server]",
-                            "$referer [Mega Server] $labelExtras",
+                            "$labelPrefix [Mega Server]",
+                            "$labelPrefix [Mega Server] $labelExtras",
                             link,
                         ) { this.quality = quality }
                     )
                 }
                 
                 else -> {
-                    loadExtractor(link, "", subtitleCallback, callback)
+                    loadExtractor(link, referer?.ifBlank { mainUrl } ?: mainUrl, subtitleCallback, callback)
                 }
             }
         }

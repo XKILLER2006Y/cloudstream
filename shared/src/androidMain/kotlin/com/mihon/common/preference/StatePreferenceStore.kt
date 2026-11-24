@@ -16,6 +16,7 @@ data class StatePreferenceData<T, V>(
     val state: MutableState<T>,
     val get: (T) -> V,
     val set: T.(V) -> T,
+    val default: V? = null,
 ) : PreferenceData<V> {
     override fun key(): String = ""
 
@@ -27,16 +28,14 @@ data class StatePreferenceData<T, V>(
         state.value = set(state.value, value)
     }
 
-    override fun isSet(): Boolean {
-        throw NotImplementedError()
-    }
+    override fun isSet(): Boolean = true
 
     override fun delete() {
-        throw NotImplementedError()
+        default?.let { set(it) }
     }
 
     override fun defaultValue(): V {
-        throw NotImplementedError()
+        return default ?: get()
     }
 
     override fun changes(): Flow<V> =

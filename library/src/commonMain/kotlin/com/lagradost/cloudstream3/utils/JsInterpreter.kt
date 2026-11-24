@@ -492,7 +492,6 @@ private class Parser(private val lex: Lexer) {
         lex.expect(TT.LPAREN)
         // for..in check
         if (lex.peek().type == TT.IDENT && (lex.peek().raw == "var" || lex.peek().raw == "let" || lex.peek().raw == "const")) {
-            val savedIdx = lex.peek()
             lex.consume()
             val varName = lex.expect(TT.IDENT).raw
             if (lex.peek().type == TT.IDENT && lex.peek().raw == "in") {
@@ -501,23 +500,31 @@ private class Parser(private val lex: Lexer) {
                 lex.expect(TT.RPAREN)
                 return ForInStmt(varName, obj, parseStatement())
             }
-            // backtrack is hard so we just reconstruct as normal for
-            val init: Node? = if (lex.peek().type != TT.SEMI) {
-                val initExpr = if (lex.matchIf(TT.EQ)) parseAssign() else null
-                VarDecl(listOf(varName to initExpr))
-            } else VarDecl(listOf(varName to null))
+            val decls = mutableListOf<Pair<String, Node?>>()
+            val firstInit = if (lex.matchIf(TT.EQ)) parseAssign() else null
+            decls.add(varName to firstInit)
+            while (lex.matchIf(TT.COMMA)) {
+                val nextName = lex.expect(TT.IDENT).raw
+                val nextInit = if (lex.matchIf(TT.EQ)) parseAssign() else null
+                decls.add(nextName to nextInit)
+            }
+            val init: Node = VarDecl(decls)
             lex.matchIf(TT.SEMI)
             val test = if (lex.peek().type != TT.SEMI) parseAssign() else null
             lex.matchIf(TT.SEMI)
-            val update = if (lex.peek().type != TT.RPAREN) parseAssign() else null
+            val update = if (lex.peek().type != TT.RPAREN) parseSeq() else null
             lex.expect(TT.RPAREN)
             return ForStmt(init, test, update, parseStatement())
         }
-        val init = if (lex.peek().type != TT.SEMI) parseAssign() else null
+        val init = if (lex.peek().type != TT.SEMI) parseSeq() else null
+        if (init is BinExpr && init.op == "in" && init.left is Ident) {
+            lex.expect(TT.RPAREN)
+            return ForInStmt(init.left.name, init.right, parseStatement())
+        }
         lex.matchIf(TT.SEMI)
         val test = if (lex.peek().type != TT.SEMI) parseAssign() else null
         lex.matchIf(TT.SEMI)
-        val update = if (lex.peek().type != TT.RPAREN) parseAssign() else null
+        val update = if (lex.peek().type != TT.RPAREN) parseSeq() else null
         lex.expect(TT.RPAREN)
         return ForStmt(init, test, update, parseStatement())
     }
@@ -920,7 +927,11 @@ private class JsList(val elements: MutableList<Any?> = mutableListOf()) {
         set(v) { while (elements.size < v) elements.add(Unit); while (elements.size > v) elements.removeAt(elements.size - 1) }
 
     operator fun get(idx: Int): Any? = elements.getOrElse(idx) { Unit }
-    operator fun set(idx: Int, v: Any?) { while (elements.size <= idx) elements.add(Unit); elements[idx] = v }
+    operator fun set(idx: Int, v: Any?) {
+        if (idx < 0) return
+        while (elements.size <= idx) elements.add(Unit)
+        elements[idx] = v
+    }
 }
 
 private class JsObject(val props: MutableMap<String, Any?> = mutableMapOf(), var constructor: JsFunction? = null)
@@ -1036,8 +1047,16 @@ private class JsInterpreter(
         globalScope.define("Infinity", Double.POSITIVE_INFINITY)
 
         globalScope.define("Array", nativeFn("Array") { args ->
-            if (args.size == 1 && args[0] is Double) JsList(MutableList((args[0] as Double).toInt()) { Unit })
-            else JsList(args.toMutableList())
+            if (args.size == 1 && args[0] is Double) {
+                val d = args[0] as Double
+                val len = d.toInt()
+                if (!d.isFinite() || d < 0.0 || d != len.toDouble()) {
+                    throw ThrowSignal("RangeError: Invalid array length")
+                }
+                JsList(MutableList(len) { Unit })
+            } else {
+                JsList(args.toMutableList())
+            }
         })
 
         globalScope.define("Object", NativeFn({ args ->
@@ -1138,7 +1157,7 @@ private class JsInterpreter(
         checkBudget()
         return when (node) {
             is VarDecl -> {
-                for ((name, init) in node.decls) scope.define(name, init?.let { evalExpr(it, scope) })
+                for ((name, init) in node.decls) scope.define(name, init?.let { evalExpr(it, scope) } ?: Unit)
                 Unit
             }
             is ExprStmt -> evalExpr(node.expr, scope)
@@ -1148,10 +1167,10 @@ private class JsInterpreter(
                 for (s in node.stmts) last = execNode(s, inner)
                 last
             }
-            is ReturnStmt -> throw ReturnSignal(node.expr?.let { evalExpr(it, scope) })
+            is ReturnStmt -> throw ReturnSignal(node.expr?.let { evalExpr(it, scope) } ?: Unit)
             is IfStmt -> {
                 if (toBoolean(evalExpr(node.test, scope))) execNode(node.cons, scope)
-                else node.alt?.let { execNode(it, scope) }
+                else node.alt?.let { execNode(it, scope) } ?: Unit
             }
             is WhileStmt -> {
                 try {
@@ -1198,6 +1217,8 @@ private class JsInterpreter(
                         val inner = Scope(scope)
                         if (node.catchParam != null) inner.define(node.catchParam, ts.value)
                         for (s in node.catchBody) execNode(s, inner)
+                    } else {
+                        throw ts
                     }
                 } catch (e: JsCancellationException) {
                     // CancellationException must never be swallowed by a JS try/catch.
@@ -1268,10 +1289,13 @@ private class JsInterpreter(
             "-" -> -toNumber(v)
             "+" -> toNumber(v)
             "!" -> !toBoolean(v)
-            "~" -> toNumber(v).toLong().inv().toDouble()
+            "~" -> toInt32(v).inv().toDouble()
             else -> Unit
         }
     }
+
+    private fun toInt32(v: Any?): Int =
+        toNumber(v).let { if (!it.isFinite()) 0 else it.toLong().toInt() }
 
     private fun evalBinary(node: BinExpr, scope: Scope): Any? {
         // Short-circuit
@@ -1297,20 +1321,20 @@ private class JsInterpreter(
             "/" -> toNumber(l) / toNumber(r)
             "%" -> toNumber(l) % toNumber(r)
             "**" -> toNumber(l).pow(toNumber(r))
-            "<" -> toNumber(l) < toNumber(r)
-            "<=" -> toNumber(l) <= toNumber(r)
-            ">" -> toNumber(l) > toNumber(r)
-            ">=" -> toNumber(l) >= toNumber(r)
+            "<" -> if (l is String && r is String) l < r else toNumber(l) < toNumber(r)
+            "<=" -> if (l is String && r is String) l <= r else toNumber(l) <= toNumber(r)
+            ">" -> if (l is String && r is String) l > r else toNumber(l) > toNumber(r)
+            ">=" -> if (l is String && r is String) l >= r else toNumber(l) >= toNumber(r)
             "==" -> looseEq(l, r)
             "!=" -> !looseEq(l, r)
             "===" -> strictEq(l, r)
             "!==" -> !strictEq(l, r)
-            "&" -> (toNumber(l).toLong() and toNumber(r).toLong()).toDouble()
-            "|" -> (toNumber(l).toLong() or toNumber(r).toLong()).toDouble()
-            "^" -> (toNumber(l).toLong() xor toNumber(r).toLong()).toDouble()
-            "<<" -> (toNumber(l).toLong() shl toNumber(r).toInt()).toDouble()
-            ">>" -> (toNumber(l).toLong() shr toNumber(r).toInt()).toDouble()
-            ">>>" -> (toNumber(l).toInt().toLong() and 0xFFFFFFFFL ushr toNumber(r).toInt()).toDouble()
+            "&" -> (toInt32(l) and toInt32(r)).toDouble()
+            "|" -> (toInt32(l) or toInt32(r)).toDouble()
+            "^" -> (toInt32(l) xor toInt32(r)).toDouble()
+            "<<" -> (toInt32(l) shl (toInt32(r) and 0x1F)).toDouble()
+            ">>" -> (toInt32(l) shr (toInt32(r) and 0x1F)).toDouble()
+            ">>>" -> ((toInt32(l).toLong() and 0xFFFFFFFFL) ushr (toInt32(r) and 0x1F)).toDouble()
             "instanceof" -> when (r) {
                 is NativeFn -> when (r.name) {
                     "Array" -> l is JsList
@@ -1415,8 +1439,21 @@ private class JsInterpreter(
                 removed
             }
             "indexOf" -> nativeFn("indexOf") { args ->
-                val v = args.getOrNull(0); val start = args.getOrNull(1)?.let { toNumber(it).toInt() } ?: 0
-                obj.elements.indexOfFirst { strictEq(it, v) }.let { if (it < start) -1.0 else it.toDouble() }
+                val v = args.getOrNull(0)
+                val fromArg = args.getOrNull(1)
+                val rawStart = if (fromArg == null || fromArg is Unit) 0 else {
+                    val d = toNumber(fromArg)
+                    if (d.isNaN()) 0 else d.toInt()
+                }
+                val start = if (rawStart < 0) maxOf(0, obj.elements.size + rawStart) else rawStart
+                var found = -1
+                for (i in start until obj.elements.size) {
+                    if (strictEq(obj.elements[i], v)) {
+                        found = i
+                        break
+                    }
+                }
+                found.toDouble()
             }
             "map" -> nativeFn("map") { args ->
                 val fn = args.getOrNull(0)
@@ -1493,8 +1530,24 @@ private class JsInterpreter(
                 val from = args.getOrNull(0); val to = toJsString(args.getOrNull(1))
                 obj.replace(toJsString(from), to)
             }
-            "indexOf" -> nativeFn("indexOf") { args -> obj.indexOf(toJsString(args.getOrNull(0))).toDouble() }
-            "lastIndexOf" -> nativeFn("lastIndexOf") { args -> obj.lastIndexOf(toJsString(args.getOrNull(0))).toDouble() }
+            "indexOf" -> nativeFn("indexOf") { args ->
+                val search = toJsString(args.getOrNull(0))
+                val fromArg = args.getOrNull(1)
+                val start = if (fromArg == null || fromArg is Unit) 0 else {
+                    val d = toNumber(fromArg)
+                    if (d.isNaN()) 0 else d.toInt().coerceIn(0, obj.length)
+                }
+                obj.indexOf(search, start).toDouble()
+            }
+            "lastIndexOf" -> nativeFn("lastIndexOf") { args ->
+                val search = toJsString(args.getOrNull(0))
+                val fromArg = args.getOrNull(1)
+                val start = if (fromArg == null || fromArg is Unit) obj.length else {
+                    val d = toNumber(fromArg)
+                    if (d.isNaN()) obj.length else d.toInt().coerceIn(0, obj.length)
+                }
+                obj.lastIndexOf(search, start).toDouble()
+            }
             "includes" -> nativeFn("includes") { args -> obj.contains(toJsString(args.getOrNull(0))) }
             "startsWith" -> nativeFn("startsWith") { args -> obj.startsWith(toJsString(args.getOrNull(0))) }
             "endsWith" -> nativeFn("endsWith") { args -> obj.endsWith(toJsString(args.getOrNull(0))) }
@@ -1506,7 +1559,10 @@ private class JsInterpreter(
             "substr" -> nativeFn("substr") { args ->
                 val start = args.getOrNull(0)?.let { toNumber(it).toInt() }?.let { if (it < 0) maxOf(0, obj.length + it) else minOf(it, obj.length) } ?: 0
                 val len = args.getOrNull(1)?.let { toNumber(it).toInt() } ?: (obj.length - start)
-                if (len <= 0) "" else obj.substring(start, minOf(start + len, obj.length))
+                if (len <= 0) "" else {
+                    val end = if (len >= obj.length - start) obj.length else start + len
+                    obj.substring(start, end)
+                }
             }
             "substring" -> nativeFn("substring") { args ->
                 val a = args.getOrNull(0)?.let { toNumber(it).toInt().coerceIn(0, obj.length) } ?: 0
@@ -1555,8 +1611,12 @@ private class JsInterpreter(
         }
         is Double -> when (key) {
             "toString" -> nativeFn("toString") { args ->
-                val radix = args.getOrNull(0)?.let { toNumber(it).toInt() } ?: 10
-                if (radix == 10) toJsString(obj) else obj.toLong().toString(radix)
+                val radixArg = args.getOrNull(0)
+                val radix = if (radixArg == null || radixArg is Unit) 10 else toNumber(radixArg).toInt()
+                if (radix !in 2..36) {
+                    throw ThrowSignal("RangeError: toString() radix argument must be between 2 and 36")
+                }
+                if (radix == 10 || !obj.isFinite()) toJsString(obj) else obj.toLong().toString(radix)
             }
             "toFixed" -> nativeFn("toFixed") { args ->
                 val digits = (args.getOrNull(0)?.let { toNumber(it).toInt() } ?: 0).coerceIn(0, 20)

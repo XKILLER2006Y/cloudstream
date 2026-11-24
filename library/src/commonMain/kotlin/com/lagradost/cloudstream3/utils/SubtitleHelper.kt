@@ -246,7 +246,7 @@ object SubtitleHelper {
             +(\x2d(\d\p{Alnum}{3}|\p{Alnum}{5,8})(?=\x2d|$))*)
             +((\x2d([a-wyzA-WYZ](?=\x2d))(\x2d(\p{Alnum}{2,8})+)*))*
             +(\x2d[xX](\x2d\p{Alnum}{1,8})*)?)$
-            """.trimMargin("+").toRegex()
+            """.trimMargin("+").replace("\n", "").replace("\r", "").trim().toRegex()
     // language tags (en-US, es-419, pt-BR, zh-hant-TW) that includes country
     private val countryRegex = Regex("[-_](\\p{Alnum}{2,3})$", RegexOption.IGNORE_CASE)
     // 2 times a symbol between regional indicator "[A]" and "[Z]"
@@ -426,7 +426,7 @@ object SubtitleHelper {
         "la" to "IT",
         "lag" to "TZ",
         "lat" to "IT",
-        "lat" to "LV",
+        "lav" to "LV",
         "lb" to "LU",
         "lg" to "UG",
         "ln" to "CG",
@@ -462,7 +462,6 @@ object SubtitleHelper {
         "om" to "ET",
         "or" to "IN",
         "pa" to "IN",
-        "pa" to "PK",
         "pan" to "IN",
         "pb" to "BR",
         "pm" to "MZ",

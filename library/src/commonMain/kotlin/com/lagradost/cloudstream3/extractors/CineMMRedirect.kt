@@ -90,12 +90,17 @@ abstract class CineMMRedirect : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        val videoId = Url(url).encodedPath
-        val mirror = mirrors.random()
+        val videoId = try {
+            Url(url).encodedPath
+        } catch (_: Throwable) {
+            "/" + url.substringAfter("://").substringAfter("/", "")
+        }
+        val mirror = mirrors.randomOrNull() ?: return
 
         // re-use existing extractors by calling the ExtractorApi
         // of the randomly selected mirror URL
-        val mirrorUrlWithVideoId = "https://$mirror$videoId"
+        val cleanPath = if (videoId.startsWith("/")) videoId else "/$videoId"
+        val mirrorUrlWithVideoId = "https://$mirror$cleanPath"
         loadExtractor(mirrorUrlWithVideoId, referer, subtitleCallback, callback)
     }
 }

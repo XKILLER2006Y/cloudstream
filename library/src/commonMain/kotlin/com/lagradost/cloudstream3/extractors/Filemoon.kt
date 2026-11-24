@@ -90,9 +90,10 @@ open class FilemoonV2 : ExtractorApi() {
 
         if (!linkFound) {
             // Last-resort fallback using WebView interception
+            val streamRegex = Regex("""(m3u8|master\.txt)""")
             val resolver = WebViewResolver(
-                interceptUrl = Regex("""(m3u8|master\.txt)"""),
-                additionalUrls = listOf(Regex("""(m3u8|master\.txt)""")),
+                interceptUrl = streamRegex,
+                additionalUrls = listOf(streamRegex),
                 useOkhttp = false,
                 timeout = 15_000L
             )
@@ -103,7 +104,7 @@ open class FilemoonV2 : ExtractorApi() {
                 interceptor = resolver
             ).url
 
-            if (interceptedUrl.isNotEmpty()) {
+            if (streamRegex.containsMatchIn(interceptedUrl)) {
                 M3u8Helper.generateM3u8(
                     name,
                     interceptedUrl,

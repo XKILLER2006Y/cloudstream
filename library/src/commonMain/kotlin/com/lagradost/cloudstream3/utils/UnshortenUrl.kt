@@ -50,6 +50,7 @@ object ShortLink {
 
     suspend fun unshorten(url: String, type: String? = null): String {
         var currentUrl = url
+        var currentType = type
 
         val visitedUrls = mutableSetOf<String>()
         var count = 10
@@ -57,9 +58,11 @@ object ShortLink {
             visitedUrls += currentUrl
             count -= 1
 
-            val domain = Url(currentUrl.trim()).host
+            val domain = runCatching { Url(currentUrl.trim()).host }.getOrNull() ?: break
+            val resolverType = currentType
+            currentType = null
             currentUrl = shortList.firstOrNull {
-                it.regex.find(domain) != null || type == it.type
+                it.regex.find(domain) != null || (resolverType != null && resolverType == it.type)
             }?.function?.let { it(currentUrl) } ?: break
         }
         return currentUrl.trim()
@@ -115,10 +118,10 @@ object ShortLink {
                 r = app.get(url, allowRedirects = true)
                 url = r.url
                 val link =
-                    Regex("<iframe[^<>]*src=\\'([^'>]*)\\'[^<>]*>").find(r.text)?.value
-                        ?: Regex("""action="(?:[^/]+.*?/[^/]+/([a-zA-Z0-9_]+))">""").find(r.text)?.value
+                    Regex("""<iframe[^<>]*src=['"]([^'"]*)['"][^<>]*>""").find(r.text)?.groupValues?.getOrNull(1)
+                        ?: Regex("""action="([^"]+)"""").find(r.text)?.groupValues?.getOrNull(1)
                         ?: Regex("""href","([\s\S]*?)"""").findAll(r.text)
-                            .elementAtOrNull(1)?.groupValues?.get(1)
+                            .elementAtOrNull(1)?.groupValues?.getOrNull(1)
 
                 if (link != null) {
                     url = link
@@ -141,7 +144,7 @@ object ShortLink {
         }
         if (url.contains("snip.")) {
             if (url.contains("out_generator")) {
-                url = Regex("url=(.*)\$").find(url)?.groupValues?.getOrNull(1) ?: url
+                url = Regex("""[?&]url=([^&]+)""").find(url)?.groupValues?.getOrNull(1) ?: url
             } else if (url.contains("/decode/")) {
                 url = app.get(url, allowRedirects = true).url
             }
@@ -160,8 +163,9 @@ object ShortLink {
     suspend fun unshortenNuovoIndirizzo(url: String): String {
         val soup = app.get(url, allowRedirects = true)
         val header = soup.headers["refresh"] ?: return url
-        val target = if (header.contains("url=", ignoreCase = true)) {
-            header.substringAfter("url=").substringAfter("URL=")
+        val urlIdx = header.indexOf("url=", ignoreCase = true)
+        val target = if (urlIdx != -1) {
+            header.substring(urlIdx + 4)
         } else if (header.contains("=")) {
             header.substringAfter("=")
         } else {

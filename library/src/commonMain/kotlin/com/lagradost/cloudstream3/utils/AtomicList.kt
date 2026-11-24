@@ -31,7 +31,7 @@ open class AtomicList<T>(
     override fun iterator(): Iterator<T> = synchronized(this) { delegate.toList().iterator() }
     override fun listIterator(): ListIterator<T> = synchronized(this) { delegate.toList().listIterator() }
     override fun listIterator(index: Int): ListIterator<T> = synchronized(this) { delegate.toList().listIterator(index) }
-    override fun subList(fromIndex: Int, toIndex: Int): List<T> = delegate.subList(fromIndex, toIndex)
+    override fun subList(fromIndex: Int, toIndex: Int): List<T> = synchronized(this) { delegate.subList(fromIndex, toIndex).toList() }
 
     operator fun plus(element: T): AtomicList<T> = synchronized(this) { AtomicList(delegate + element) }
     operator fun plus(elements: Collection<T>): AtomicList<T> = synchronized(this) { AtomicList(delegate + elements) }
@@ -55,5 +55,5 @@ class AtomicMutableList<T>(
     override fun iterator(): MutableIterator<T> = synchronized(this) { ArrayList(mutableDelegate).iterator() }
     override fun listIterator(): MutableListIterator<T> = synchronized(this) { ArrayList(mutableDelegate).listIterator() }
     override fun listIterator(index: Int): MutableListIterator<T> = synchronized(this) { ArrayList(mutableDelegate).listIterator(index) }
-    override fun subList(fromIndex: Int, toIndex: Int): MutableList<T> = mutableDelegate.subList(fromIndex, toIndex)
+    override fun subList(fromIndex: Int, toIndex: Int): MutableList<T> = synchronized(this) { ArrayList(mutableDelegate.subList(fromIndex, toIndex)) }
 }

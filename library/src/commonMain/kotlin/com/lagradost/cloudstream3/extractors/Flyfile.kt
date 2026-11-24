@@ -22,23 +22,29 @@ open class Flyfile : ExtractorApi() {
         callback: (ExtractorLink) -> Unit,
     ) {
         val videoId = url.substringAfterLast("/")
-        val videoInfo = app.get("$apiUrl/api/streaming/assign/$videoId")
-            .parsed<StreamInfo>()
+        val videoInfo = runCatching {
+            app.get("$apiUrl/api/streaming/assign/$videoId")
+                .parsedSafe<StreamInfo>()
+        }.getOrNull() ?: return
 
-        val streamUrl = "${videoInfo.url}/hls/${videoInfo.token}/master.m3u8"
+        val u = videoInfo.url ?: return
+        val t = videoInfo.token ?: return
+        val streamUrl = "$u/hls/$t/master.m3u8"
         callback.invoke(
             newExtractorLink(
                 source = name,
                 name = name,
                 url = streamUrl,
                 type = ExtractorLinkType.M3U8,
-            )
+            ) {
+                this.referer = mainUrl
+            }
         )
     }
 
     @Serializable
     private data class StreamInfo(
-        @SerialName("url") val url: String,
-        @SerialName("token") val token: String,
+        @SerialName("url") val url: String? = null,
+        @SerialName("token") val token: String? = null,
     )
 }

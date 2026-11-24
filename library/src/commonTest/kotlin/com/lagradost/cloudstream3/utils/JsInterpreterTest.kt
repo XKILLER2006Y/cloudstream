@@ -1,9 +1,9 @@
 package com.lagradost.cloudstream3.utils
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -2146,22 +2146,31 @@ class JsInterpreterTest {
          * running and cancelled mid-execution, not trivially before it began.
          */
         var elapsed = Duration.ZERO
-        val done = Channel<Unit>()
-        activeScope().launch {
-            assertFailsWith<JsCancellationException> {
-                withTimeout(300.milliseconds) {
-                    val mark = TimeSource.Monotonic.markNow()
-                    try {
-                        evalJs("while(true){}")
-                    } finally {
-                        elapsed = mark.elapsedNow()
+        val done = CompletableDeferred<Unit>()
+        val testScope = activeScope()
+        try {
+            testScope.launch {
+                try {
+                    assertFailsWith<JsCancellationException> {
+                        withTimeout(300.milliseconds) {
+                            val mark = TimeSource.Monotonic.markNow()
+                            try {
+                                evalJs("while(true){}")
+                            } finally {
+                                elapsed = mark.elapsedNow()
+                            }
+                        }
                     }
+                    done.complete(Unit)
+                } catch (t: Throwable) {
+                    done.completeExceptionally(t)
                 }
             }
-            done.send(Unit)
-        }
 
-        done.receive()
+            done.await()
+        } finally {
+            testScope.cancel()
+        }
         assertTrue(elapsed > 200.milliseconds, "evalJs should have run for ~300ms but elapsed: $elapsed")
         assertTrue(elapsed < 1.seconds, "evalJs ran too long: $elapsed")
     }
@@ -2329,24 +2338,33 @@ class JsInterpreterTest {
     @Test
     @IgnoreOnWeb
     fun jsContextEvalCancelledWhenEnclosingCoroutineCancelledViaWithTimeout() = runTest {
-        val done = Channel<Unit>()
+        val done = CompletableDeferred<Unit>()
         var elapsed = Duration.ZERO
-        activeScope().launch {
-            assertFailsWith<JsCancellationException> {
-                withTimeout(300.milliseconds) {
-                    val ctx = newJsContext()
-                    val mark = TimeSource.Monotonic.markNow()
-                    try {
-                        ctx.eval("while(true){}")
-                    } finally {
-                        elapsed = mark.elapsedNow()
+        val testScope = activeScope()
+        try {
+            testScope.launch {
+                try {
+                    assertFailsWith<JsCancellationException> {
+                        withTimeout(300.milliseconds) {
+                            val ctx = newJsContext()
+                            val mark = TimeSource.Monotonic.markNow()
+                            try {
+                                ctx.eval("while(true){}")
+                            } finally {
+                                elapsed = mark.elapsedNow()
+                            }
+                        }
                     }
+                    done.complete(Unit)
+                } catch (t: Throwable) {
+                    done.completeExceptionally(t)
                 }
             }
-            done.send(Unit)
-        }
 
-        done.receive()
+            done.await()
+        } finally {
+            testScope.cancel()
+        }
         assertTrue(elapsed > 200.milliseconds, "expected genuine ~300ms run, was $elapsed")
         assertTrue(elapsed < 1.seconds, "expected prompt cancellation, was $elapsed")
     }
@@ -2364,24 +2382,33 @@ class JsInterpreterTest {
     @Test
     @IgnoreOnWeb
     fun jsContextJsTryCatchCannotSwallowEnclosingCancellation() = runTest {
-        val done = Channel<Unit>()
+        val done = CompletableDeferred<Unit>()
         var elapsed = Duration.ZERO
-        activeScope().launch {
-            assertFailsWith<JsCancellationException> {
-                withTimeout(300.milliseconds) {
-                    val ctx = newJsContext()
-                    val mark = TimeSource.Monotonic.markNow()
-                    try {
-                        ctx.eval("while(true){ try{ throw 1; }catch(e){} }")
-                    } finally {
-                        elapsed = mark.elapsedNow()
+        val testScope = activeScope()
+        try {
+            testScope.launch {
+                try {
+                    assertFailsWith<JsCancellationException> {
+                        withTimeout(300.milliseconds) {
+                            val ctx = newJsContext()
+                            val mark = TimeSource.Monotonic.markNow()
+                            try {
+                                ctx.eval("while(true){ try{ throw 1; }catch(e){} }")
+                            } finally {
+                                elapsed = mark.elapsedNow()
+                            }
+                        }
                     }
+                    done.complete(Unit)
+                } catch (t: Throwable) {
+                    done.completeExceptionally(t)
                 }
             }
-            done.send(Unit)
-        }
 
-        done.receive()
+            done.await()
+        } finally {
+            testScope.cancel()
+        }
         assertTrue(elapsed < 1.seconds, "JS try/catch appears to have swallowed cancellation; elapsed: $elapsed")
     }
 
