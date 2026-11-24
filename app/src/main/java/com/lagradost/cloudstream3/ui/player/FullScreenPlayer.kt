@@ -1519,7 +1519,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         playerBinding?.apply {
             playerSkipEpisode.isVisible = false
             playerGoForwardRoot.isVisible = false
-            playerTracksBtt.isVisible = false
+            playerTracksBtt.isVisible = true
             playerSkipOp.isVisible = false
             shadowOverlay.isVisible = false
         }

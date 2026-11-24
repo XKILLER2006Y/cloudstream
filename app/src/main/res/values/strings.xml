@@ -344,7 +344,7 @@
     <string name="check_for_update">Check for Update</string>
     <string name="video_lock">Lock</string>
     <string name="video_aspect_ratio_resize">Resize</string>
-    <string name="video_source">Source</string>
+    <string name="video_source">Sources &amp; Subs</string>
     <string name="video_skip_op">Skip OP</string>
     <string name="dont_show_again">Don\'t show again</string>
     <string name="skip_update">Skip this Update</string>
@@ -556,7 +556,7 @@
     <string name="uppercase_all_subtitles">Uppercase all subtitles</string>
     <string name="download_all_plugins_from_repo">Warning: CloudStream does not take any responsibility for using third-party extensions and does not provide any support for them!</string>
     <string name="single_plugin_disabled" formatted="true">%s (Disabled)</string>
-    <string name="tracks">Tracks</string>
+    <string name="tracks">Audio &amp; Tracks</string>
     <string name="compressor">Compressor</string>
     <string name="compressor_setting">Dynamic Range Compressor</string>
     <string name="compressor_setting_summary">Show compressor controls in the player (helps balance loud/quiet audio)</string>

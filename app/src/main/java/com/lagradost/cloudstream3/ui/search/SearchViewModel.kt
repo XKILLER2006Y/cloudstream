@@ -6,14 +6,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.preference.PreferenceManager
 import com.lagradost.cloudstream3.APIHolder.apis
+import com.lagradost.cloudstream3.AnimeSearchResponse
 import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getAllInFolder
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeys
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
 import com.lagradost.cloudstream3.HomePageList
+import com.lagradost.cloudstream3.MovieSearchResponse
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.TvSeriesSearchResponse
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.amap
 import com.lagradost.cloudstream3.mvvm.Resource
@@ -41,6 +44,83 @@ data class ExpandableSearchList(
     var hasNext: Boolean,
     var isHorizontalImages: Boolean = false,
 )
+
+/**
+ * Pure helper for search result deduplication (exact URL + normalized title/year) and
+ * query-relevance scoring so off-query fallback catalogs drop below actual title matches.
+ */
+object SearchRelevanceHelper {
+    private val STOP_WORDS = setOf(
+        "the", "a", "an", "of", "in", "on", "to", "and", "or", "for", "at", "by", "is", "it"
+    )
+    private val YEAR_REGEX = Regex("""(?<!\d)((?:19|20)\d{2})(?!\d)""")
+    private val TRAILING_NOISE_REGEX = Regex("""(\s*[\(\[](?:19|20)\d{2}[\)\]]|\s*[\(\[][^)\]]*[\)\]])+""")
+    private val NON_ALNUM_REGEX = Regex("""[^a-z0-9]+""")
+
+    fun extractYear(item: SearchResponse): Int? {
+        val explicit = when (item) {
+            is MovieSearchResponse -> item.year
+            is TvSeriesSearchResponse -> item.year
+            is AnimeSearchResponse -> item.year
+            else -> null
+        }
+        return explicit ?: YEAR_REGEX.find(item.name)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    }
+
+    fun normalizeTitle(raw: String): String {
+        val stripped = raw.replace(TRAILING_NOISE_REGEX, " ")
+        return stripped
+            .lowercase()
+            .replace(NON_ALNUM_REGEX, " ")
+            .trim()
+    }
+
+    fun deduplicateItems(items: List<SearchResponse>): List<SearchResponse> {
+        if (items.size <= 1) return items
+        val seenUrls = HashSet<String>(items.size)
+        val seenTitleYear = HashSet<String>(items.size)
+        val out = ArrayList<SearchResponse>(items.size)
+        for (item in items) {
+            if (!seenUrls.add(item.url)) continue
+            val year = extractYear(item)
+            if (year != null) {
+                val norm = normalizeTitle(item.name)
+                if (norm.isNotBlank() && !seenTitleYear.add("$norm|$year")) {
+                    continue
+                }
+            }
+            out.add(item)
+        }
+        return out
+    }
+
+    fun providerRelevanceTier(query: String, items: List<SearchResponse>): Int {
+        if (query.isBlank() || items.isEmpty()) return 0
+        val normQuery = normalizeTitle(query)
+        if (normQuery.isBlank()) return 0
+
+        val rawTokens = normQuery.split(' ').filter { it.length >= 2 }
+        if (rawTokens.isEmpty()) return 0
+        val meaningfulTokens = rawTokens.filterNot { it in STOP_WORDS }
+        val matchTokens = meaningfulTokens.ifEmpty { rawTokens }
+
+        var maxTier = 0
+        for (item in items.take(10)) {
+            val normTitle = normalizeTitle(item.name)
+            if (normTitle.isBlank()) continue
+            val titleTokens = normTitle.split(' ').toSet()
+            val tier = when {
+                normTitle == normQuery -> 3
+                normTitle.contains(normQuery) || matchTokens.all { it in titleTokens } -> 2
+                matchTokens.any { it in titleTokens } -> 1
+                else -> 0
+            }
+            if (tier > maxTier) maxTier = tier
+            if (maxTier == 3) return 3
+        }
+        return maxTier
+    }
+}
 
 const val SEARCH_HISTORY_KEY = "search_history"
 
@@ -184,7 +264,7 @@ class SearchViewModel : ViewModel() {
 
                             // just to be sure we are not adding the same shit for some reason
                             // Avoids weird behavior in the recyclerview by recreating the list
-                            this.list = (this.list + filteredItems).distinctBy { it.url }
+                            this.list = SearchRelevanceHelper.deduplicateItems(this.list + filteredItems)
                         } ?: debugWarning {
                             "Expanded an item not in search load named $name, current list is ${expandableSearches.keys}"
                         }
@@ -298,8 +378,9 @@ class SearchViewModel : ViewModel() {
                     if (currentSearchIndex != currentIndex) return@amap
                     if (search is Resource.Success) {
                         val searchValue = search.value
-                        val visibleItems = filterSearchItems(searchValue.items, allowNsfw)
-                            .distinctBy { it.url }
+                        val visibleItems = SearchRelevanceHelper.deduplicateItems(
+                            filterSearchItems(searchValue.items, allowNsfw)
+                        )
                         ProviderHealthHelper.recordResult(a.name, success = true)
                         GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = true)
                         if (visibleItems.isNotEmpty()) {

@@ -721,10 +721,13 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             currentSearchSortJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Default) {
                 try {
                     val pinnedOrder = DataStoreHelper.pinnedProviders.reversedArray()
+                    val activeQuery = searchViewModel.lastQuery.orEmpty()
 
                     val sortedList = listSnapshot.sortedWith(compareBy<Pair<String, ExpandableSearchList>> { (providerName, _) ->
                         val index = pinnedOrder.indexOf(providerName)
                         if (index == -1) Int.MAX_VALUE else index
+                    }.thenByDescending { (_, providerData) ->
+                        SearchRelevanceHelper.providerRelevanceTier(activeQuery, providerData.list)
                     }.thenBy { (providerName, _) ->
                         when (ProviderHealthHelper.getHealth(providerName)) {
                             ProviderHealthHelper.HealthStatus.ONLINE -> 0
