@@ -169,8 +169,10 @@ android {
     buildTypes {
         release {
             isDebuggable = false
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // CloudStream hosts external .cs3 DexClassLoader plugins that resolve host Kotlin stdlib,
+            // coroutine, and library symbols dynamically at runtime; R8 stripping breaks plugin loading.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
