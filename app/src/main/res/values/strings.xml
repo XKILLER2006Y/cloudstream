@@ -790,7 +790,6 @@
     <string name="software_decoding">Video &amp; Audio Decoder</string>
     <string name="software_decoding_desc">Automatically picks the best decoder for your device and switches to compatibility mode if a video fails to play.</string>
     <string name="decoder_mode_smart_auto">Smart Auto (Recommended)</string>
-    <string name="decoder_mode_balanced">Balanced (Hardware + Software backup)</string>
     <string name="decoder_mode_enhanced_audio">Hardware Video + Enhanced Audio (Best for TV)</string>
     <string name="decoder_mode_compatibility">Maximum Compatibility (Software first)</string>
     <string name="decoder_mode_hardware_only">Hardware Only (Lowest Battery)</string>

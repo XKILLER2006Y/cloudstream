@@ -56,6 +56,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer.STATE_ENABLED
@@ -165,7 +166,7 @@ class CS3IPlayer : IPlayer {
     private var currentTextRenderer: TextRenderer? = null
     private val pendingSeekListeners = mutableListOf<Player.Listener>()
     private var errorRecoveryRetries = 0
-    private var decoderFallbackTier = 0
+    private var decoderFallbackState = SmartDecoderPolicy.FallbackState()
 
     var cacheSize = 0L
     var simpleCacheSize = 0L
@@ -313,12 +314,12 @@ class CS3IPlayer : IPlayer {
     ) {
         Log.i(TAG, "loadPlayer")
         currentContext = context
+        decoderFallbackState = SmartDecoderPolicy.FallbackState()
         if (sameEpisode) {
             saveData()
         } else {
             currentSubtitles = subtitle
             playbackPosition = 0
-            decoderFallbackTier = 0
         }
 
         startPosition?.let {
@@ -1216,7 +1217,7 @@ class CS3IPlayer : IPlayer {
                     val decoderConfig = SmartDecoderPolicy.resolve(
                         prefValue = current,
                         isTvLayout = isLayout(TV),
-                        fallbackTier = decoderFallbackTier
+                        state = decoderFallbackState
                     )
 
                     // Only create the compressor when the setting is actually enabled.
@@ -1842,24 +1843,30 @@ class CS3IPlayer : IPlayer {
                     }
 
                     // Self-healing runtime decoder escalation:
-                    // Catch hardware MediaCodec init/runtime failures and transparently reload at the
-                    // current playback position using software/compatibility renderers.
+                    // Catch hardware MediaCodec init/runtime failures on unencrypted streams and
+                    // transparently escalate ONLY the failing track (video vs audio) at the exact position.
                     if (SmartDecoderPolicy.isDecoderError(error.errorCode, error.cause) && ctx != null) {
                         val prefValue = PreferenceManager.getDefaultSharedPreferences(ctx).getInt(
                             ctx.getString(R.string.software_decoding_key),
                             SmartDecoderPolicy.MODE_SMART_AUTO
                         )
-                        val nextTier = SmartDecoderPolicy.nextFallbackTier(
+                        val rendererMime = (error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType
+                        val isDrm = currentLink is DrmExtractorLink ||
+                            exoPlayer?.currentMediaItem?.localConfiguration?.drmConfiguration != null
+                        val failedTrack = SmartDecoderPolicy.classifyFailedTrack(rendererMime, error.cause)
+                        val nextState = SmartDecoderPolicy.nextFallbackState(
                             prefValue = prefValue,
                             isTvLayout = isLayout(TV),
-                            currentTier = decoderFallbackTier
+                            current = decoderFallbackState,
+                            failedTrack = failedTrack,
+                            isDrm = isDrm
                         )
-                        if (nextTier != null && (currentLink != null || currentDownloadedFile != null)) {
+                        if (nextState != null && (currentLink != null || currentDownloadedFile != null)) {
                             Log.w(
                                 TAG,
-                                "Decoder error ${error.errorCode}, auto-escalating decoder fallback tier $decoderFallbackTier -> $nextTier"
+                                "Decoder error ${error.errorCode} ($failedTrack), auto-escalating $decoderFallbackState -> $nextState"
                             )
-                            decoderFallbackTier = nextTier
+                            decoderFallbackState = nextState
                             val resumePos = exoPlayer?.currentPosition?.takeIf { it > 0 }
                             val linkToRetry = currentLink
                             val offlineToRetry = currentDownloadedFile

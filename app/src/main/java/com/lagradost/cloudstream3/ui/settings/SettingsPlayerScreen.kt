@@ -18,6 +18,7 @@ import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.actions.VideoClickActionHolder
 import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.ui.player.RepoLinkGenerator
+import com.lagradost.cloudstream3.ui.player.SmartDecoderPolicy
 import com.lagradost.cloudstream3.ui.player.source_priority.QualityProfileDialog
 import com.lagradost.cloudstream3.ui.settings.SettingsFragment.Companion.getFolderSize
 import com.lagradost.cloudstream3.ui.subtitles.ChromecastSubtitlesFragment
@@ -42,6 +43,14 @@ object SettingsPlayerScreen : SearchableSettings {
     @Composable
     override fun getPreferences(): List<Preference> {
         val settings = rememberAppSettings()
+
+        LaunchedEffect(Unit) {
+            val raw = settings.player.softwareDecoding.get()
+            val normalized = SmartDecoderPolicy.normalizePrefValue(raw)
+            if (normalized != raw) {
+                settings.player.softwareDecoding.set(normalized)
+            }
+        }
 
         val context = LocalContext.current
         val defaultPlayerName = stringResource(R.string.player_settings_play_in_app)
