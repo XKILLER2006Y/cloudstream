@@ -47,7 +47,13 @@ fun makeTempM3U8Intent(
         addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     }
 
-    val outputFile = File.createTempFile("mirrorlist", ".m3u8", context.cacheDir)
+    runCatching {
+        context.cacheDir.listFiles { file -> file.name.startsWith("mirrorlist") && file.name.endsWith(".m3u8") }
+            ?.forEach { it.delete() }
+    }
+    val outputFile = File.createTempFile("mirrorlist", ".m3u8", context.cacheDir).apply {
+        deleteOnExit()
+    }
     var text = "#EXTM3U\n#EXT-X-VERSION:3"
 
     result.links.forEach { link ->

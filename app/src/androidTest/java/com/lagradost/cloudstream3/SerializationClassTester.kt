@@ -129,8 +129,12 @@ class SerializationClassTester {
             .targetContext
 
         val dexFile = DexFile(context.packageCodePath)
-        return dexFile.entries()
-            .toList()
+        val classNames = try {
+            dexFile.entries().toList()
+        } finally {
+            dexFile.close()
+        }
+        return classNames
             .filter { it.startsWith(packageName) }
             .mapNotNull {
                 runCatching { Class.forName(it).kotlin }.getOrNull()

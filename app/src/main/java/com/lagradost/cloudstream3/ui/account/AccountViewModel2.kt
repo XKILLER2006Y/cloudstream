@@ -98,9 +98,11 @@ class AccountViewModel2(
                 /** If we remove the logged in account,
                  * then we switch to the default account */
                 if (action.accountKeyIndex == DataStoreHelper.selectedKeyIndex) {
-                    val nextAccount = state.value.accounts.data[defaultAccount.keyIndex]
-                    /** This should never be non-null, but just in case! */
-                        ?: defaultAccount
+                    val nextAccount = if (action.accountKeyIndex == defaultAccount.keyIndex) {
+                        defaultAccount
+                    } else {
+                        state.value.accounts.data[defaultAccount.keyIndex] ?: defaultAccount
+                    }
                     DataStoreHelper.setAccount(nextAccount)
                     updateState { copy(lastLoginKeyIndex = nextAccount.keyIndex) }
                 }

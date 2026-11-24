@@ -9,6 +9,7 @@ import android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
 import android.os.Build
 import android.text.format.Formatter.formatShortFileSize
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -46,11 +47,14 @@ import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.attachBackPres
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.detachBackPressedCallback
 import com.lagradost.cloudstream3.utils.DOWNLOAD_EPISODE_CACHE
 import com.lagradost.cloudstream3.utils.DataStore.getFolderName
+import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.hideKeyboard
 import com.lagradost.cloudstream3.utils.UIHelper.navigate
 import com.lagradost.cloudstream3.utils.UIHelper.setAppBarNoScrollFlagsOnTV
+import com.lagradost.cloudstream3.utils.UIHelper.toPx
 import java.net.URI
 
 const val DOWNLOAD_NAVIGATE_TO = "downloadpage"
@@ -61,6 +65,7 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
 
     private val downloadViewModel: DownloadViewModel by activityViewModels()
     private val downloadQueueViewModel: DownloadQueueViewModel by activityViewModels()
+    private var streamInputDialog: Dialog? = null
 
     private fun View.setLayoutWidth(weight: Long) {
         val param = LinearLayout.LayoutParams(
@@ -72,8 +77,30 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
     }
 
     override fun onDestroyView() {
-        activity?.detachBackPressedCallback("Downloads")
+        streamInputDialog?.dismissSafe(activity)
+        streamInputDialog = null
+        activity?.detachBackPressedCallback("DownloadsParent")
         super.onDestroyView()
+    }
+
+    private fun updateFabBottomMargin(ctx: Context) {
+        val isFloatingDock = !isLandscape() && GlassHelper.isLiquidGlassEnabled(ctx)
+        val queueBottomMargin = if (isFloatingDock) 84.toPx else 0
+        binding?.downloadQueueButton?.let { queueBtn ->
+            val qlp = queueBtn.layoutParams as? ViewGroup.MarginLayoutParams
+            if (qlp != null && qlp.bottomMargin != queueBottomMargin) {
+                qlp.bottomMargin = queueBottomMargin
+                queueBtn.layoutParams = qlp
+            }
+        }
+
+        val fabBottomMargin = if (isFloatingDock) 144.toPx else 60.toPx
+        val holder = binding?.downloadFabHolder ?: return
+        val lp = holder.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        if (lp.bottomMargin != fabBottomMargin) {
+            lp.bottomMargin = fabBottomMargin
+            holder.layoutParams = lp
+        }
     }
 
     override fun fixLayout(view: View) {
@@ -82,9 +109,11 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
             padBottom = true,
             padLeft = isLayout(TV or EMULATOR)
         )
+        updateFabBottomMargin(view.context)
     }
 
     override fun onBindingCreated(binding: FragmentDownloadsBinding) {
+        updateFabBottomMargin(binding.root.context)
         hideKeyboard()
         binding.downloadAppbar.setAppBarNoScrollFlagsOnTV()
         binding.downloadDeleteAppbar.setAppBarNoScrollFlagsOnTV()
@@ -92,6 +121,33 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
             binding.downloadQueueButton.nextFocusUpId = R.id.download_stream_button_tv
             binding.downloadStreamButtonTv.nextFocusDownId = R.id.download_queue_button
             binding.downloadAppbar.nextFocusDownId = R.id.download_queue_button
+        }
+
+        val adapter = DownloadAdapter(
+            { click -> handleItemClick(click) },
+            { click ->
+                if (click.action == DOWNLOAD_ACTION_DELETE_FILE) {
+                    context?.let { ctx ->
+                        downloadViewModel.handleSingleDelete(ctx, click.data.id)
+                    }
+                } else handleDownloadClick(click)
+            },
+            { itemId, isChecked ->
+                if (isChecked) {
+                    downloadViewModel.addSelected(itemId)
+                } else downloadViewModel.removeSelected(itemId)
+            }
+        )
+
+        binding.downloadList.apply {
+            setHasFixedSize(true)
+            setItemViewCacheSize(20)
+            this.adapter = adapter
+            setLinearListLayout(
+                isHorizontal = false,
+                nextRight = FOCUS_SELF,
+                nextDown = R.id.download_queue_button,
+            )
         }
 
         observe(downloadViewModel.headerCards) { cards ->
@@ -215,10 +271,10 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
             binding.downloadAppbar.isGone = isMultiDeleteState
 
             if (selection == null) {
-                activity?.detachBackPressedCallback("Downloads")
+                activity?.detachBackPressedCallback("DownloadsParent")
                 return@observeNullable
             }
-            activity?.attachBackPressedCallback("Downloads") {
+            activity?.attachBackPressedCallback("DownloadsParent") {
                 downloadViewModel.cancelSelection()
             }
             updateDeleteButton(selection.count(), downloadViewModel.selectedBytes.value ?: 0L)
@@ -230,33 +286,6 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
             if (allSelected) {
                 binding.btnToggleAll.setText(R.string.deselect_all)
             } else binding.btnToggleAll.setText(R.string.select_all)
-        }
-
-        val adapter = DownloadAdapter(
-            { click -> handleItemClick(click) },
-            { click ->
-                if (click.action == DOWNLOAD_ACTION_DELETE_FILE) {
-                    context?.let { ctx ->
-                        downloadViewModel.handleSingleDelete(ctx, click.data.id)
-                    }
-                } else handleDownloadClick(click)
-            },
-            { itemId, isChecked ->
-                if (isChecked) {
-                    downloadViewModel.addSelected(itemId)
-                } else downloadViewModel.removeSelected(itemId)
-            }
-        )
-
-        binding.downloadList.apply {
-            setHasFixedSize(true)
-            setItemViewCacheSize(20)
-            this.adapter = adapter
-            setLinearListLayout(
-                isHorizontal = false,
-                nextRight = FOCUS_SELF,
-                nextDown = R.id.download_queue_button,
-            )
         }
 
         binding.apply {
@@ -345,15 +374,22 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
     }
 
     private fun showStreamInputDialog(context: Context) {
+        streamInputDialog?.dismissSafe(activity)
         val dialog = Dialog(context, R.style.AlertDialogCustom)
+        streamInputDialog = dialog
         val binding = StreamInputBinding.inflate(dialog.layoutInflater)
         dialog.setContentView(binding.root)
+        dialog.setOnDismissListener {
+            if (streamInputDialog === dialog) {
+                streamInputDialog = null
+            }
+        }
         dialog.show()
 
         var preventAutoSwitching = false
         binding.hlsSwitch.setOnClickListener { preventAutoSwitching = true }
 
-        binding.streamReferer.doOnTextChanged { text, _, _, _ ->
+        binding.streamUrl.doOnTextChanged { text, _, _, _ ->
             if (!preventAutoSwitching) activateSwitchOnHls(text?.toString(), binding)
         }
 

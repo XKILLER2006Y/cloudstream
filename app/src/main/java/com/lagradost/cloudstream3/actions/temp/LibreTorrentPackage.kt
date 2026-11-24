@@ -29,7 +29,8 @@ class LibreTorrentPackage : OpenInAppAction(
         result: LinkLoadingResult,
         index: Int?
     ) {
-        intent.data = result.links[index!!].url.toUri()
+        val link = (if (index != null) result.links.getOrNull(index) else null) ?: result.links.firstOrNull() ?: return
+        intent.data = link.url.toUri()
     }
 
     override fun onResult(activity: Activity, intent: Intent?) = Unit

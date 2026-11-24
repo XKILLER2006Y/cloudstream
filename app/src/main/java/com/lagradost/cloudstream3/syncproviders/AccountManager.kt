@@ -31,8 +31,8 @@ abstract class AccountManager {
         val subSourceApi = SubSourceApi()
         val animeSkipApi = AnimeSkipAuth()
 
-        var cachedAccounts: MutableMap<String, Array<AuthData>>
-        var cachedAccountIds: MutableMap<String, Int>
+        val cachedAccounts: MutableMap<String, Array<AuthData>> = java.util.concurrent.ConcurrentHashMap()
+        val cachedAccountIds: MutableMap<String, Int> = java.util.concurrent.ConcurrentHashMap()
 
         const val ACCOUNT_TOKEN = "auth_tokens"
         const val ACCOUNT_IDS = "auth_ids"
@@ -61,17 +61,30 @@ abstract class AccountManager {
             }
         }
 
-        val allApis = arrayOf(
+        val syncApis = arrayOf(
             SyncRepo(malApi),
             SyncRepo(kitsuApi),
             SyncRepo(aniListApi),
             SyncRepo(simklApi),
-            SyncRepo(localListApi),
+            SyncRepo(localListApi)
+        )
+
+        val subtitleProviders = arrayOf(
             SubtitleRepo(openSubtitlesApi),
             SubtitleRepo(addic7ed),
             SubtitleRepo(subDlApi),
-            PlainAuthRepo(animeSkipApi),
             SubtitleRepo(subSourceApi)
+        )
+
+        private val animeSkipRepo = PlainAuthRepo(animeSkipApi)
+
+        val allApis = arrayOf(
+            *syncApis,
+            subtitleProviders[0],
+            subtitleProviders[1],
+            subtitleProviders[2],
+            animeSkipRepo,
+            subtitleProviders[3]
         )
 
         fun updateAccountIds() {
@@ -99,21 +112,14 @@ abstract class AccountManager {
         }
 
         init {
-            val data = mutableMapOf<String, Array<AuthData>>()
-            val ids = mutableMapOf<String, Int>()
             for (api in allApis) {
-                data.put(api.idPrefix, accounts(api.idPrefix))
-                ids.put(
-                    api.idPrefix,
-                    getKey<Int>(
-                        ACCOUNT_IDS,
-                        "${api.idPrefix}/${DataStoreHelper.currentAccount}",
-                        NONE_ID
-                    ) ?: NONE_ID
-                )
+                cachedAccounts[api.idPrefix] = accounts(api.idPrefix)
+                cachedAccountIds[api.idPrefix] = getKey<Int>(
+                    ACCOUNT_IDS,
+                    "${api.idPrefix}/${DataStoreHelper.currentAccount}",
+                    NONE_ID
+                ) ?: NONE_ID
             }
-            cachedAccounts = data
-            cachedAccountIds = ids
         }
 
         // I do not want to place this in the init block as JVM initialization order is weird, and it may cause exceptions
@@ -124,20 +130,6 @@ abstract class AccountManager {
             LoadResponse.aniListIdPrefix = aniListApi.idPrefix
             LoadResponse.simklIdPrefix = simklApi.idPrefix
         }
-
-        val subtitleProviders = arrayOf(
-            SubtitleRepo(openSubtitlesApi),
-            SubtitleRepo(addic7ed),
-            SubtitleRepo(subDlApi),
-            SubtitleRepo(subSourceApi)
-        )
-        val syncApis = arrayOf(
-            SyncRepo(malApi),
-            SyncRepo(kitsuApi),
-            SyncRepo(aniListApi),
-            SyncRepo(simklApi),
-            SyncRepo(localListApi)
-        )
 
         const val APP_STRING = "cloudstreamapp"
         const val APP_STRING_REPO = "cloudstreamrepo"
@@ -152,6 +144,7 @@ abstract class AccountManager {
         const val APP_STRING_SHARE = "csshare"
 
         fun secondsToReadable(seconds: Int, completedValue: String): String {
+            if (seconds < 0) return completedValue
             var secondsLong = seconds.toLong()
             val days = TimeUnit.SECONDS
                 .toDays(secondsLong)

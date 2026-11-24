@@ -82,12 +82,17 @@
             android:layout_width="30dp"
             android:layout_height="30dp">
     </ImageView>-->
-    <TextView android:id="@+id/text_quality" style="@style/TypeButton" />
+    <TextView
+        android:id="@+id/text_quality"
+        style="@style/TypeButton"
+        android:layout_gravity="top|start"
+        android:layout_margin="3dp" />
 
     <LinearLayout
         android:layout_width="wrap_content"
-        android:layout_height="match_parent"
-        android:layout_gravity="end"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_margin="3dp"
         android:orientation="vertical">
 
         <TextView

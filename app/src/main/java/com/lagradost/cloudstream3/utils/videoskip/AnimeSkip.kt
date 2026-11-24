@@ -24,6 +24,21 @@ import java.math.BigInteger
 import java.util.concurrent.ConcurrentHashMap
 import java.security.MessageDigest
 
+private fun escapeGraphQlString(input: String): String {
+    return buildString(input.length) {
+        for (ch in input) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+    }
+}
+
 class AnimeSkipAuth : AuthAPI() {
     override val name = "AnimeSkip"
     override val icon: Int = R.drawable.animeskip
@@ -98,9 +113,11 @@ class AnimeSkipAuth : AuthAPI() {
         val hash = md5(form.password ?: return null)
         val emailOrUserName = form.email ?: form.username ?: return null
 
+        val escapedUser = escapeGraphQlString(emailOrUserName)
+        val escapedHash = escapeGraphQlString(hash)
         val loginQuery = """
     {
-      login(usernameEmail: "$emailOrUserName", passwordHash: "$hash") {
+      login(usernameEmail: "$escapedUser", passwordHash: "$escapedHash") {
         authToken
         refreshToken
         account {
@@ -162,7 +179,7 @@ class AnimeSkipAuth : AuthAPI() {
 }
 
 class AnimeSkip : SkipAPI() {
-    override val name: String = "AniSkip"
+    override val name: String = "AnimeSkip"
     override val supportedTypes: Set<TvType> = setOf(TvType.Anime, TvType.OVA)
 
     val auth = PlainAuthRepo(animeSkipApi)
@@ -197,19 +214,19 @@ class AnimeSkip : SkipAPI() {
     @Serializable
     data class SearchShow(
         @JsonProperty("name") @SerialName("name") val name: String,
-        @JsonProperty("originalName") @SerialName("originalName") val originalName: String?,
-        @JsonProperty("seasonCount") @SerialName("seasonCount") val seasonCount: Long,
-        @JsonProperty("episodeCount") @SerialName("episodeCount") val episodeCount: Long,
-        @JsonProperty("baseDuration") @SerialName("baseDuration") val baseDuration: Double,
-        @JsonProperty("episodes") @SerialName("episodes") val episodes: List<Episode>,
+        @JsonProperty("originalName") @SerialName("originalName") val originalName: String? = null,
+        @JsonProperty("seasonCount") @SerialName("seasonCount") val seasonCount: Long = 0L,
+        @JsonProperty("episodeCount") @SerialName("episodeCount") val episodeCount: Long = 0L,
+        @JsonProperty("episodes") @SerialName("episodes") val episodes: List<Episode> = emptyList(),
     )
 
     @Serializable
     data class Episode(
-        @JsonProperty("number") @SerialName("number") val number: String?,
-        @JsonProperty("absoluteNumber") @SerialName("absoluteNumber") val absoluteNumber: String?,
-        @JsonProperty("season") @SerialName("season") val season: String?,
-        @JsonProperty("timestamps") @SerialName("timestamps") val timestamps: List<Timestamp>,
+        @JsonProperty("number") @SerialName("number") val number: String? = null,
+        @JsonProperty("absoluteNumber") @SerialName("absoluteNumber") val absoluteNumber: String? = null,
+        @JsonProperty("season") @SerialName("season") val season: String? = null,
+        @JsonProperty("baseDuration") @SerialName("baseDuration") val baseDuration: Double? = null,
+        @JsonProperty("timestamps") @SerialName("timestamps") val timestamps: List<Timestamp> = emptyList(),
     )
 
     @Serializable
@@ -242,8 +259,9 @@ class AnimeSkip : SkipAPI() {
             else -> return null
         }
 
+        val escapedName = escapeGraphQlString(data.name)
         val query = """{
-  searchShows(search: "${data.name}", limit: 1) {
+  searchShows(search: "$escapedName", limit: 1) {
     name
     originalName
     seasonCount
@@ -293,7 +311,7 @@ class AnimeSkip : SkipAPI() {
             val strip2 = stripName(data.japName)
 
             /** Match english name*/
-            val ascii3 = stripName(data.engName)
+            val ascii3 = asciiName(data.engName)
             (strip1 == strip2 && (strip1?.length ?: 0) > MIN_LENGTH) ||
                     (ascii2 == ascii3 && (ascii2?.length ?: 0) > MIN_LENGTH)
         } ?: return null

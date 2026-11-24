@@ -29,41 +29,64 @@ class DdosGuardKiller(private val alwaysBypass: Boolean) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response = runBlocking(Dispatchers.IO) {
         val request = chain.request()
-        if (alwaysBypass) return@runBlocking bypassDdosGuard(request)
+        if (alwaysBypass) return@runBlocking bypassDdosGuard(chain, request)
 
-        val response = chain.proceed(request)
+        val host = request.url.host
+        val cachedCookies = savedCookiesMap[host]
+        val initialRequest = if (!cachedCookies.isNullOrEmpty()) {
+            val headers = getHeaders(request.headers.toMap(), cachedCookies + request.cookies)
+            request.newBuilder().headers(headers).build()
+        } else {
+            request
+        }
+
+        val response = chain.proceed(initialRequest)
         return@runBlocking if (response.code == 403) {
             response.close()
-            bypassDdosGuard(request)
+            savedCookiesMap.remove(host)
+            bypassDdosGuard(chain, request)
         } else response
     }
 
-    private suspend fun bypassDdosGuard(request: Request): Response {
+    private suspend fun bypassDdosGuard(chain: Interceptor.Chain, request: Request): Response {
         val host = request.url.host
-        val lock = hostLocks.getOrPut(host) { Mutex() }
+        val lock = hostLocks.computeIfAbsent(host) { Mutex() }
 
         val cookies = lock.withLock {
             savedCookiesMap[host] ?: run {
                 val path = ddosBypassPath ?: bypassPathLock.withLock {
-                    ddosBypassPath ?: Regex("'(.*?)'").find(
-                        app.get(
-                            "https://check.ddos-guard.net/check.js"
-                        ).text
-                    )?.groupValues?.get(1)?.also { ddosBypassPath = it }
+                    ddosBypassPath ?: runCatching {
+                        Regex("'(.*?)'").find(
+                            app.get(
+                                "https://check.ddos-guard.net/check.js"
+                            ).text
+                        )?.groupValues?.getOrNull(1)?.also { ddosBypassPath = it }
+                    }.getOrNull()
                 }
 
-                val bypassUrl = request.url.scheme + "://" + host + (path ?: "")
-                Requests().get(bypassUrl).cookies.also { fetchedCookies ->
-                    savedCookiesMap[host] = fetchedCookies
+                val bypassCookies = if (path != null) {
+                    val bypassUrl = request.url.scheme + "://" + host + path
+                    runCatching {
+                        Requests().get(bypassUrl).cookies.also { fetchedCookies ->
+                            savedCookiesMap[host] = fetchedCookies
+                        }
+                    }.getOrNull() ?: emptyMap()
+                } else {
+                    emptyMap()
                 }
+                bypassCookies
             }
         }
 
         val headers = getHeaders(request.headers.toMap(), cookies + request.cookies)
-        return app.baseClient.newCall(
+        val res = chain.proceed(
             request.newBuilder()
                 .headers(headers)
                 .build()
-        ).await()
+        )
+        if (res.code == 403) {
+            savedCookiesMap.remove(host)
+        }
+        return res
     }
 }

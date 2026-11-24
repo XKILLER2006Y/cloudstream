@@ -328,9 +328,11 @@ object ResultFragment {
                     },
                     onError = { _, _ ->
                         // If the logo is broken or missing, force the title text and disable the toggle so they aren't stuck with a blank image
+                        val wasFocused = logoView.isFocused
                         logoView.isVisible = false
                         titleView.isVisible = true
                         titleView.setOnClickListener(null)
+                        if (wasFocused) titleView.requestFocus()
                     },
                     onCancel = {
                         // If we manually cancelled it (like when scrolling away), just do nothing

@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
 import android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
 import android.view.animation.AlphaAnimation
+import android.view.animation.AnimationSet
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.appcompat.widget.SearchView
@@ -28,6 +29,7 @@ import com.lagradost.cloudstream3.APIHolder.allProviders
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.openBrowser
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
+import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.SearchResponse
@@ -53,6 +55,7 @@ import com.lagradost.cloudstream3.utils.DataStoreHelper.currentAccount
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialog
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
+import com.lagradost.cloudstream3.utils.UIHelper.navigate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.concurrent.CopyOnWriteArrayList
@@ -95,6 +98,25 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
     private val libraryViewModel: LibraryViewModel by activityViewModels()
 
     private var toggleRandomButton = false
+    private var libraryHandler: Handler? = null
+    private var tabLayoutMediator: TabLayoutMediator? = null
+    private var tabSelectedListener: TabLayout.OnTabSelectedListener? = null
+    private var searchCallback: Runnable? = null
+
+    override fun onDestroyView() {
+        binding?.mainSearch?.removeCallbacks(searchCallback)
+        searchCallback = null
+        libraryHandler?.removeCallbacksAndMessages(null)
+        libraryHandler = null
+        tabSelectedListener?.let { listener ->
+            binding?.root?.findViewById<TabLayout>(R.id.library_tab_layout)
+                ?.removeOnTabSelectedListener(listener)
+        }
+        tabSelectedListener = null
+        tabLayoutMediator?.detach()
+        tabLayoutMediator = null
+        super.onDestroyView()
+    }
 
     override fun pickLayout(): Int? =
         if (isLayout(PHONE)) R.layout.fragment_library else R.layout.fragment_library_tv
@@ -114,7 +136,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
         }
         val position = libraryViewModel.currentPage.value ?: 0
         val pages = (libraryViewModel.pages.value as? Resource.Success)?.value ?: return
-        val hasItems = pages[position].items.isNotEmpty()
+        val hasItems = pages.getOrNull(position)?.items?.isNotEmpty() == true
         val isPhone = isLayout(PHONE)
 
         binding.libraryRandom.isVisible = isPhone && hasItems
@@ -136,6 +158,9 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
     ) {
         binding.sortFab.setOnClickListener(sortChangeClickListener)
         binding.librarySort.setOnClickListener(sortChangeClickListener)
+        binding.emptyExploreButton.setOnClickListener {
+            activity?.navigate(R.id.navigation_home)
+        }
 
         binding.libraryRoot.findViewById<TextView>(androidx.appcompat.R.id.search_src_text)
             ?.apply {
@@ -146,8 +171,8 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
                 }
             }
 
-        val searchCallback = Runnable {
-            val newText = binding.mainSearch.query.toString()
+        searchCallback = Runnable {
+            val newText = binding?.mainSearch?.query?.toString()
             libraryViewModel.sort(ListSorting.Query, newText)
         }
 
@@ -171,7 +196,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
 
                 // Delay the execution of the search operation by 1 second (adjust as needed)
                 // this prevents running search when the user is typing
-                binding.mainSearch.postDelayed(searchCallback, 1000)
+                searchCallback?.let { binding.mainSearch.postDelayed(it, 1000) }
 
                 return true
             }
@@ -333,6 +358,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
                 libraryLoadingOverlay.isVisible = true
                 libraryLoadingShimmer.startShimmer()
                 emptyListTextview.isVisible = false
+                emptyStateContainer.isVisible = false
             }
         }
 
@@ -345,16 +371,18 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
         }
 
         val handler = Handler(Looper.getMainLooper())
+        libraryHandler = handler
 
         observe(libraryViewModel.pages) { resource ->
             when (resource) {
                 is Resource.Success -> {
                     handler.removeCallbacks(startLoading)
+                    handler.removeCallbacks(stopLoading)
                     val pages = resource.value
                     val showNotice = pages.all { it.items.isEmpty() }
 
                     binding.apply {
-                        emptyListTextview.isVisible = showNotice
+                        emptyStateContainer.isVisible = showNotice
                         if (showNotice) {
                             if (libraryViewModel.availableApiNames.size > 1) {
                                 emptyListTextview.setText(R.string.empty_library_logged_in_message)
@@ -369,7 +397,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
                             )
                         })
                         //fix focus on the viewpager itself
-                        (viewpager.getChildAt(0) as RecyclerView).apply {
+                        (viewpager.getChildAt(0) as? RecyclerView)?.apply {
                             tag = "tv_no_focus_tag"
                             //isFocusable = false
                         }
@@ -390,7 +418,8 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
                             val randomClickListener = View.OnClickListener {
                                 val position = libraryViewModel.currentPage.value ?: 0
                                 val syncIdName = libraryViewModel.currentSyncApi?.syncIdName ?: return@OnClickListener
-                                pages[position].items.randomOrNull()?.let { item ->
+                                val currentPages = (libraryViewModel.pages.value as? Resource.Success)?.value ?: return@OnClickListener
+                                currentPages.getOrNull(position)?.items?.randomOrNull()?.let { item ->
                                     loadLibraryItem(syncIdName, item.syncId, item)
                                 }
                             }
@@ -425,19 +454,24 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
                                 startOffset = distance * 100L
                                 fillAfter = true
                             }
-                            viewpager.startAnimation(hideAnimation)
-                            viewpager.startAnimation(showAnimation)
+                            val animationSet = AnimationSet(false).apply {
+                                addAnimation(hideAnimation)
+                                addAnimation(showAnimation)
+                            }
+                            viewpager.startAnimation(animationSet)
                         }
 
                         val libraryTabLayout = binding.root.findViewById<TabLayout>(R.id.library_tab_layout)
                         if (libraryTabLayout != null) {
-                            TabLayoutMediator(
+                            tabSelectedListener?.let { libraryTabLayout.removeOnTabSelectedListener(it) }
+                            tabLayoutMediator?.detach()
+                            tabLayoutMediator = TabLayoutMediator(
                                 libraryTabLayout,
                                 viewpager,
                             ) { tab, position ->
                                 tab.text = pages.getOrNull(position)?.title?.asStringNull(context)
                                 tab.view.tag = "tv_no_focus_tag"
-                                tab.view.nextFocusDownId = R.id.search_result_root
+                                tab.view.nextFocusDownId = R.id.viewpager
 
                                 tab.view.setOnClickListener {
                                     val currentItem = binding.viewpager.currentItem
@@ -448,32 +482,41 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
                                 tab.view.setOnFocusChangeListener { _, _ ->
                                     binding.searchBar.setExpanded(true)
                                 }
-                            }.attach()
+                            }.also { it.attach() }
 
-                            libraryTabLayout.addOnTabSelectedListener(object :
-                                TabLayout.OnTabSelectedListener {
+                            val listener = object : TabLayout.OnTabSelectedListener {
                                 override fun onTabSelected(tab: TabLayout.Tab?) {
                                     libraryTabLayout.selectedTabPosition.let { page ->
-                                        libraryViewModel.switchPage(page)
+                                        if (page >= 0) {
+                                            libraryViewModel.switchPage(page)
+                                        }
                                     }
                                 }
 
                                 override fun onTabUnselected(tab: TabLayout.Tab?) = Unit
                                 override fun onTabReselected(tab: TabLayout.Tab?) = Unit
-                            })
+                            }
+                            tabSelectedListener = listener
+                            libraryTabLayout.addOnTabSelectedListener(listener)
                         }
                     }
                 }
 
                 is Resource.Loading -> {
+                    handler.removeCallbacks(stopLoading)
                     // Only start loading after 200ms to prevent loading cached lists
                     handler.postDelayed(startLoading, 200)
                 }
 
                 is Resource.Failure -> {
+                    handler.removeCallbacks(startLoading)
+                    handler.removeCallbacks(stopLoading)
                     stopLoading.run()
-                    // No user indication it failed :(
-                    // TODO
+                    activity?.let { act ->
+                        if (resource.errorString.isNotBlank()) {
+                            CommonActivity.showToast(act, resource.errorString)
+                        }
+                    }
                 }
             }
         }

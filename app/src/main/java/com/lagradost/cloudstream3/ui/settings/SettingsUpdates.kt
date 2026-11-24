@@ -64,8 +64,8 @@ class SettingsUpdates : BasePreferenceFragmentCompat() {
         val context = context ?: CloudStreamApp.context ?: return@getChooseFolderLauncher
         (path ?: uri.toString()).let {
             PreferenceManager.getDefaultSharedPreferences(context).edit {
-                putString(getString(R.string.backup_path_key), uri.toString())
-                putString(getString(R.string.backup_dir_key), it)
+                putString(context.getString(R.string.backup_path_key), uri.toString())
+                putString(context.getString(R.string.backup_dir_key), it)
             }
         }
     }
@@ -151,18 +151,32 @@ class SettingsUpdates : BasePreferenceFragmentCompat() {
             dialog.show()
 
             val logList = mutableListOf<String>()
-            try {
-                // https://developer.android.com/studio/command-line/logcat
-                val process = Runtime.getRuntime().exec("logcat -d")
-                val bufferedReader = BufferedReader(InputStreamReader(process.inputStream))
-                bufferedReader.lineSequence().forEach { logList.add(it) }
-            } catch (e: Exception) {
-                logError(e) // kinda ironic
-            }
-
-            val adapter = LogcatAdapter().apply { submitList(logList) }
+            val adapter = LogcatAdapter()
             binding.logcatRecyclerView.layoutManager = LinearLayoutManager(pref.context)
             binding.logcatRecyclerView.adapter = adapter
+
+            ioSafe {
+                val loaded = mutableListOf<String>()
+                var process: Process? = null
+                try {
+                    // https://developer.android.com/studio/command-line/logcat
+                    process = Runtime.getRuntime().exec("logcat -d")
+                    BufferedReader(InputStreamReader(process.inputStream)).use { bufferedReader ->
+                        bufferedReader.lineSequence().forEach { loaded.add(it) }
+                    }
+                } catch (e: Exception) {
+                    logError(e) // kinda ironic
+                } finally {
+                    safe { process?.errorStream?.close() }
+                    safe { process?.outputStream?.close() }
+                    process?.destroy()
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    logList.clear()
+                    logList.addAll(loaded)
+                    adapter.submitList(loaded.toList())
+                }
+            }
 
             binding.copyBtt.setOnClickListener {
                 clipboardHelper(txt("Logcat"), logList.joinToString("\n"))
@@ -170,26 +184,52 @@ class SettingsUpdates : BasePreferenceFragmentCompat() {
             }
 
             binding.clearBtt.setOnClickListener {
-                Runtime.getRuntime().exec("logcat -c")
+                ioSafe {
+                    var process: Process? = null
+                    try {
+                        process = Runtime.getRuntime().exec("logcat -c")
+                        process.waitFor()
+                    } catch (e: Exception) {
+                        logError(e)
+                    } finally {
+                        safe { process?.inputStream?.close() }
+                        safe { process?.errorStream?.close() }
+                        safe { process?.outputStream?.close() }
+                        process?.destroy()
+                    }
+                }
                 dialog.dismissSafe(activity)
             }
 
-            binding.saveBtt.setOnClickListener {
+            binding.saveBtt.setOnClickListener { view ->
                 val date = SimpleDateFormat("yyyy_MM_dd_HH_mm", Locale.getDefault()).format(Date(currentTimeMillis()))
-                var fileStream: OutputStream? = null
-                try {
-                    fileStream = VideoDownloadManager.setupStream(
-                        it.context,
-                        "logcat_${date}",
-                        null,
-                        "txt",
-                        false
-                    ).openNew()
-                    fileStream.writer().use { writer -> writer.write(logList.joinToString("\n")) }
-                    dialog.dismissSafe(activity)
-                } catch (t: Throwable) {
-                    logError(t)
-                    showToast(t.message)
+                val ctx = view.context.applicationContext ?: view.context
+                val logSnapshot = logList.joinToString("\n")
+                ioSafe {
+                    var saved = false
+                    try {
+                        val fileStream: OutputStream = VideoDownloadManager.setupStream(
+                            ctx,
+                            "logcat_${date}",
+                            null,
+                            "txt",
+                            false
+                        ).openNew()
+                        fileStream.use { stream ->
+                            stream.writer().use { writer -> writer.write(logSnapshot) }
+                        }
+                        saved = true
+                    } catch (t: Throwable) {
+                        logError(t)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            showToast(t.message)
+                        }
+                    }
+                    if (saved) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            dialog.dismissSafe(activity)
+                        }
+                    }
                 }
             }
 

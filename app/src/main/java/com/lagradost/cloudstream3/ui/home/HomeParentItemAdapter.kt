@@ -90,6 +90,11 @@ open class ParentItemAdapter(
             hasNext = item.hasNext
             submitList(item.list.list)
         }
+        if (isLayout(PHONE or EMULATOR)) {
+            binding.homeChildMoreInfo.setOnClickListener {
+                moreInfoClickCallback.invoke(item)
+            }
+        }
     }
 
     override fun onBindContent(
@@ -97,8 +102,8 @@ open class ParentItemAdapter(
         item: HomeViewModel.ExpandableHomepageList,
         position: Int
     ) {
-        val startFocus = if (isLayout(TV)) R.id.navigation_search else R.id.nav_rail_view
-        val endFocus = FOCUS_SELF
+        val startFocus = R.id.nav_rail_view
+        val endFocus = View.NO_ID
         val binding = holder.view
         if (binding !is HomepageParentBinding) return
         val info = item.list
@@ -113,6 +118,8 @@ open class ParentItemAdapter(
             val currentAdapter = homeChildRecyclerview.adapter as? HomeChildItemAdapter
             if (currentAdapter == null) {
                 homeChildRecyclerview.setRecycledViewPool(HomeChildItemAdapter.sharedPool)
+                homeChildRecyclerview.setHasFixedSize(true)
+                homeChildRecyclerview.setItemViewCacheSize(6)
                 homeChildRecyclerview.adapter = HomeChildItemAdapter(
                     id = id + position + 100,
                     clickCallback = clickCallback,
@@ -139,8 +146,9 @@ open class ParentItemAdapter(
                 nextLeft = startFocus,
                 nextRight = endFocus,
             )
-            val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(info.name)
-            homeChildMoreInfo.text = if (healthBadge.isNotBlank()) "${info.name} $healthBadge" else info.name
+            val detailedBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(info.name)
+            val healthBadge = if (detailedBadge.isNotBlank()) detailedBadge else com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(info.name)
+            homeChildMoreInfo.text = if (healthBadge.isNotBlank()) "${info.name}  $healthBadge" else info.name
             val isLiquid = PreferenceManager.getDefaultSharedPreferences(holder.itemView.context)
                 .getBoolean("ios_liquid_glass_ui_key", true)
             homeChildMoreInfo.setCompoundDrawablesRelativeWithIntrinsicBounds(
@@ -153,6 +161,7 @@ open class ParentItemAdapter(
                 null
             )
 
+            homeChildRecyclerview.clearOnScrollListeners()
             homeChildRecyclerview.addOnScrollListener(object :
                 RecyclerView.OnScrollListener() {
                 var expandCount = 0

@@ -43,15 +43,72 @@ class FcastManager {
             )
         }
 
+        val listener = DefaultDiscoveryListener()
+        discoveryListener = listener
         nsdManager?.discoverServices(
             serviceType,
             NsdManager.PROTOCOL_DNS_SD,
-            DefaultDiscoveryListener()
+            listener
         )
     }
 
+    private var discoveryListener: DefaultDiscoveryListener? = null
+
     fun stop() {
-        nsdManager?.unregisterService(registrationListenerTcp)
+        try {
+            nsdManager?.unregisterService(registrationListenerTcp)
+        } catch (_: Exception) {}
+        try {
+            discoveryListener?.let { nsdManager?.stopServiceDiscovery(it) }
+        } catch (_: Exception) {}
+        discoveryListener = null
+        synchronized(resolveQueue) {
+            resolveQueue.clear()
+            isResolving = false
+        }
+    }
+
+    private val resolveQueue = java.util.ArrayDeque<NsdServiceInfo>()
+    private var isResolving = false
+
+    private fun processNextResolve(tag: String) {
+        synchronized(resolveQueue) {
+            if (isResolving) return
+            val manager = nsdManager ?: return
+            while (true) {
+                val next = resolveQueue.pollFirst() ?: return
+                isResolving = true
+                try {
+                    @Suppress("DEPRECATION")
+                    manager.resolveService(next, object : ResolveListener {
+                        override fun onResolveFailed(serviceInfo: NsdServiceInfo?, errorCode: Int) {
+                            synchronized(resolveQueue) {
+                                isResolving = false
+                                processNextResolve(tag)
+                            }
+                        }
+
+                        override fun onServiceResolved(serviceInfo: NsdServiceInfo?) {
+                            if (serviceInfo != null) {
+                                synchronized(_currentDevices) {
+                                    _currentDevices.removeIf { it.rawName == serviceInfo.serviceName }
+                                    _currentDevices.add(PublicDeviceInfo(serviceInfo))
+                                }
+                                Log.d(tag, "Service found: ${serviceInfo.serviceName}, Net: ${serviceInfo.host?.hostAddress}")
+                            }
+                            synchronized(resolveQueue) {
+                                isResolving = false
+                                processNextResolve(tag)
+                            }
+                        }
+                    })
+                    return
+                } catch (e: Exception) {
+                    Log.e(tag, "Failed to initiate resolveService: ${e.message}")
+                    isResolving = false
+                }
+            }
+        }
     }
 
     inner class DefaultDiscoveryListener : NsdManager.DiscoveryListener {
@@ -111,27 +168,10 @@ class FcastManager {
                             override fun onServiceInfoCallbackUnregistered() {}
                         })
                 } else {
-                    @Suppress("DEPRECATION")
-                    nsdManager?.resolveService(serviceInfo, object : ResolveListener {
-                        override fun onResolveFailed(
-                            serviceInfo: NsdServiceInfo?,
-                            errorCode: Int
-                        ) {
-                        }
-
-                        override fun onServiceResolved(serviceInfo: NsdServiceInfo?) {
-                            if (serviceInfo == null) return
-
-                            synchronized(_currentDevices) {
-                                _currentDevices.add(PublicDeviceInfo(serviceInfo))
-                            }
-
-                            Log.d(
-                                tag,
-                                "Service found: ${serviceInfo.serviceName}, Net: ${serviceInfo.host.hostAddress}"
-                            )
-                        }
-                    })
+                    synchronized(resolveQueue) {
+                        resolveQueue.add(serviceInfo)
+                        processNextResolve(tag)
+                    }
                 }
             }
         }
@@ -153,7 +193,7 @@ class FcastManager {
     companion object {
         const val APP_PREFIX = "CloudStream"
         private val _currentDevices: MutableList<PublicDeviceInfo> = mutableListOf()
-        val currentDevices: List<PublicDeviceInfo> = _currentDevices
+        val currentDevices: List<PublicDeviceInfo> get() = synchronized(_currentDevices) { _currentDevices.toList() }
 
         class DefaultRegistrationListener : NsdManager.RegistrationListener {
             val tag = "DiscoveryService"
@@ -189,7 +229,7 @@ class PublicDeviceInfo(serviceInfo: NsdServiceInfo) {
         serviceInfo.hostAddresses.firstOrNull()?.hostAddress
     } else {
         @Suppress("DEPRECATION")
-        serviceInfo.host.hostAddress
+        serviceInfo.host?.hostAddress
     }
-    val name = rawName.replace("-", " ") + host?.let { " $it" }
+    val name = rawName.replace("-", " ") + (host?.let { " $it" } ?: "")
 }

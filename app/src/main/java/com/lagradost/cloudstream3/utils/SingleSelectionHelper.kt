@@ -120,6 +120,7 @@ object SingleSelectionHelper {
             binding.dragHandle.isVisible = true
             listView.isNestedScrollingEnabled = true
         }
+        GlassHelper.applyDialogBackdropBlur(dialog, 32)
 
         applyHolder.isVisible = realShowApply
         if (!realShowApply) {
@@ -230,7 +231,7 @@ object SingleSelectionHelper {
         dismissCallback: () -> Unit,
         callback: (List<Int>) -> Unit,
     ) {
-        if (this == null) return
+        if (this == null || isFinishing || isDestroyed) return
 
         val binding: BottomSelectionDialogBinding = BottomSelectionDialogBinding.inflate(
             LayoutInflater.from(this)
@@ -240,7 +241,6 @@ object SingleSelectionHelper {
                 .setView(binding.root)
 
         val dialog = builder.create()
-        dialog.show()
         showDialog(
             binding,
             dialog,
@@ -252,6 +252,7 @@ object SingleSelectionHelper {
             callback,
             dismissCallback
         )
+        dialog.show()
     }
 
     fun Activity?.showDialog(
@@ -262,7 +263,7 @@ object SingleSelectionHelper {
         dismissCallback: () -> Unit,
         callback: (Int) -> Unit,
     ) {
-        if (this == null) return
+        if (this == null || isFinishing || isDestroyed) return
 
         val binding: BottomSelectionDialogBinding = BottomSelectionDialogBinding.inflate(
             LayoutInflater.from(this)
@@ -272,8 +273,6 @@ object SingleSelectionHelper {
                 .setView(binding.root)
 
         val dialog = builder.create()
-        dialog.show()
-
 
         showDialog(
             binding,
@@ -286,6 +285,7 @@ object SingleSelectionHelper {
             { if (it.isNotEmpty()) callback.invoke(it.first()) },
             dismissCallback
         )
+        dialog.show()
     }
 
     /** Only for a low amount of items */
@@ -297,7 +297,7 @@ object SingleSelectionHelper {
         dismissCallback: () -> Unit,
         callback: (Int) -> Unit,
     ) {
-        if (this == null) return
+        if (this == null || isFinishing || isDestroyed) return
 
         val binding: BottomSelectionDialogBinding = BottomSelectionDialogBinding.inflate(
             LayoutInflater.from(this)
@@ -307,7 +307,6 @@ object SingleSelectionHelper {
             BottomSheetDialog(this)
         builder.setContentView(binding.root)
 
-        builder.show()
         showDialog(
             binding,
             builder,
@@ -319,6 +318,7 @@ object SingleSelectionHelper {
             { if (it.isNotEmpty()) callback.invoke(it.first()) },
             dismissCallback
         )
+        builder.show()
     }
 
     fun Activity.showBottomDialogInstant(
@@ -336,7 +336,6 @@ object SingleSelectionHelper {
 
         //builder.setContentView(R.layout.bottom_selection_dialog_direct)
         builder.setContentView(binding.root)
-        builder.show()
         showDialog(
             binding,
             builder,
@@ -349,6 +348,9 @@ object SingleSelectionHelper {
             dismissCallback = dismissCallback,
             itemLayout = R.layout.sort_bottom_single_choice_no_checkmark
         )
+        if (!isFinishing && !isDestroyed) {
+            builder.show()
+        }
         return builder
     }
 
@@ -359,6 +361,8 @@ object SingleSelectionHelper {
         dismissCallback: () -> Unit,
         callback: (String) -> Unit,
     ) {
+        if (isFinishing || isDestroyed) return
+
         val builder = BottomSheetDialog(this)
 
         val binding: BottomInputDialogBinding = BottomInputDialogBinding.inflate(
@@ -367,7 +371,6 @@ object SingleSelectionHelper {
 
         builder.setContentView(binding.root)
 
-        builder.show()
         showInputDialog(
             binding,
             builder,
@@ -377,6 +380,7 @@ object SingleSelectionHelper {
             callback,
             dismissCallback
         )
+        builder.show()
     }
 
     fun Activity.showBottomDialogText(
@@ -384,6 +388,8 @@ object SingleSelectionHelper {
         text: Spanned,
         dismissCallback: () -> Unit
     ) {
+        if (isFinishing || isDestroyed) return
+
         val binding = BottomTextDialogBinding.inflate(layoutInflater)
         val dialog = BottomSheetDialog(this)
 

@@ -147,6 +147,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
 
 /** This starts at 1 */
@@ -652,6 +654,10 @@ class ResultViewModel2 : ViewModel() {
                 val episodes =
                     allEpisodes[index] ?: return@mapNotNull null // this should never happened
 
+                if (episodes.isEmpty()) {
+                    return@mapNotNull null
+                }
+
                 // fast case
                 val EPISODE_RANGE_OVERLOAD = EPISODE_RANGE_SIZE + 10
                 if (episodes.size <= EPISODE_RANGE_OVERLOAD) {
@@ -662,10 +668,6 @@ class ResultViewModel2 : ViewModel() {
                             episodes.minOf { it.episode },
                             episodes.maxOf { it.episode })
                     )
-                }
-
-                if (episodes.isEmpty()) {
-                    return@mapNotNull null
                 }
 
                 val list = mutableListOf<EpisodeRange>()
@@ -1126,10 +1128,13 @@ class ResultViewModel2 : ViewModel() {
         }
 
         val activity = context?.getActivity() ?: (context as? Activity)
-        if (activity?.isFinishing == true || activity?.isDestroyed == true) return
+        if (activity == null || activity.isFinishing || activity.isDestroyed) {
+            checkDuplicatesCallback.invoke(true, emptyList())
+            return
+        }
 
         try {
-            val builder: AlertDialog.Builder = AlertDialog.Builder(context)
+            val builder: AlertDialog.Builder = AlertDialog.Builder(activity)
 
             val dialogClickListener =
                 DialogInterface.OnClickListener { _, which ->
@@ -1153,9 +1158,13 @@ class ResultViewModel2 : ViewModel() {
                 .setPositiveButton(R.string.duplicate_add, dialogClickListener)
                 .setNegativeButton(R.string.duplicate_cancel, dialogClickListener)
                 .setNeutralButton(replaceMessage, dialogClickListener)
+                .setOnCancelListener {
+                    checkDuplicatesCallback.invoke(false, emptyList())
+                }
                 .show().setDefaultFocus()
         } catch (e: Exception) {
             logError(e)
+            checkDuplicatesCallback.invoke(true, emptyList())
         }
     }
 
@@ -1247,6 +1256,8 @@ class ResultViewModel2 : ViewModel() {
         )
     }
 
+    private var currentInnerLinkJob: Job? = null
+
     private fun loadLinks(
         result: ResultEpisode,
         isVisible: Boolean,
@@ -1258,22 +1269,23 @@ class ResultViewModel2 : ViewModel() {
         currentLoadLinkJob?.cancel()
         currentLoadLinkJob = viewModelScope.launchSafe {
             ioWorkSafe {
-                val parentJob = this.coroutineContext.job
-                launch {
-                    val links = loadLinks(
+                val outerJob = this.coroutineContext.job
+                var latestLinks = LinkLoadingResult(emptyList(), emptyList(), hashMapOf())
+                val inner = launch {
+                    latestLinks = loadLinks(
                         result,
                         isVisible = isVisible,
                         sourceTypes = sourceTypes,
                         clearCache = clearCache,
                         isCasting = isCasting
                     )
-                    // Cancel child = skip link loading
-                    // Cancel parent = dismiss dialog
-                    if (parentJob.isCancelled) {
-                        return@launch
-                    }
-                    work(links)
                 }
+                currentInnerLinkJob = inner
+                inner.join()
+                if (outerJob.isCancelled) {
+                    return@ioWorkSafe
+                }
+                work(latestLinks)
             }
         }
     }
@@ -1321,8 +1333,8 @@ class ResultViewModel2 : ViewModel() {
     }
 
     fun skipLoading() {
-        currentLoadLinkJob?.cancelChildren()
-        currentLoadLinkJob = null
+        currentInnerLinkJob?.cancel()
+        currentInnerLinkJob = null
     }
 
     private suspend fun CoroutineScope.loadLinks(
@@ -1658,19 +1670,29 @@ class ResultViewModel2 : ViewModel() {
                 val editor = context?.let { it1 -> editor(it1, false) }
 
                 if (editor != null) {
-                    val (clickSeason, clickEpisode) = click.data.let {
-                        (it.season ?: 0) to it.episode
-                    }
+                    val clickSeason = click.data.seasonIndex ?: click.data.season ?: 0
+                    val clickEpisode = click.data.episode
                     val watchState =
                         if (getVideoWatchState(click.data.id) == VideoWatchState.Watched) VideoWatchState.None else VideoWatchState.Watched
-                    val seasons = getEpisodesIdsBySeason(clickSeason)
+                    val episodeIdsBySeason = currentEpisodes.entries
+                        .asSequence()
+                        .filter { entry ->
+                            entry.key.dubStatus == preferDubStatus &&
+                                (entry.key.season <= clickSeason) &&
+                                (clickSeason == 0 || entry.key.season != 0)
+                        }
+                        .flatMap { entry ->
+                            val matchingEps = if (entry.key.season == clickSeason) {
+                                entry.value.asSequence().filter { it.episode <= clickEpisode }
+                            } else {
+                                entry.value.asSequence()
+                            }
+                            matchingEps.map { it.id.toString() }
+                        }
+                        .toList()
+                        .toTypedArray()
 
-                    seasons.keys.forEach { currentSeason ->
-                        var episodeIds = seasons[currentSeason] ?: emptyArray()
-                        if (currentSeason == clickSeason) episodeIds =
-                            episodeIds.sliceArray(0 until clickEpisode)
-                        markEpisodes(editor, episodeIds, watchState)
-                    }
+                    markEpisodes(editor, episodeIdsBySeason, watchState)
                     editor.apply()
                     reloadEpisodes()
                 }
@@ -1737,6 +1759,10 @@ class ResultViewModel2 : ViewModel() {
         }
     }
 
+    private val metaMutex = Mutex()
+    private val responseSyncLock = Any()
+    private val responseMutateMutex = Mutex()
+
     private suspend fun applyMeta(
         resp: LoadResponse,
         meta: SyncAPI.SyncResult?,
@@ -1777,15 +1803,25 @@ class ResultViewModel2 : ViewModel() {
                     ?: realRecommendations
             }
 
-            for ((k, v) in syncs ?: emptyMap()) {
-                syncData[k] = v
+            synchronized(responseSyncLock) {
+                for ((k, v) in syncs ?: emptyMap()) {
+                    syncData[k] = v
+                }
+            }
+
+            val (initialMalId, initialAniListId) = synchronized(responseSyncLock) {
+                (if (this is AnimeLoadResponse) getMalId() else null) to
+                    (if (this is AnimeLoadResponse) getAniListId() else null)
             }
 
             runAllAsync(
                 {
                     if (this !is AnimeLoadResponse) return@runAllAsync
+                    val (hasAni, hasKitsu, hasMal) = synchronized(responseSyncLock) {
+                        Triple(getAniListId() != null, getKitsuId() != null, getMalId() != null)
+                    }
                     // already exist, no need to run getTracker
-                    if (this.getAniListId() != null && this.getKitsuId() != null && this.getMalId() != null) return@runAllAsync
+                    if (hasAni && hasKitsu && hasMal) return@runAllAsync
 
                     val res = APIHolder.getTracker(
                         listOfNotNull(
@@ -1811,67 +1847,76 @@ class ResultViewModel2 : ViewModel() {
                         AccountManager.kitsuApi.idPrefix to kitsuId
                     )
 
-                    if (ids.any { (id, new) ->
-                            val current = syncData[id]
-                            new != null && current != null && current != new
+                    synchronized(responseSyncLock) {
+                        if (ids.any { (id, new) ->
+                                val current = syncData[id]
+                                new != null && current != null && current != new
+                            }
+                        ) {
+                            // getTracker fucked up as it conflicts with current implementation
+                            return@synchronized
                         }
-                    ) {
-                        // getTracker fucked up as it conflicts with current implementation
-                        return@runAllAsync
-                    }
 
-                    // set all the new data, prioritise old correct data
-                    ids.forEach { (id, new) ->
-                        new?.let {
-                            syncData[id] = syncData[id] ?: it
+                        // set all the new data, prioritise old correct data
+                        ids.forEach { (id, new) ->
+                            new?.let {
+                                syncData[id] = syncData[id] ?: it
+                            }
                         }
-                    }
 
-                    // set posters, might fuck up due to headers idk
-                    posterUrl = posterUrl ?: res?.image
-                    backgroundPosterUrl = backgroundPosterUrl ?: res?.cover
-                    logoUrl = logoUrl
+                        // set posters, might fuck up due to headers idk
+                        posterUrl = posterUrl ?: res?.image
+                        backgroundPosterUrl = backgroundPosterUrl ?: res?.cover
+                        logoUrl = logoUrl
+                    }
                 },
                 {
                     if (meta == null) return@runAllAsync
-                    addTrailer(meta.trailers)
+                    responseMutateMutex.withLock {
+                        addTrailer(meta.trailers)
+                    }
                 }, {
                     if (this !is AnimeLoadResponse) return@runAllAsync
+                    val (malId, aniId) = synchronized(responseSyncLock) {
+                        (getMalId() ?: initialMalId) to (getAniListId() ?: initialAniListId)
+                    }
                     val map =
                         Kitsu.getEpisodesDetails(
-                            getMalId(),
-                            getAniListId(),
+                            malId,
+                            aniId,
                             isResponseRequired = false
                         )
                     if (map.isNullOrEmpty()) return@runAllAsync
-                    updateEpisodes = DubStatus.entries.map { dubStatus ->
-                        val current =
-                            this.episodes[dubStatus]?.mapIndexed { index, episode ->
-                                episode.apply {
-                                    this.episode = this.episode ?: (index + 1)
-                                }
-                            }?.sortedBy { it.episode ?: 0 }?.toMutableList()
-                        if (current.isNullOrEmpty()) return@map false
-                        val episodeNumbers = current.map { ep -> ep.episode!! }
-                        var updateCount = 0
-                        map.forEach { (episode, node) ->
-                            episodeNumbers.binarySearch(episode).let { index ->
-                                current.getOrNull(index)?.let { currentEp ->
-                                    current[index] = currentEp.apply {
-                                        updateCount++
-                                        this.description = this.description ?: node.description?.en
-                                        this.name = this.name ?: node.titles?.canonical
-                                        this.episode =
-                                            this.episode ?: node.num ?: episodeNumbers[index]
-                                        this.posterUrl =
-                                            this.posterUrl ?: node.thumbnail?.original?.url
+                    synchronized(responseSyncLock) {
+                        updateEpisodes = DubStatus.entries.map { dubStatus ->
+                            val current =
+                                this.episodes[dubStatus]?.mapIndexed { index, episode ->
+                                    episode.apply {
+                                        this.episode = this.episode ?: (index + 1)
+                                    }
+                                }?.sortedBy { it.episode ?: 0 }?.toMutableList()
+                            if (current.isNullOrEmpty()) return@map false
+                            val episodeNumbers = current.map { ep -> ep.episode!! }
+                            var updateCount = 0
+                            map.forEach { (episode, node) ->
+                                episodeNumbers.binarySearch(episode).let { index ->
+                                    current.getOrNull(index)?.let { currentEp ->
+                                        current[index] = currentEp.apply {
+                                            updateCount++
+                                            this.description = this.description ?: node.description?.en
+                                            this.name = this.name ?: node.titles?.canonical
+                                            this.episode =
+                                                this.episode ?: node.num ?: episodeNumbers[index]
+                                            this.posterUrl =
+                                                this.posterUrl ?: node.thumbnail?.original?.url
+                                        }
                                     }
                                 }
                             }
-                        }
-                        this.episodes[dubStatus] = current
-                        updateCount > 0
-                    }.any { it }
+                            this.episodes[dubStatus] = current
+                            updateCount > 0
+                        }.any { it }
+                    }
                 })
         }
         return out to updateEpisodes
@@ -1885,22 +1930,24 @@ class ResultViewModel2 : ViewModel() {
         }
         Log.i(TAG, "setMeta")
         viewModelScope.launchSafe {
-            currentMeta = meta
-            currentSync = syncs
-            val (value, updateEpisodes) = ioWork {
-                currentResponse?.let { resp ->
-                    return@ioWork applyMeta(resp, meta, syncs)
+            metaMutex.withLock {
+                currentMeta = meta
+                currentSync = syncs
+                val (value, updateEpisodes) = ioWork {
+                    currentResponse?.let { resp ->
+                        return@ioWork applyMeta(resp, meta, syncs)
+                    }
+                    return@ioWork null to null
                 }
-                return@ioWork null to null
-            }
 
-            postSuccessful(
-                value ?: return@launchSafe,
-                currentId ?: return@launchSafe,
-                currentRepo ?: return@launchSafe,
-                updateEpisodes ?: return@launchSafe,
-                false
-            )
+                postSuccessful(
+                    value ?: return@withLock,
+                    currentId ?: return@withLock,
+                    currentRepo ?: return@withLock,
+                    updateEpisodes ?: return@withLock,
+                    false
+                )
+            }
         }
     }
 
@@ -2028,6 +2075,7 @@ class ResultViewModel2 : ViewModel() {
             _movie.postValue(null)
         }
         postResume()
+        speculativePrewarmPrimaryEpisode()
     }
 
     private fun postSubscription(loadResponse: LoadResponse) {
@@ -2473,10 +2521,45 @@ class ResultViewModel2 : ViewModel() {
 
         postEpisodeRange(min, range, DataStoreHelper.resultsSortingMode)
         postResume()
+        speculativePrewarmPrimaryEpisode()
     }
 
     private fun postResume() {
         _resumeWatching.postValue(resume())
+    }
+
+    private var prewarmedTargetEpisodeId: Int? = null
+
+    fun speculativePrewarmPrimaryEpisode() {
+        val targetEp = resume()?.result
+            ?: (if (currentResponse?.isMovie() == true) getMovie() else currentEpisodes.values.flatten().firstOrNull())
+            ?: return
+
+        if (prewarmedTargetEpisodeId == targetEp.id) return
+        prewarmedTargetEpisodeId = targetEp.id
+
+        viewModelScope.launchSafe {
+            ioWorkSafe {
+                try {
+                    android.util.Log.d("OTTPreWarm", "Speculatively pre-warming primary stream for epId=${targetEp.id} name=${targetEp.name}")
+                    val generator = RepoLinkGenerator(listOf(targetEp))
+                    generator.generateLinks(
+                        clearCache = false,
+                        sourceTypes = LOADTYPE_INAPP,
+                        callback = { (link, _) ->
+                            if (link != null && link.url.isNotBlank()) {
+                                com.lagradost.cloudstream3.network.GhostScanner.probeLinkAsync(link)
+                            }
+                        },
+                        subtitleCallback = {},
+                        offset = 0,
+                        isCasting = false
+                    )
+                } catch (t: Throwable) {
+                    android.util.Log.d("OTTPreWarm", "Prewarm non-fatal error: ${t.message}")
+                }
+            }
+        }
     }
 
     private fun resume(): ResumeWatchingStatus? {
@@ -2509,22 +2592,25 @@ class ResultViewModel2 : ViewModel() {
         return ResumeWatchingStatus(progress = progress, isMovie = isMovie, result = episode)
     }
 
-    private fun loadTrailers(loadResponse: LoadResponse) = ioSafe {
+    private suspend fun LoadResponse.copyTrailersSnapshot(): List<TrailerData> =
+        responseMutateMutex.withLock { trailers.toList() }
+
+    private fun loadTrailers(trailersSnapshot: List<TrailerData>) = ioSafe {
         _trailers.postValue(
             getTrailers(
-                loadResponse,
+                trailersSnapshot,
                 3
             )
         ) // we dont want to fetch too many trailers
     }
 
     private suspend fun getTrailers(
-        loadResponse: LoadResponse,
+        trailers: List<TrailerData>,
         limit: Int = 0
     ): List<ExtractedTrailerData> =
         coroutineScope {
             val returnlist = ArrayList<ExtractedTrailerData>()
-            loadResponse.trailers.windowed(limit, limit, true).takeWhile { list ->
+            trailers.windowed(limit, limit, true).takeWhile { list ->
                 list.amap { trailerData ->
                     try {
                         val links = arrayListOf<Pair<ExtractorLink, String>>()
@@ -2559,6 +2645,8 @@ class ResultViewModel2 : ViewModel() {
                         } else {
                             links to subs
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Throwable) {
                         logError(e)
                         null
@@ -2606,8 +2694,11 @@ class ResultViewModel2 : ViewModel() {
                     val episode =
                         autostart.id?.let { id -> all.firstOrNull { it.id == id } }
                             ?: autostart.episode?.let { ep ->
-                                currentEpisodes[currentIndex]?.firstOrNull { it.episode == ep && it.season == autostart.episode }
-                                    ?: all.firstOrNull { it.episode == ep && it.season == autostart.episode }
+                                currentEpisodes[currentIndex]?.firstOrNull {
+                                    it.episode == ep && (autostart.season == null || it.season == autostart.season)
+                                } ?: all.firstOrNull {
+                                    it.episode == ep && (autostart.season == null || it.season == autostart.season)
+                                }
                             }
                             ?: return@launchSafe
                     handleAction(
@@ -2699,6 +2790,7 @@ class ResultViewModel2 : ViewModel() {
 
             preferDubStatus = dubStatus
             currentShowFillers = showFillers
+            prewarmedTargetEpisodeId = null
 
             // set api
             val api = APIHolder.getApiFromNameNull(apiName) ?: APIHolder.getApiFromUrlNull(url)
@@ -2741,7 +2833,9 @@ class ResultViewModel2 : ViewModel() {
                 is Resource.Success -> {
                     if (!isActive) return@ioSafe
                     val loadResponse = ioWork {
-                        applyMeta(data.value, currentMeta, currentSync).first
+                        metaMutex.withLock {
+                            applyMeta(data.value, currentMeta, currentSync).first
+                        }
                     }
                     if (!isActive) return@ioSafe
                     val mainId = loadResponse.getId()
@@ -2763,8 +2857,10 @@ class ResultViewModel2 : ViewModel() {
                             cacheTime = System.currentTimeMillis(),
                         )
                     )
-                    if (loadTrailers)
-                        loadTrailers(data.value)
+                    if (loadTrailers) {
+                        val trailersCopy = data.value.copyTrailersSnapshot()
+                        loadTrailers(trailersCopy)
+                    }
                     postSuccessful(
                         data.value,
                         mainId,

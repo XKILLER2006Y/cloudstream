@@ -31,8 +31,9 @@ object BiometricAuthenticator {
 
     private fun initializeBiometrics(activity: FragmentActivity) {
         val executor = ContextCompat.getMainExecutor(activity)
+        val actRef = java.lang.ref.WeakReference(activity)
 
-        biometricManager = BiometricManager.from(activity)
+        biometricManager = BiometricManager.from(activity.applicationContext)
 
         biometricPrompt = BiometricPrompt(
             activity,
@@ -45,7 +46,6 @@ object BiometricAuthenticator {
                     val cb = authCallback
                     clear()
                     cb?.onAuthenticationError()
-                        //activity.finish()
                 }
 
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -62,13 +62,17 @@ object BiometricAuthenticator {
                     if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
                         failedAttempts = 0
                         clear()
-                        activity.finish()
+                        actRef.get()?.finish()
                     }
                 }
             })
     }
 
     fun clear() {
+        try {
+            biometricPrompt?.cancelAuthentication()
+        } catch (_: Exception) {}
+        failedAttempts = 0
         biometricPrompt = null
         promptInfo = null
         authCallback = null
@@ -83,33 +87,28 @@ object BiometricAuthenticator {
         setDeviceCred: Boolean,
     ) {
         val description = activity.getString(R.string.biometric_prompt_description)
+        val builder = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(activity.getString(title))
+            .setDescription(description)
 
-        if (setDeviceCred) {
-            // For API level > 30, Newer API setAllowedAuthenticators is used
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-
-                val authFlag = DEVICE_CREDENTIAL or BIOMETRIC_WEAK or BIOMETRIC_STRONG
-                promptInfo = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle(activity.getString(title))
-                    .setDescription(description)
-                    .setAllowedAuthenticators(authFlag)
-                    .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val authFlag = if (setDeviceCred) {
+                DEVICE_CREDENTIAL or BIOMETRIC_WEAK or BIOMETRIC_STRONG
             } else {
-                // for apis < 30
-                promptInfo = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle(activity.getString(title))
-                    .setDescription(description)
-                    .setDeviceCredentialAllowed(true)
-                    .build()
+                BIOMETRIC_WEAK or BIOMETRIC_STRONG
+            }
+            builder.setAllowedAuthenticators(authFlag)
+            if (!setDeviceCred) {
+                builder.setNegativeButtonText(activity.getString(android.R.string.cancel))
             }
         } else {
-            // fallback for A12+ when both fingerprint & Face unlock is absent but PIN is set
-            promptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle(activity.getString(title))
-                .setDescription(description)
-                .setDeviceCredentialAllowed(true)
-                .build()
+            if (setDeviceCred) {
+                builder.setDeviceCredentialAllowed(true)
+            } else {
+                builder.setNegativeButtonText(activity.getString(android.R.string.cancel))
+            }
         }
+        promptInfo = builder.build()
     }
 
     private fun isBiometricHardWareAvailable(): Boolean {
@@ -126,8 +125,8 @@ object BiometricAuthenticator {
                     BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> result = false
                     BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> result = false
                     BiometricManager.BIOMETRIC_ERROR_NOT_ENABLED_FOR_APPS -> result = false
-                    BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> result = true
-                    BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED -> result = true
+                    BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> result = false
+                    BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED -> result = false
                     BiometricManager.BIOMETRIC_STATUS_UNKNOWN -> result = false
                 }
             }
@@ -141,8 +140,8 @@ object BiometricAuthenticator {
                     BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> result = false
                     BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> result = false
                     BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> result = false
-                    BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> result = true
-                    BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED -> result = true
+                    BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> result = false
+                    BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED -> result = false
                     BiometricManager.BIOMETRIC_STATUS_UNKNOWN -> result = false
                 }
             }
@@ -154,8 +153,8 @@ object BiometricAuthenticator {
                     BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> result = false
                     BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> result = false
                     BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> result = false
-                    BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> result = true
-                    BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED -> result = true
+                    BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> result = false
+                    BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED -> result = false
                     BiometricManager.BIOMETRIC_STATUS_UNKNOWN -> result = false
                 }
             }
@@ -172,21 +171,27 @@ object BiometricAuthenticator {
     }
 
     // function to start authentication in any fragment or activity
-    fun startBiometricAuthentication(activity: FragmentActivity, title: Int, setDeviceCred: Boolean) {
+    fun startBiometricAuthentication(
+        activity: FragmentActivity,
+        title: Int,
+        setDeviceCred: Boolean,
+        callback: BiometricCallback? = activity as? BiometricCallback
+    ) {
+        clear()
         initializeBiometrics(activity)
-        authCallback = activity as? BiometricCallback
+        authCallback = callback
         if (isBiometricHardWareAvailable()) {
-            authCallback = activity as? BiometricCallback
             authenticationDialog(activity, title, setDeviceCred)
             promptInfo?.let { biometricPrompt?.authenticate(it) }
         } else {
             if (deviceHasPasswordPinLock(activity)) {
-                authCallback = activity as? BiometricCallback
                 authenticationDialog(activity, R.string.password_pin_authentication_title, true)
                 promptInfo?.let { biometricPrompt?.authenticate(it) }
-
             } else {
+                val cb = authCallback
                 showToast(R.string.biometric_unsupported)
+                clear()
+                cb?.onAuthenticationError()
             }
         }
     }

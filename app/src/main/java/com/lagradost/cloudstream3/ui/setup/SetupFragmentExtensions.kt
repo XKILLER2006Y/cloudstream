@@ -33,14 +33,18 @@ class SetupFragmentExtensions : BaseFragment<FragmentSetupExtensionsBinding>(
         }
     }
 
+    private val repoListener: (Boolean) -> Unit = { success ->
+        setRepositories(success)
+    }
+
     override fun onResume() {
         super.onResume()
-        afterRepositoryLoadedEvent += ::setRepositories
+        afterRepositoryLoadedEvent += repoListener
     }
 
     override fun onStop() {
         super.onStop()
-        afterRepositoryLoadedEvent -= ::setRepositories
+        afterRepositoryLoadedEvent -= repoListener
     }
 
     override fun fixLayout(view: View) {

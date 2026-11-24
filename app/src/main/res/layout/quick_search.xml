@@ -46,10 +46,7 @@
                 android:imeOptions="actionSearch"
                 android:inputType="text"
 
-                android:nextFocusLeft="@id/search_filter"
-                android:nextFocusRight="@id/search_filter"
-
-                android:nextFocusDown="@id/search_autofit_results"
+                android:nextFocusDown="@id/quick_search_master_recycler"
                 android:paddingStart="-10dp"
                 app:closeIcon="@drawable/ic_baseline_close_24"
                 app:iconifiedByDefault="false"

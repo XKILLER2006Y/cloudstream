@@ -39,14 +39,15 @@ object ImageLoader {
     internal fun buildImageLoader(context: PlatformContext): ImageLoader {
         val isBrokenHardware = hasPotentialBrokenHardware()
         return ImageLoader.Builder(context)
-            .crossfade(200)
+            .crossfade(120)
             .allowHardware(SDK_INT >= 28 && !isBrokenHardware)
             .diskCachePolicy(CachePolicy.ENABLED)
             .networkCachePolicy(CachePolicy.ENABLED)
+            .memoryCachePolicy(CachePolicy.ENABLED)
             .memoryCache {
                 val isTv = com.lagradost.cloudstream3.ui.settings.Globals.isLayout(com.lagradost.cloudstream3.ui.settings.Globals.TV)
                 MemoryCache.Builder()
-                    .maxSizePercent(context, if (isTv) 0.15 else 0.25)
+                    .maxSizePercent(context, if (isTv) 0.20 else 0.30)
                     .strongReferencesEnabled(true)
                     .build()
             }

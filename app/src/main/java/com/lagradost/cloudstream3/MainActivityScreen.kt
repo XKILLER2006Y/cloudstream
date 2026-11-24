@@ -205,7 +205,7 @@ object MainActivityScreen : Screen {
                 title = stringResource(R.string.update_notification_downloading)
                 body = {
                     val total = state.total
-                    if (total != null) {
+                    if (total != null && total > 0L) {
                         val progress =
                             (state.progress.toFloat() / total.toFloat()).coerceIn(0.0f, 1.0f)
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {

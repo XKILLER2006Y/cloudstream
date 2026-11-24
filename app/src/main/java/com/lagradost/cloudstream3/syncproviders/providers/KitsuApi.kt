@@ -28,11 +28,13 @@ import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import kotlinx.coroutines.CancellationException
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 const val KITSU_MAX_SEARCH_LIMIT = 20
 
@@ -109,12 +111,13 @@ class KitsuApi: SyncAPI() {
         )
     }
 
-    override suspend fun refreshToken(token: AuthToken): AuthToken {
+    override suspend fun refreshToken(token: AuthToken): AuthToken? {
+        val refreshToken = token.refreshToken ?: return null
         val res = app.post(
             "$oauthUrl/token",
             data = mapOf(
                 "grant_type" to "refresh_token",
-                "refresh_token" to token.refreshToken!!
+                "refresh_token" to refreshToken
             ),
             interceptor = oauthFallbackInterceptor
         ).parsed<ResponseToken>()
@@ -149,13 +152,19 @@ class KitsuApi: SyncAPI() {
     override suspend fun search(auth: AuthData?, query: String): List<SyncSearchResult>? {
         val auth = auth?.token?.accessToken ?: return null
         val animeSelectedFields = arrayOf("titles","canonicalTitle","posterImage","episodeCount")
-        val url = "$apiUrl/anime?filter[text]=$query&page[limit]=$KITSU_MAX_SEARCH_LIMIT&fields[anime]=${animeSelectedFields.joinToString(",")}"
 
         val res = app.get(
-            url, headers = mapOf(
+            "$apiUrl/anime",
+            params = mapOf(
+                "filter[text]" to query,
+                "page[limit]" to KITSU_MAX_SEARCH_LIMIT.toString(),
+                "fields[anime]" to animeSelectedFields.joinToString(","),
+            ),
+            headers = mapOf(
                 "Authorization" to "Bearer $auth",
-            ), cacheTime = 0,
-            interceptor = apiFallbackInterceptor
+            ),
+            cacheTime = 0,
+            interceptor = apiFallbackInterceptor,
         ).parsed<KitsuResponse>()
 
         return res.data.map {
@@ -210,13 +219,22 @@ class KitsuApi: SyncAPI() {
             studio = null,
             genres = null,
             trailers = null,
-            startDate = LocalDate.parse(anime.startDate).toEpochDay(),
-            endDate = LocalDate.parse(anime.endDate).toEpochDay(),
+            startDate = parseDateToEpochSecond(anime.startDate),
+            endDate = parseDateToEpochSecond(anime.endDate),
             recommendations = null,
             nextSeason =null,
             prevSeason = null,
             actors = null,
         )
+    }
+
+    private fun parseDateToEpochSecond(date: String?): Long? {
+        if (date.isNullOrBlank()) return null
+        return try {
+            LocalDate.parse(date.trim()).toEpochDay() * 86400L
+        } catch (_: Exception) {
+            null
+        }
     }
 
     override suspend fun status(auth : AuthData?, id: String): AbstractSyncStatus? {
@@ -254,14 +272,21 @@ class KitsuApi: SyncAPI() {
 
     suspend fun getAnimeIdByTitle(title: String): String? {
         val animeSelectedFields = arrayOf("titles","canonicalTitle")
-        val url = "$apiUrl/anime?filter[text]=$title&page[limit]=$KITSU_MAX_SEARCH_LIMIT&fields[anime]=${animeSelectedFields.joinToString(",")}"
 
-        val res = app.get(url, interceptor = apiFallbackInterceptor).parsed<KitsuResponse>()
+        val res = app.get(
+            "$apiUrl/anime",
+            params = mapOf(
+                "filter[text]" to title,
+                "page[limit]" to KITSU_MAX_SEARCH_LIMIT.toString(),
+                "fields[anime]" to animeSelectedFields.joinToString(","),
+            ),
+            interceptor = apiFallbackInterceptor,
+        ).parsed<KitsuResponse>()
         return res.data.firstOrNull()?.id
     }
 
     override fun urlToId(url: String): String? =
-        Regex("""/anime/((.*)/|(.*))""").find(url)?.groupValues?.first()
+        Regex("""/anime/([^/?#]+)""").find(url)?.groupValues?.getOrNull(1)
 
     override suspend fun updateStatus(
         auth : AuthData?,
@@ -298,7 +323,7 @@ class KitsuApi: SyncAPI() {
                     interceptor = apiFallbackInterceptor
                 )
 
-                return res.isSuccessful
+                return res.okhttpResponse.use { it.isSuccessful }
             }
 
             return setScoreRequest(
@@ -310,13 +335,17 @@ class KitsuApi: SyncAPI() {
             )
         }
 
+        if (status == null || status == KitsuStatusType.None) {
+            return true
+        }
+
         val data = mapOf(
             "data" to mapOf(
                 "type" to "libraryEntries",
                 "attributes" to mapOf(
                     "ratingTwenty" to score,
                     "progress" to numWatchedEpisodes,
-                    "status" to if (status == null) null else kitsuStatusAsString[maxOf(0, status.value)],
+                    "status" to kitsuStatusAsString[maxOf(0, status.value)],
                 ),
                 "relationships" to mapOf(
                     "anime" to mapOf(
@@ -345,7 +374,7 @@ class KitsuApi: SyncAPI() {
             interceptor = apiFallbackInterceptor
         )
 
-        return res.isSuccessful
+        return res.okhttpResponse.use { it.isSuccessful }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -378,7 +407,7 @@ class KitsuApi: SyncAPI() {
             interceptor = apiFallbackInterceptor
         )
 
-        return res.isSuccessful
+        return res.okhttpResponse.use { it.isSuccessful }
     }
 
     private suspend fun getAnimeLibraryEntryId(auth: AuthData, id: Int): Int? {
@@ -398,7 +427,7 @@ class KitsuApi: SyncAPI() {
         val list = getKitsuAnimeListSmart(auth ?: return null)?.groupBy {
             convertToStatus(it.attributes.status ?: "").stringRes
         }?.mapValues { group ->
-            group.value.map { it.toLibraryItem() }
+            group.value.mapNotNull { it.toLibraryItem() }
         } ?: emptyMap()
 
         // To fill empty lists when Kitsu does not return them
@@ -442,8 +471,10 @@ class KitsuApi: SyncAPI() {
 
         while (true) {
             val data: KitsuResponse = getKitsuAnimeListSlice(token, url)
+            val includedById = data.included?.associateBy { it.id }.orEmpty()
             data.data.forEachIndexed { index, value ->
-                value.anime = data.included?.get(index)
+                val relId = value.relationships?.anime?.data?.id
+                value.anime = relId?.let { includedById[it] } ?: data.included?.getOrNull(index)
             }
 
             fullList.addAll(data.data)
@@ -478,7 +509,7 @@ class KitsuApi: SyncAPI() {
         @JsonProperty("relationships") @SerialName("relationships") val relationships: KitsuRelationships?,
         @JsonProperty("anime") @SerialName("anime") var anime: KitsuAnimeData?,
     ) {
-        fun toLibraryItem(): LibraryItem {
+        fun toLibraryItem(): LibraryItem? {
             val animeItem = this.anime
 
             val numEpisodes = animeItem?.attributes?.episodeCount
@@ -490,14 +521,14 @@ class KitsuApi: SyncAPI() {
             val canonicalTitle = animeItem?.attributes?.canonicalTitle
             val titles = animeItem?.attributes?.titles
 
-            val animeId = animeItem?.id
+            val animeId = animeItem?.id ?: return null
 
-            val synopsis: String? = animeItem?.attributes?.synopsis
+            val synopsis: String? = animeItem.attributes.synopsis
 
             return LibraryItem(
                 canonicalTitle ?: titles?.enJp ?: titles?.jaJp.orEmpty(),
                 "https://kitsu.app/anime/${animeId}/",
-                this.id,
+                animeId,
                 this.attributes.progress,
                 numEpisodes,
                 Score.from(this.attributes.ratingTwenty, 20),
@@ -567,8 +598,15 @@ class KitsuApi: SyncAPI() {
     )
 
     @Serializable
+    data class KitsuRelationshipData(
+        @JsonProperty("id") @SerialName("id") val id: String? = null,
+        @JsonProperty("type") @SerialName("type") val type: String? = null,
+    )
+
+    @Serializable
     data class KitsuRelationshipsAnime(
         @JsonProperty("links") @SerialName("links") val links: KitsuLinks?,
+        @JsonProperty("data") @SerialName("data") val data: KitsuRelationshipData? = null,
     )
 
     @Serializable
@@ -674,7 +712,7 @@ object Kitsu {
     }
 
     private val cache: MutableMap<Pair<String, String>, Map<Int, KitsuResponse.Node>> =
-        mutableMapOf()
+        ConcurrentHashMap()
 
     var isEnabled = true
 
@@ -688,6 +726,8 @@ object Kitsu {
             try {
                 val map = getKitsuEpisodesDetails(anilistId, "ANILIST_ANIME")
                 if (!map.isNullOrEmpty()) return map
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logError(e)
             }
@@ -696,6 +736,8 @@ object Kitsu {
             try {
                 val map = getKitsuEpisodesDetails(malId, "MYANIMELIST_ANIME")
                 if (!map.isNullOrEmpty()) return map
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logError(e)
             }

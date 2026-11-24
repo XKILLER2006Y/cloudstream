@@ -138,6 +138,8 @@ class QuickSearchFragment : BaseFragment<QuickSearchBinding>(
         clickCallback = null
     }
 
+    private var singleProviderExpandCount = 0
+
     fun search(context: Context?, query: String, isQuickSearch: Boolean): Boolean {
         val explicitProviders = providers
         val active = explicitProviders ?: run {
@@ -158,6 +160,7 @@ class QuickSearchFragment : BaseFragment<QuickSearchBinding>(
         }
         if (active.isEmpty()) return false
 
+        singleProviderExpandCount = 0
         searchViewModel.searchAndCancel(
             query = query,
             ignoreSettings = false,
@@ -193,8 +196,6 @@ class QuickSearchFragment : BaseFragment<QuickSearchBinding>(
 
             binding.quickSearchAutofitResults.addOnScrollListener(object :
                 RecyclerView.OnScrollListener() {
-                var expandCount = 0
-
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                     super.onScrollStateChanged(recyclerView, newState)
 
@@ -204,8 +205,8 @@ class QuickSearchFragment : BaseFragment<QuickSearchBinding>(
                     val count = adapter.itemCount
                     val currentHasNext = adapter.hasNext
 
-                    if (!recyclerView.isRecyclerScrollable() && currentHasNext && expandCount != count) {
-                        expandCount = count
+                    if (!recyclerView.isRecyclerScrollable() && currentHasNext && singleProviderExpandCount != count) {
+                        singleProviderExpandCount = count
                         ioSafe {
                             searchViewModel.expandAndReturn(firstProvider)
                         }

@@ -94,13 +94,13 @@
     <style name="ChipFilled" parent="@style/Widget.Material3.Chip.Filter">
         <item name="chipBackgroundColor">@color/chip_color</item>
         <item name="chipStrokeColor">@color/white_transparent_toggle</item>
-        <!--        <item name="chipStrokeColor">@color/transparent</item>-->
-        <item name="chipStrokeWidth">2dp</item>
-        <item name="textColor">@color/chip_color_text</item>
-        <item name="android:textColor">@color/chip_color_text</item>
-        <item name="checkedIconTint">@color/chip_color_text</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipCornerRadius">999dp</item>
+        <item name="textColor">#E6FFFFFF</item>
+        <item name="android:textColor">#E6FFFFFF</item>
+        <item name="checkedIconTint">#FFFFFF</item>
         <item name="fontFamily">@font/google_sans</item>
-        <item name="chipIconTint">@color/chip_color_text</item>
+        <item name="chipIconTint">#E6FFFFFF</item>
         <item name="android:fontFamily">@font/google_sans</item>
         <item name="android:tag">@string/tv_no_focus_tag</item>
         <item name="chipMinTouchTargetSize">0dp</item>
@@ -140,35 +140,54 @@
     </style>
 
     <style name="DubButton" parent="@style/SearchBox">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="textColor">#00E5FF</item>
+        <item name="android:textColor">#00E5FF</item>
+        <item name="android:textSize">9.5sp</item>
+        <item name="android:letterSpacing">0.03</item>
         <item name="android:text">@string/app_dubbed_text</item>
-        <!-- Background is set programmatically -->
-        <item name="textColor">?attr/primaryGrayBackground</item>
-        <item name="android:textColor">?attr/primaryGrayBackground</item>
     </style>
 
     <style name="SubButton" parent="@style/SearchBox">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="textColor">#FFFFFF</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">9.5sp</item>
+        <item name="android:letterSpacing">0.03</item>
         <item name="android:text">@string/app_subbed_text</item>
     </style>
     <style name="EpisodeTextButton" parent="@style/SearchBox">
         <item name="android:text">@string/episode_text</item>
     </style>
 
-    <!--<style name="RatingButton" parent="@style/SearchBox">
-        <item name="android:background">@drawable/rating_bg_color</item>
-        <item name="android:textColor">@color/ratingColor</item>
-    </style>-->
-
     <style name="RatingButton" parent="@style/SearchBox">
-        <item name="android:minWidth">48dp</item>
-        <item name="android:minHeight">48dp</item>
-        <item name="drawableTint">?attr/textColor</item>
-        <item name="drawableSize">10sp</item>
-
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="drawableTint">#FFC107</item>
+        <item name="drawableSize">11sp</item>
+        <item name="android:drawablePadding">3dp</item>
         <item name="drawableEndCompat">@drawable/kid_star_24px</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="textColor">#FFFFFF</item>
+        <item name="android:textSize">10.5sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
 
     <style name="TypeButton" parent="@style/SearchBox">
+        <item name="android:background">@drawable/bg_ott_badge_quality</item>
         <item name="android:layout_width">wrap_content</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="textColor">#FFFFFF</item>
+        <item name="android:textSize">9.5sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.05</item>
         <item name="android:text">@string/quality_hd</item>
     </style>
 
@@ -463,13 +482,13 @@
         <item name="android:windowBackground">?attr/primaryBlackBackground</item>
     </style>
 
-    <style name="AndroidSearchView" parent="AppSearchViewStyle">
+    <style name="AndroidSearchView" parent="@android:style/Widget.Material.SearchView">
         <item name="android:paddingStart">-10dp</item>
     </style>
 
-    <style name="AppSearchViewStyle" parent="Theme.MaterialComponents.NoActionBar">
-        <item name="android:searchIcon">@drawable/search_icon</item>
-        <item name="android:queryHint">@string/search_hint</item>
+    <style name="AppSearchViewStyle" parent="Widget.AppCompat.SearchView">
+        <item name="searchIcon">@drawable/search_icon</item>
+        <item name="queryHint">@string/search_hint</item>
         <item name="android:background">@color/transparent</item>
         <item name="android:fontFamily">@font/google_sans</item>
         <item name="closeIcon">@drawable/ic_baseline_close_24</item>
@@ -530,15 +549,17 @@
 
     <style name="ResultInfoText">
         <item name="android:layout_gravity">center_vertical</item>
-        <item name="textColor">?attr/white</item>
-
-        <item name="android:gravity">center</item>
+        <item name="android:fontFamily">@font/google_sans</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">#E6FFFFFF</item>
+        <item name="textColor">#E6FFFFFF</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:minHeight">24dp</item>
         <item name="android:minWidth">0dp</item>
-        <!--   <item name="android:paddingStart">5dp</item>
-           <item name="android:paddingEnd">5dp</item>-->
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
     </style>
 
     <style name="AppMaterialButtonStyle" parent="Widget.MaterialComponents.Button">
@@ -611,6 +632,21 @@
         <item name="android:windowMinWidthMinor">95%</item> <!-- 95% -->
     </style>
 
+    <style name="TvLeftDrawerAnimation" parent="@android:style/Animation">
+        <item name="android:windowEnterAnimation">@anim/slide_in_left</item>
+        <item name="android:windowExitAnimation">@anim/slide_out_left</item>
+    </style>
+
+    <style name="DialogTvLeftDrawer" parent="AlertDialogCustom">
+        <item name="android:windowAnimationStyle">@style/TvLeftDrawerAnimation</item>
+        <item name="android:windowBackground">?attr/primaryBlackBackground</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:statusBarColor">?attr/primaryBlackBackground</item>
+        <item name="android:navigationBarColor">?attr/primaryBlackBackground</item>
+    </style>
+
     <style name="AlertDialogCustomBlack" parent="Theme.AppCompat.Dialog.Alert">
         <item name="android:windowBackground">?attr/primaryBlackBackground</item>
         <item name="android:layout_width">match_parent</item>
@@ -675,21 +711,22 @@
 
     <style name="SearchBox">
         <item name="android:background">@drawable/bg_color_both</item>
-        <item name="android:minWidth">40dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:gravity">center</item>
-        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:paddingLeft">7dp</item>
-        <item name="android:paddingRight">7dp</item>
-        <item name="android:paddingTop">3dp</item>
-        <item name="android:paddingBottom">3dp</item>
+        <item name="android:paddingLeft">6dp</item>
+        <item name="android:paddingRight">6dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
         <item name="android:textSize">10sp</item>
-        <item name="textColor">?attr/textColor</item>
-        <item name="android:textColor">?attr/textColor</item>
+        <item name="textColor">#FFFFFF</item>
+        <item name="android:textColor">#FFFFFF</item>
         <item name="android:layout_marginLeft">1dp</item>
         <item name="android:layout_marginRight">1dp</item>
-        <item name="android:layout_marginTop">1dp</item>
+        <item name="android:layout_marginTop">1.5dp</item>
     </style>
 
     <style name="NiceButton">
@@ -803,9 +840,12 @@
 
     <style name="SmallBlackButton" parent="BlackButton">
         <item name="android:layout_height">24dp</item>
-        <item name="cornerRadius">12dp</item>
+        <item name="cornerRadius">4dp</item>
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:textSize">12sp</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">@font/google_sans</item>
+        <item name="android:letterSpacing">0.03</item>
         <item name="android:layout_marginStart">0dp</item>
         <item name="android:layout_marginEnd">0dp</item>
         <item name="android:stateListAnimator">@null</item>
@@ -1077,7 +1117,7 @@
         <item name="castBackground">@color/transparent
         </item> <!--CHECK bitDarkerGrayBackground darkBackground-->
         <item name="castProgressBarColor">?attr/colorPrimary</item>
-        <item name="castStopButtonDrawable">@drawable/cast_ic_mini_controller_stop</item>'
+        <item name="castStopButtonDrawable">@drawable/cast_ic_mini_controller_stop</item>
         <item name="castLargeStopButtonDrawable">@drawable/cast_ic_mini_controller_stop_large</item>
         <item name="castSkipPreviousButtonDrawable">@drawable/cast_ic_mini_controller_skip_prev
         </item>

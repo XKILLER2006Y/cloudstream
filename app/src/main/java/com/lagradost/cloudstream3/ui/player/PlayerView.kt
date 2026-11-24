@@ -15,6 +15,8 @@ import android.media.metrics.PlaybackErrorEvent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.text.format.DateUtils
 import android.util.AttributeSet
 import android.util.Log
@@ -311,7 +313,7 @@ class PlayerView @JvmOverloads constructor(
                     insets.left,
                     bar.paddingTop,
                     insets.right,
-                    insets.bottom
+                    insets.bottom + 6.toPx
                 )
             }
 
@@ -333,11 +335,25 @@ class PlayerView @JvmOverloads constructor(
                 previewFrameLayout?.isVisible = false
             }
 
+            var lastHapticScrubMs = 0L
+            fun triggerScrubHaptic(targetMs: Long) {
+                if (kotlin.math.abs(targetMs - lastHapticScrubMs) >= 10_000L) {
+                    lastHapticScrubMs = targetMs
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        try {
+                            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                            vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                        } catch (_: Throwable) {}
+                    }
+                }
+            }
+
             if (progressBar != null && previewImageView != null && previewFrameLayout != null && !isLayout(TV)) {
                 var resume = false
                 progressBar.addOnScrubListener(object : PreviewBar.OnScrubListener {
                     override fun onScrubStart(previewBar: PreviewBar?) {
                         isScrubbing = true
+                        lastHapticScrubMs = 0L
                         cancelAutoHide()
                         val cs3 = player as? CS3IPlayer ?: return
                         val hasPreview = cs3.hasPreview()
@@ -348,7 +364,9 @@ class PlayerView @JvmOverloads constructor(
                         if (hasPreview) subView?.isVisible = false
                     }
 
-                    override fun onScrubMove(previewBar: PreviewBar?, progress: Int, fromUser: Boolean) {}
+                    override fun onScrubMove(previewBar: PreviewBar?, progress: Int, fromUser: Boolean) {
+                        triggerScrubHaptic(progress.toLong())
+                    }
 
                     override fun onScrubStop(previewBar: PreviewBar?) {
                         isScrubbing = false
@@ -388,9 +406,12 @@ class PlayerView @JvmOverloads constructor(
                 ?.addListener(object : TimeBar.OnScrubListener {
                     override fun onScrubStart(timeBar: TimeBar, position: Long) {
                         isScrubbing = true
+                        lastHapticScrubMs = position
                         cancelAutoHide()
                     }
-                    override fun onScrubMove(timeBar: TimeBar, position: Long) = Unit
+                    override fun onScrubMove(timeBar: TimeBar, position: Long) {
+                        triggerScrubHaptic(position)
+                    }
                     override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
                         isScrubbing = false
                         scheduleAutoHide()
@@ -474,9 +495,15 @@ class PlayerView @JvmOverloads constructor(
     /** Lifecycle delegation */
 
     var fullscreenNotch: Boolean = true // TODO SETTING
+    private var preFullscreenOrientation: Int? = null
+    private var preFullscreenConfigOrientation: Int? = null
 
     fun enterFullscreen(updateOrientation: () -> Unit = {}) {
         val activity = context as? Activity
+        if (preFullscreenOrientation == null) {
+            preFullscreenOrientation = activity?.requestedOrientation
+            preFullscreenConfigOrientation = activity?.resources?.configuration?.orientation
+        }
         if (isFullScreen) {
             activity?.hideSystemUI()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && fullscreenNotch) {
@@ -492,7 +519,28 @@ class PlayerView @JvmOverloads constructor(
     fun exitFullscreen() {
         val activity = context as? Activity
         gestureHelper.resetZoomToDefault()
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
+        val savedRequested = preFullscreenOrientation
+        val savedConfig = preFullscreenConfigOrientation
+        preFullscreenOrientation = null
+        preFullscreenConfigOrientation = null
+        if (activity != null) {
+            val restoreTarget = savedRequested ?: ActivityInfo.SCREEN_ORIENTATION_USER
+            if (isLayout(PHONE) &&
+                savedConfig == android.content.res.Configuration.ORIENTATION_PORTRAIT &&
+                (restoreTarget == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED ||
+                    restoreTarget == ActivityInfo.SCREEN_ORIENTATION_USER)
+            ) {
+                // Snap phone layout cleanly back to portrait, then release back to user orientation
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                activity.window?.decorView?.postDelayed({
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        activity.requestedOrientation = restoreTarget
+                    }
+                }, 350L)
+            } else {
+                activity.requestedOrientation = restoreTarget
+            }
+        }
         // Simply resets brightness and notch settings that might have been overridden.
         val lp = activity?.window?.attributes
         lp?.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -561,6 +609,15 @@ class PlayerView @JvmOverloads constructor(
             if (isInPictureInPictureMode) {
                 // Hide the full-screen UI (controls, etc.) while in picture-in-picture mode.
                 piphide?.isVisible = false
+                subView?.let { sv ->
+                    sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.65f)
+                    sv.translationY = 0f
+                    sv.setPadding(sv.paddingLeft, 0, sv.paddingRight, sv.paddingBottom)
+                }
+                pipReceiver?.let {
+                    safe { activity?.unregisterReceiver(it) }
+                    pipReceiver = null
+                }
                 pipReceiver = object : BroadcastReceiver() {
                     override fun onReceive(context: Context, intent: Intent) {
                         if (ACTION_MEDIA_CONTROL != intent.action) return
@@ -571,7 +628,7 @@ class PlayerView @JvmOverloads constructor(
                 }
                 val filter = IntentFilter().apply { addAction(ACTION_MEDIA_CONTROL) }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    activity?.registerReceiver(pipReceiver, filter, Context.RECEIVER_EXPORTED)
+                    activity?.registerReceiver(pipReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
                 } else {
                     @SuppressLint("UnspecifiedRegisterReceiverFlag")
                     activity?.registerReceiver(pipReceiver, filter)
@@ -582,6 +639,7 @@ class PlayerView @JvmOverloads constructor(
             } else {
                 // Restore the full-screen UI.
                 piphide?.isVisible = true
+                (player as? CS3IPlayer)?.applySubStyle(CustomDecoder.style)
                 callbacks?.exitedPipMode()
                 pipReceiver?.let {
                     // Prevents java.lang.IllegalArgumentException: Receiver not registered

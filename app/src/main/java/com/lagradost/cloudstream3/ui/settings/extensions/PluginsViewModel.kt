@@ -37,19 +37,18 @@ class PluginsViewModel : ViewModel() {
     private var plugins: List<PluginViewData> = emptyList()
         set(value) {
             // Also set all the plugin languages for easier filtering
-            value.map { pluginViewData ->
+            val newLanguages = value.mapTo(linkedSetOf()) { pluginViewData ->
                 val language = pluginViewData.pluginWrapper.plugin.language?.lowercase()
-                pluginLanguages.add(
-                    when {
-                        language.isNullOrBlank() -> "none"
-                        else -> language.lowercase()
-                    }
-                )
-                // not sorting as most likely this is a language tag instead of name
+                when {
+                    language.isNullOrBlank() -> "none"
+                    else -> language
+                }
             }
+            pluginLanguages = newLanguages
             field = value
         }
-    var pluginLanguages = mutableSetOf<String>() // set to avoid duplicates
+    @Volatile
+    var pluginLanguages: Set<String> = emptySet() // immutable snapshot reference to avoid concurrent mutation
 
     /** filteredPlugins is a subset of plugins following the current search query and tv type selection */
     private var _filteredPlugins = MutableLiveData<PluginViewDataUpdate>()
@@ -60,8 +59,18 @@ class PluginsViewModel : ViewModel() {
     private var currentQuery: String? = null
 
     companion object {
-        private val repositoryCache: MutableMap<String, List<PluginWrapper>> = mutableMapOf()
+        private const val CACHE_TTL_MS = 5 * 60 * 1000L
+        private val repositoryCache: MutableMap<String, Pair<Long, List<PluginWrapper>>> =
+            java.util.concurrent.ConcurrentHashMap()
         const val TAG = "PLG"
+
+        fun invalidateCache(repositoryUrl: String? = null) {
+            if (repositoryUrl != null) {
+                repositoryCache.remove(repositoryUrl)
+            } else {
+                repositoryCache.clear()
+            }
+        }
 
         private fun isDownloaded(
             context: Context,
@@ -76,14 +85,20 @@ class PluginsViewModel : ViewModel() {
             canUseCache: Boolean = true
         ): List<PluginWrapper> {
             Log.i(TAG, "getPlugins = $repository")
-            if (canUseCache && repositoryCache.containsKey(repository.url)) {
-                repositoryCache[repository.url]?.let {
-                    return it
+            if (canUseCache) {
+                val cached = repositoryCache[repository.url]
+                if (cached != null) {
+                    val (timestampMs, plugins) = cached
+                    if (System.currentTimeMillis() - timestampMs < CACHE_TTL_MS) {
+                        return plugins
+                    }
+                    repositoryCache.remove(repository.url, cached)
                 }
             }
 
             return RepositoryManager.getRepoPlugins(repository)
-                ?.also { repositoryCache[repository.url] = it } ?: emptyList()
+                ?.also { repositoryCache[repository.url] = System.currentTimeMillis() to it }
+                ?: emptyList()
         }
 
         /**
@@ -235,10 +250,11 @@ class PluginsViewModel : ViewModel() {
     private fun List<PluginViewData>.filterLang(): List<PluginViewData> {
         if (selectedLanguages.isEmpty()) return this // do not filter
         return this.filter {
-            if (it.pluginWrapper.plugin.language == null) {
+            val lang = it.pluginWrapper.plugin.language
+            if (lang.isNullOrBlank()) {
                 return@filter selectedLanguages.contains("none")
             }
-            selectedLanguages.contains(it.pluginWrapper.plugin.language.lowercase())
+            selectedLanguages.contains(lang.lowercase())
         }
     }
 

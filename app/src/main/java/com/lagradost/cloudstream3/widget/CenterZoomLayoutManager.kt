@@ -33,6 +33,7 @@ class CenterZoomLayoutManager : LinearLayoutManager {
         val midpoint = width / 2f
         val d0 = 0f
         val d1 = mShrinkDistance * midpoint
+        if (d1 <= 0f) return
         val s0 = 1f
         val s1 = 1f - mShrinkAmount
 

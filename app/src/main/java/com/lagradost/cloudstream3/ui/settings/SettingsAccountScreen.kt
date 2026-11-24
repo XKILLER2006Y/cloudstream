@@ -51,20 +51,23 @@ object SettingsAccountScreen : SearchableSettings, BiometricAuthenticator.Biomet
         SubtitleRepo(subDlApi),
         PlainAuthRepo(animeSkipApi),
     )
+    private var pendingBiometricTarget: Boolean? = null
+
     private fun updateAuthPreference(context: Context, enabled: Boolean) {
         val settings = AppSettings(context)
         settings.security.biometrics.set(enabled)
     }
 
     override fun onAuthenticationError() {
-        val context = activity ?: return
-        updateAuthPreference(context, !isAuthEnabled(context))
+        pendingBiometricTarget = null
     }
 
     override fun onAuthenticationSuccess() {
         val context = activity ?: return
+        val enabled = pendingBiometricTarget ?: isAuthEnabled(context)
+        pendingBiometricTarget = null
 
-        if (isAuthEnabled(context)) {
+        if (enabled) {
             updateAuthPreference(context, true)
             BackupUtils.backup(context)
             context.showBottomDialogText(
@@ -90,6 +93,13 @@ object SettingsAccountScreen : SearchableSettings, BiometricAuthenticator.Biomet
             } catch (_ : Throwable) {
                 // e.g preview
                 false
+            }
+        }
+
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose {
+                pendingBiometricTarget = null
+                BiometricAuthenticator.clear()
             }
         }
 
@@ -130,21 +140,25 @@ object SettingsAccountScreen : SearchableSettings, BiometricAuthenticator.Biomet
                         title = stringResource(R.string.biometric_setting),
                         subtitle = stringResource(R.string.biometric_setting_summary),
                         icon = painterResource(R.drawable.ic_fingerprint),
-                        onValueChanged = { _ ->
+                        onValueChanged = { newValue ->
                             val activity =
                                 activity as? FragmentActivity ?: return@SwitchPreference false
 
                             if (deviceHasPasswordPinLock(activity)) {
-                                startBiometricAuthentication(
-                                    activity, R.string.biometric_authentication_title, false
-                                )
-                                promptInfo?.let {
-                                    authCallback = this
-                                    biometricPrompt?.authenticate(it)
+                                pendingBiometricTarget = newValue
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                    startBiometricAuthentication(
+                                        activity,
+                                        R.string.biometric_authentication_title,
+                                        false,
+                                        callback = this@SettingsAccountScreen
+                                    )
                                 }
+                            } else {
+                                updateAuthPreference(activity, false)
                             }
 
-                            return@SwitchPreference true
+                            return@SwitchPreference false
                         })
                 )
             )

@@ -43,6 +43,7 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.button.MaterialButton
 import com.lagradost.cloudstream3.CommonActivity.keyEventListener
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.databinding.FragmentPlayerBinding
@@ -140,6 +141,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     private var isShowingEpisodeOverlay: Boolean = false
     private var previousPlayStatus: Boolean = false
     private var pausedForEpisodesOverlay: Boolean = false
+    private var lastExitBackPressMs: Long = 0L
 
     override fun fixLayout(view: View) = Unit
 
@@ -256,6 +258,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     override fun onDestroyView() {
+        playerHostView?.exitFullscreen()
         playerBinding?.playerHolder?.removeCallbacks(updateUIVisibilityRunnable)
         AutoFrameRateHelper.resetFrameRate(activity)
         playerHostView?.releaseOverlayLayoutListener()
@@ -375,7 +378,16 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 downloadBothHeader.startAnimation(fadeAnimation)
             }
 
-            bottomPlayerBar.startAnimation(fadeAnimation)
+            if (GlassHelper.isLiquidGlassEnabled(bottomPlayerBar.context)) {
+                bottomPlayerBar.animate()
+                    .alpha(if (isShowing) 1f else 0f)
+                    .scaleX(if (isShowing) 1f else 0.95f)
+                    .scaleY(if (isShowing) 1f else 0.95f)
+                    .setDuration(200)
+                    .start()
+            } else {
+                bottomPlayerBar.startAnimation(fadeAnimation)
+            }
             playerOpenSource.startAnimation(fadeAnimation)
             playerTopHolder.startAnimation(fadeAnimation)
         }
@@ -497,6 +509,22 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 // netflix capture back and hide ~monke
                 onClickChange()
             } else {
+                val confirmExit = context?.let {
+                    PreferenceManager.getDefaultSharedPreferences(it)
+                        .getBoolean(getString(R.string.player_exit_confirmation_key), false)
+                } == true
+                if (confirmExit) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastExitBackPressMs > 2_000L) {
+                        lastExitBackPressMs = now
+                        CommonActivity.showToast(
+                            R.string.player_exit_press_again_toast,
+                            Toast.LENGTH_SHORT
+                        )
+                        return@attachBackPressedCallback
+                    }
+                    lastExitBackPressMs = 0L
+                }
                 activity?.popCurrentPage("FullScreenPlayer")
             }
         }
@@ -510,9 +538,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     override fun onDestroy() {
-        if (activity?.isFinishing == true) {
-            cancelActiveSleepTimer()
-        }
+        cancelActiveSleepTimer()
         playerHostView?.exitFullscreen()
         super.onDestroy()
     }
@@ -817,15 +843,15 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     private fun startSleepTimer(activity: Activity, delayMs: Long, name: String) {
         sleepTimerJob?.cancel()
         sleepTimerEndTime = System.currentTimeMillis() + delayMs
-        sleepTimerJob = activity.main {
+        sleepTimerJob = main {
             delay(delayMs)
             player.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.UI)
             sleepTimerType = 0
             sleepTimerJob = null
             sleepTimerEndTime = 0L
-            CommonActivity.showToast(activity, R.string.sleep_timer_off, Toast.LENGTH_SHORT)
+            CommonActivity.showToast(R.string.sleep_timer_off, Toast.LENGTH_SHORT)
         }
-        CommonActivity.showToast(activity, activity.getString(R.string.sleep_timer_set, name), Toast.LENGTH_SHORT)
+        CommonActivity.showToast(txt(R.string.sleep_timer_set, name), Toast.LENGTH_SHORT)
     }
 
     // getColorStateList(index) on a TypedArray built from a raw intArrayOf(...) can't be
@@ -895,12 +921,12 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 val ta = ctx.obtainStyledAttributes(
                     styleAttr,
                     intArrayOf(
-                        com.google.android.material.R.attr.backgroundTint,
                         android.R.attr.textColor,
+                        com.google.android.material.R.attr.backgroundTint,
                     )
                 )
-                btn.backgroundTintList = ta.getColorStateList(0)
-                ta.getColorStateList(1)?.let { btn.setTextColor(it) }
+                ta.getColorStateList(0)?.let { btn.setTextColor(it) }
+                btn.backgroundTintList = ta.getColorStateList(1)
                 ta.recycle()
             }
             updateCurrentLabel()
@@ -921,12 +947,12 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 val ta = ctx.obtainStyledAttributes(
                     if (isActive) R.style.WhiteButton else R.style.BlackButton,
                     intArrayOf(
-                        com.google.android.material.R.attr.backgroundTint,
                         android.R.attr.textColor,
+                        com.google.android.material.R.attr.backgroundTint,
                     )
                 )
-                btn.backgroundTintList = ta.getColorStateList(0)
-                ta.getColorStateList(1)?.let { btn.setTextColor(it) }
+                ta.getColorStateList(0)?.let { btn.setTextColor(it) }
+                btn.backgroundTintList = ta.getColorStateList(1)
                 ta.recycle()
             }
         }
@@ -1048,9 +1074,15 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         }
 
         // ── Dialog lifecycle ───────────────────────────────────────────────
+        var applied = false
         val dialog = AlertDialog.Builder(act, R.style.AlertDialogCustom)
             .setView(binding.root)
             .setOnDismissListener {
+                if (!applied) {
+                    compressor.enabled = snap.enabled
+                    compressor.threshold = snap.threshold
+                    compressor.makeupGain = snap.makeupGain
+                }
                 activity?.hideSystemUI()
                 selectCompressorDialog = null
             }
@@ -1058,6 +1090,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         selectCompressorDialog = dialog
 
         binding.applyBtt.setOnClickListener {
+            applied = true
             saveCompressorSettings(compressor)
             dialog.dismiss()
         }
@@ -1772,7 +1805,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 }
             }
         }
-        iterate(playerLockHolder.parent as LinearLayout)
+        (playerLockHolder.parent as? LinearLayout)?.let { iterate(it) }
     }
 
     override fun playerDimensionsLoaded(width: Int, height: Int) {
@@ -1815,7 +1848,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             showEpisodesOverlay()
             isShowingEpisodeOverlay = true
             animateEpisodesOverlay(true)
-        } else if (isShowingEpisodeOverlay) {
+        } else if (!show && isShowingEpisodeOverlay) {
             if (pausedForEpisodesOverlay && previousPlayStatus) {
                 player.handleEvent(CSPlayerEvent.Play)
             }

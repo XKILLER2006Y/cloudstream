@@ -519,7 +519,7 @@ https://developer.android.com/design/ui/tv/samples/jet-fit
                         style="@style/ResultSmallButtonTV"
                         android:focusable="true"
                         android:nextFocusRight="@id/redirect_to_episodes"
-                        android:nextFocusUp="@id/result_episodes_show_button"
+                        android:nextFocusUp="@id/result_title"
                         android:nextFocusDown="@id/result_description"
                         android:tag="@string/tv_no_focus_tag"
                         app:icon="@drawable/ic_baseline_sort_24"
@@ -529,6 +529,20 @@ https://developer.android.com/design/ui/tv/samples/jet-fit
                         android:id="@+id/result_episodes_show_text"
                         style="@style/ResultMarqueeButtonText"
                         android:text="@string/episodes" />
+
+                    <View
+                        android:id="@+id/redirect_to_episodes"
+                        android:layout_width="1dp"
+                        android:layout_height="1dp"
+                        android:focusable="true"
+                        android:focusableInTouchMode="true" />
+
+                    <View
+                        android:id="@+id/redirect_to_play"
+                        android:layout_width="1dp"
+                        android:layout_height="1dp"
+                        android:focusable="true"
+                        android:focusableInTouchMode="true" />
 
                 </LinearLayout>
             </LinearLayout>
@@ -546,9 +560,6 @@ https://developer.android.com/design/ui/tv/samples/jet-fit
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:orientation="vertical"
-                    app:layout_constraintBottom_toBottomOf="parent"
-                    app:layout_constraintEnd_toEndOf="parent"
-                    app:layout_constraintStart_toEndOf="@+id/linearLayout2"
                     app:layout_constraintTop_toTopOf="parent"
                     tools:ignore="UselessParent">
 
@@ -584,7 +595,10 @@ https://developer.android.com/design/ui/tv/samples/jet-fit
                         <TextView
                             android:id="@+id/result_meta_rating"
                             style="@style/ResultInfoText"
-                            tools:text="Rated: 8.5/10.0" />
+                            app:drawableStartCompat="@drawable/kid_star_24px"
+                            app:drawableTint="#FFC107"
+                            android:drawablePadding="4dp"
+                            tools:text="8.5/10.0" />
 
                         <TextView
                             android:id="@+id/result_meta_status"
@@ -785,7 +799,7 @@ https://developer.android.com/design/ui/tv/samples/jet-fit
                 android:layout_height="wrap_content"
                 android:clipToPadding="false"
                 android:descendantFocusability="afterDescendants"
-                android:nextFocusLeft="@id/result_episodes_show"
+                android:nextFocusLeft="@id/result_episodes_show_button"
                 android:nextFocusRight="@id/result_season_selection"
                 android:orientation="vertical"
                 android:paddingVertical="@dimen/result_padding"
@@ -959,7 +973,10 @@ https://developer.android.com/design/ui/tv/samples/jet-fit
                                 <TextView
                                     android:id="@+id/result_meta_rating"
                                     style="@style/ResultInfoText"
-                                    tools:text="Rated: 8.5/10.0" />
+                                    app:drawableStartCompat="@drawable/kid_star_24px"
+                                    app:drawableTint="#FFC107"
+                                    android:drawablePadding="4dp"
+                                    tools:text="8.5/10.0" />
 
                                 <TextView
                                     android:id="@+id/result_meta_status"
@@ -1078,22 +1095,7 @@ https://developer.android.com/design/ui/tv/samples/jet-fit
                         android:id="@+id/series_holder"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical">
-
-                        <View
-                            android:id="@+id/redirect_to_episodes"
-                            android:layout_width="1dp"
-                            android:layout_height="1dp"
-                            android:focusable="true"
-                            android:focusableInTouchMode="true" />
-
-                        <View
-                            android:id="@+id/redirect_to_play"
-                            android:layout_width="1dp"
-                            android:layout_height="1dp"
-                            android:focusable="true"
-                            android:focusableInTouchMode="true" />
-                    </LinearLayout>
+                        android:orientation="vertical" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

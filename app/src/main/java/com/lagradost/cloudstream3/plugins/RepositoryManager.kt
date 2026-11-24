@@ -342,40 +342,58 @@ object RepositoryManager {
             // Prevent corrupting the plugin file if the operation fails
             val tempFile = File.createTempFile(file.name, ".tmp", context.cacheDir)
 
-            val response = app.get(convertRawGitUrl(pluginUrl))
-            val body = response.okhttpResponse.body
-
-            body.byteStream().use { body ->
-                tempFile.outputStream().use { fileSteam ->
-                    body.copyTo(fileSteam)
-                }
-            }
-
-            if (expectedFileHash != null) {
-                val downloadHash = sha256(tempFile)
-                if (expectedFileHash != downloadHash) {
-                    tempFile.delete()
-                    throw IllegalStateException("Extension hash mismatch when validating '${file.name}'! Expected: '$expectedFileHash', got: '$downloadHash'.")
-                }
-            }
-
-            // We prefer the operation to be atomic
             try {
-                Files.move(
-                    tempFile.toPath(),
-                    file.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(
-                    tempFile.toPath(),
-                    file.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING
-                )
-            }
+                val response = app.get(convertRawGitUrl(pluginUrl))
+                if (!response.isSuccessful) {
+                    val code = response.code
+                    response.okhttpResponse.close()
+                    throw IllegalStateException("Failed to download plugin from '$pluginUrl': HTTP $code")
+                }
+                val body = response.okhttpResponse.body
 
-            file
+                body.byteStream().use { bodyStream ->
+                    tempFile.outputStream().use { fileSteam ->
+                        bodyStream.copyTo(fileSteam)
+                    }
+                }
+
+                if (expectedFileHash != null) {
+                    val downloadHash = sha256(tempFile)
+                    if (expectedFileHash != downloadHash) {
+                        throw IllegalStateException("Extension hash mismatch when validating '${file.name}'! Expected: '$expectedFileHash', got: '$downloadHash'.")
+                    }
+                }
+
+                if (file.exists() && !file.canWrite()) {
+                    file.setWritable(true)
+                }
+
+                // We prefer the operation to be atomic, with copy fallback across mount boundaries
+                try {
+                    Files.move(
+                        tempFile.toPath(),
+                        file.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: Exception) {
+                    try {
+                        Files.move(
+                            tempFile.toPath(),
+                            file.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING
+                        )
+                    } catch (_: Exception) {
+                        tempFile.copyTo(file, overwrite = true)
+                    }
+                }
+
+                file
+            } finally {
+                if (tempFile.exists()) {
+                    tempFile.delete()
+                }
+            }
         }
     }
 

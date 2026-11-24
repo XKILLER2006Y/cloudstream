@@ -576,7 +576,7 @@ class UpdatedDefaultExtractorsFactory : ExtractorsFactory {
         private val extensionLoaded = AtomicBoolean(false)
 
         @GuardedBy("extensionLoaded")
-        private val extractorConstructor: Constructor<out Extractor?>? = null
+        private var extractorConstructor: Constructor<out Extractor?>? = null
 
         fun getExtractor(vararg constructorParams: Any?): Extractor? {
             val extractorConstructor: Constructor<out Extractor?> = maybeLoadExtractorConstructor()
@@ -594,7 +594,7 @@ class UpdatedDefaultExtractorsFactory : ExtractorsFactory {
                     return extractorConstructor
                 }
                 try {
-                    return constructorSupplier.constructor
+                    extractorConstructor = constructorSupplier.constructor
                 } catch (e: ClassNotFoundException) {
                     // Expected if the app was built without the extension.
                 } catch (e: Exception) {

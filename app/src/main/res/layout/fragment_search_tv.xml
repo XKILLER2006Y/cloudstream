@@ -46,16 +46,16 @@
 
             <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="48dp"
                 android:layout_margin="10dp"
                 android:background="@drawable/search_background"
                 android:visibility="visible">
 
                 <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="30dp"
+                    android:layout_height="36dp"
                     android:layout_gravity="center_vertical"
-                    android:layout_marginEnd="30dp">
+                    android:layout_marginEnd="48dp">
 
                     <androidx.appcompat.widget.SearchView
                         android:id="@+id/main_search"
@@ -128,6 +128,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:fadingEdge="horizontal"
             android:requiresFadingEdge="horizontal"
             android:scrollbars="none"
@@ -140,6 +144,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:descendantFocusability="afterDescendants"
+                android:nextFocusLeft="@id/navigation_search"
+                android:nextFocusUp="@id/tvtypes_chips"
+                android:nextFocusDown="@id/search_master_recycler"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 app:singleSelection="false" />
@@ -154,9 +161,10 @@
         android:layout_marginStart="@dimen/navbar_width"
         android:background="?attr/primaryBlackBackground"
         android:clipToPadding="false"
+        android:clipChildren="false"
         android:descendantFocusability="afterDescendants"
         android:nextFocusLeft="@id/navigation_search"
-        android:nextFocusUp="@id/tvtypes_chips"
+        android:nextFocusUp="@id/provider_chips_group"
         android:orientation="vertical"
         android:paddingStart="8dp"
         android:paddingTop="5dp"
@@ -169,11 +177,13 @@
         android:id="@+id/search_master_recycler"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-
+        android:layout_marginStart="@dimen/navbar_width"
         android:background="?attr/primaryBlackBackground"
+        android:clipToPadding="false"
+        android:clipChildren="false"
         android:descendantFocusability="afterDescendants"
         android:nextFocusLeft="@id/navigation_search"
-        android:nextFocusUp="@id/tvtypes_chips"
+        android:nextFocusUp="@id/provider_chips_group"
         android:visibility="gone"
         tools:listitem="@layout/homepage_parent" />
 
@@ -183,10 +193,11 @@
         android:layout_height="match_parent"
         android:layout_marginStart="@dimen/navbar_width"
         android:background="?attr/primaryBlackBackground"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:descendantFocusability="afterDescendants"
         android:nextFocusLeft="@id/navigation_search"
         android:nextFocusUp="@id/tvtypes_chips"
-        android:tag = "@string/tv_no_focus_tag"
         android:visibility="visible"
         tools:listitem="@layout/search_history_item" />
     </LinearLayout>

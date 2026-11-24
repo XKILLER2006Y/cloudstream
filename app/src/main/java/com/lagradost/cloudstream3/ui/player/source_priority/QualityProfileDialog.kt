@@ -110,6 +110,11 @@ class QualityProfileDialog private constructor(
                     {},
                     { index ->
                         val pickedChoices = index.mapNotNull { choices.getOrNull(it) }
+                        val pickedSet = pickedChoices.toSet()
+
+                        choices.filterNot { it in pickedSet }.forEach { uncheckedChoice ->
+                            QualityDataHelper.removeQualityProfileType(currentProfile.id, uncheckedChoice)
+                        }
 
                         pickedChoices.forEach { pickedChoice ->
                             // Remove previous picks

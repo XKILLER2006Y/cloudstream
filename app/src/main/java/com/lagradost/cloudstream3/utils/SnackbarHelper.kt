@@ -13,7 +13,7 @@ import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 object SnackbarHelper {
 
     private const val TAG = "COMPACT"
-    private var currentSnackbar: Snackbar? = null
+    private var currentSnackbar: java.lang.ref.WeakReference<Snackbar>? = null
 
     @MainThread
     fun showSnackbar(
@@ -56,7 +56,8 @@ object SnackbarHelper {
         Log.i(TAG, "showSnackbar: $message")
 
         try {
-            currentSnackbar?.dismiss()
+            currentSnackbar?.get()?.dismiss()
+            currentSnackbar = null
         } catch (e: Exception) {
             logError(e)
         }
@@ -69,8 +70,16 @@ object SnackbarHelper {
                 snackbar.setAction(actionText) { actionCallback.invoke() }
             }
 
+            snackbar.addCallback(object : com.google.android.material.snackbar.BaseTransientBottomBar.BaseCallback<Snackbar>() {
+                override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                    if (currentSnackbar?.get() == transientBottomBar) {
+                        currentSnackbar = null
+                    }
+                }
+            })
+
             snackbar.show()
-            currentSnackbar = snackbar
+            currentSnackbar = java.lang.ref.WeakReference(snackbar)
 
             snackbar.setBackgroundTint(act.colorFromAttribute(R.attr.primaryBlackBackground))
             snackbar.setTextColor(act.colorFromAttribute(R.attr.textColor))

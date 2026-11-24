@@ -72,7 +72,7 @@ class LiveManager {
 
         // If the currentLiveOffset is wrong we fall back to manual calculations
         val ahead = if (player.currentLiveOffset != C.TIME_UNSET && player.currentLiveOffset < player.duration) {
-            val relativeOffset = player.currentLiveOffset - player.currentPosition + position
+            val relativeOffset = player.currentLiveOffset + player.currentPosition - position
             PREFERRED_LIVE_OFFSET - relativeOffset
         } else {
             lastLivestreamChunk?.getTimeAheadOfLive(position) ?: 0

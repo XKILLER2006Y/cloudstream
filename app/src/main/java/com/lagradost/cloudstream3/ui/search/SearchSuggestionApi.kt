@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.nicehttp.NiceResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -51,6 +52,8 @@ object SearchSuggestionApi {
             )
             
             parseSuggestions(response)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logError(e)
             emptyList()
@@ -70,6 +73,8 @@ object SearchSuggestionApi {
                 ?.distinct()
                 ?.take(10)
                 ?: emptyList()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logError(e)
             emptyList()

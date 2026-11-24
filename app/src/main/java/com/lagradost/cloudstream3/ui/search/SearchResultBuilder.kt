@@ -26,13 +26,25 @@ import com.lagradost.cloudstream3.utils.AppContextUtils.getNameFull
 import com.lagradost.cloudstream3.utils.AppContextUtils.getShortSeasonText
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.DataStoreHelper.fixVisual
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
 import com.lagradost.cloudstream3.utils.SubtitleHelper
 import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
+import com.lagradost.cloudstream3.utils.UIHelper.toPx
 import com.lagradost.cloudstream3.utils.getImageFromDrawable
+import androidx.core.content.ContextCompat
+import android.graphics.Color
 
 object SearchResultBuilder {
     private val showCache: MutableMap<String, Boolean> = mutableMapOf()
+
+    private const val KEY_SHOW_SUB = "show_sub_key"
+    private const val KEY_SHOW_DUB = "show_dub_key"
+    private const val KEY_SHOW_TITLE = "show_title_key"
+    private const val KEY_SHOW_EPISODE_TEXT = "show_episode_text_key"
+    private const val KEY_SHOW_HD = "show_hd_key"
+    private const val KEY_SHOW_RATING = "show_rating_key"
+    private const val KEY_DIM_COMPLETED = "dim_completed_media_key"
 
     fun updateCache(context: Context?) {
         if (context == null) return
@@ -41,7 +53,29 @@ object SearchResultBuilder {
         for (k in context.resources.getStringArray(R.array.poster_ui_options_values)) {
             showCache[k] = settingsManager.getBoolean(k, showCache[k] ?: true)
         }
-        showCache["dim_completed_media_key"] = settingsManager.getBoolean("dim_completed_media_key", false)
+        showCache[KEY_SHOW_SUB] = settingsManager.getBoolean(context.getString(R.string.show_sub_key), showCache[KEY_SHOW_SUB] ?: false)
+        showCache[KEY_SHOW_DUB] = settingsManager.getBoolean(context.getString(R.string.show_dub_key), showCache[KEY_SHOW_DUB] ?: false)
+        showCache[KEY_SHOW_TITLE] = settingsManager.getBoolean(context.getString(R.string.show_title_key), showCache[KEY_SHOW_TITLE] ?: false)
+        showCache[KEY_SHOW_EPISODE_TEXT] = settingsManager.getBoolean(context.getString(R.string.show_episode_text_key), showCache[KEY_SHOW_EPISODE_TEXT] ?: false)
+        showCache[KEY_SHOW_HD] = settingsManager.getBoolean(context.getString(R.string.show_hd_key), showCache[KEY_SHOW_HD] ?: false)
+        showCache[KEY_SHOW_RATING] = settingsManager.getBoolean(context.getString(R.string.show_rating_key), showCache[KEY_SHOW_RATING] ?: false)
+        showCache[KEY_DIM_COMPLETED] = settingsManager.getBoolean(KEY_DIM_COMPLETED, false)
+    }
+
+    class SearchResultViewHolder(view: View) {
+        val cardView: ImageView = view.findViewById(R.id.imageView)
+        val cardText: TextView? = view.findViewById(R.id.imageText)
+        val textIsDub: TextView? = view.findViewById(R.id.text_is_dub)
+        val textIsSub: TextView? = view.findViewById(R.id.text_is_sub)
+        val textFlag: TextView? = view.findViewById(R.id.text_flag)
+        val rating: TextView? = view.findViewById(R.id.text_rating)
+        val textQuality: TextView? = view.findViewById(R.id.text_quality)
+        val shadow: View? = view.findViewById(R.id.title_shadow)
+        val bg: CardView = view.findViewById(R.id.background_card)
+        val bar: ProgressBar? = view.findViewById(R.id.watchProgress)
+        val playImg: ImageView? = view.findViewById(R.id.search_item_download_play)
+        val episodeText: TextView? = view.findViewById(R.id.episode_text)
+        val textProvider: TextView? = view.findViewById(R.id.imageTextProvider)
     }
 
     @SuppressLint("StringFormatInvalid")
@@ -54,23 +88,22 @@ object SearchResultBuilder {
         nextFocusDown: Int? = null,
         colorCallback: ((Palette) -> Unit)? = null
     ) {
-        val cardView: ImageView = itemView.findViewById(R.id.imageView)
-        val cardText: TextView? = itemView.findViewById(R.id.imageText)
+        val holder = (itemView.getTag(R.id.imageView) as? SearchResultViewHolder)
+            ?: SearchResultViewHolder(itemView).also { itemView.setTag(R.id.imageView, it) }
 
-        val textIsDub: TextView? = itemView.findViewById(R.id.text_is_dub)
-        val textIsSub: TextView? = itemView.findViewById(R.id.text_is_sub)
-        val textFlag: TextView? = itemView.findViewById(R.id.text_flag)
-        val rating: TextView? = itemView.findViewById(R.id.text_rating)
-
-        val textQuality: TextView? = itemView.findViewById(R.id.text_quality)
-        val shadow: View? = itemView.findViewById(R.id.title_shadow)
-
-        val bg: CardView = itemView.findViewById(R.id.background_card)
-
-        val bar: ProgressBar? = itemView.findViewById(R.id.watchProgress)
-        val playImg: ImageView? = itemView.findViewById(R.id.search_item_download_play)
-        val episodeText: TextView? = itemView.findViewById(R.id.episode_text)
-        val textProvider: TextView? = itemView.findViewById(R.id.imageTextProvider)
+        val cardView = holder.cardView
+        val cardText = holder.cardText
+        val textIsDub = holder.textIsDub
+        val textIsSub = holder.textIsSub
+        val textFlag = holder.textFlag
+        val rating = holder.rating
+        val textQuality = holder.textQuality
+        val shadow = holder.shadow
+        val bg = holder.bg
+        val bar = holder.bar
+        val playImg = holder.playImg
+        val episodeText = holder.episodeText
+        val textProvider = holder.textProvider
 
         // Do logic
 
@@ -92,13 +125,12 @@ object SearchResultBuilder {
             }
         }
 
-        val showSub = showCache[textIsDub?.context?.getString(R.string.show_sub_key)] ?: false
-        val showDub = showCache[textIsDub?.context?.getString(R.string.show_dub_key)] ?: false
-        val showTitle = showCache[cardText?.context?.getString(R.string.show_title_key)] ?: false
-        val showEpisodeText = showCache[cardText?.context?.getString(R.string.show_episode_text_key)] ?: false
-        val showHd = showCache[textQuality?.context?.getString(R.string.show_hd_key)] ?: false
-        val showRatingView =
-            showCache[textQuality?.context?.getString(R.string.show_rating_key)] ?: false
+        val showSub = showCache[KEY_SHOW_SUB] ?: false
+        val showDub = showCache[KEY_SHOW_DUB] ?: false
+        val showTitle = showCache[KEY_SHOW_TITLE] ?: false
+        val showEpisodeText = showCache[KEY_SHOW_EPISODE_TEXT] ?: false
+        val showHd = showCache[KEY_SHOW_HD] ?: false
+        val showRatingView = showCache[KEY_SHOW_RATING] ?: false
         if (card is SyncAPI.LibraryItem) {
             val ratingText = card.personalRating?.toStringNull(0.1, 10, 1)
             val showRating = !ratingText.isNullOrBlank()
@@ -145,6 +177,38 @@ object SearchResultBuilder {
         cardText?.text = card.name
         cardText?.isVisible = showTitle
         cardView.isVisible = true
+
+        val isLiquidGlass = GlassHelper.isLiquidGlassEnabled(itemView.context)
+        if (isLiquidGlass) {
+            try {
+                bg.radius = 16.toPx.toFloat()
+                bg.cardElevation = 6.toPx.toFloat()
+                bg.foreground = ContextCompat.getDrawable(itemView.context, R.drawable.liquid_glass_card_rim)
+                val pillBase = ContextCompat.getDrawable(itemView.context, R.drawable.liquid_glass_capsule_pill)
+                val pillColor = Color.parseColor("#F5F6FA")
+                val getPill = { pillBase?.constantState?.newDrawable(itemView.context.resources)?.mutate() }
+                rating?.let {
+                    it.background = getPill()
+                    it.setTextColor(pillColor)
+                }
+                textQuality?.let {
+                    it.background = getPill()
+                    it.setTextColor(pillColor)
+                }
+                textIsDub?.let {
+                    it.background = getPill()
+                    it.setTextColor(pillColor)
+                }
+                textIsSub?.let {
+                    it.background = getPill()
+                    it.setTextColor(pillColor)
+                }
+                textProvider?.let {
+                    it.background = getPill()
+                    it.setTextColor(pillColor)
+                }
+            } catch (_: Throwable) {}
+        }
 
         val dimCompleted = showCache["dim_completed_media_key"] ?: false
         val targetId = card.id ?: (card.apiName + card.url).hashCode()
@@ -251,6 +315,33 @@ object SearchResultBuilder {
 
         /**/
 
+        if (!isLayout(TV)) {
+            itemView.setOnTouchListener { v, event ->
+                try {
+                    when (event.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            v.animate()
+                                .scaleX(0.96f)
+                                .scaleY(0.96f)
+                                .setDuration(120)
+                                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                                .start()
+                        }
+                        android.view.MotionEvent.ACTION_UP,
+                        android.view.MotionEvent.ACTION_CANCEL -> {
+                            v.animate()
+                                .scaleX(1.0f)
+                                .scaleY(1.0f)
+                                .setDuration(180)
+                                .setInterpolator(android.view.animation.OvershootInterpolator(1.2f))
+                                .start()
+                        }
+                    }
+                } catch (_: Throwable) {}
+                false
+            }
+        }
+
         itemView.setOnLongClickListener {
             longClick(it)
             return@setOnLongClickListener true
@@ -262,6 +353,29 @@ object SearchResultBuilder {
 
         itemView.setOnFocusChangeListener { view, b ->
             focus(view, b)
+            if (isLayout(TV)) {
+                if (b) {
+                    view.animate()
+                        .withLayer()
+                        .scaleX(1.08f)
+                        .scaleY(1.08f)
+                        .translationZ(8f)
+                        .setDuration(150)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .start()
+                    androidx.core.view.ViewCompat.setElevation(view, 16f)
+                } else {
+                    view.animate()
+                        .withLayer()
+                        .scaleX(1.0f)
+                        .scaleY(1.0f)
+                        .translationZ(0f)
+                        .setDuration(150)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .start()
+                    androidx.core.view.ViewCompat.setElevation(view, 4f)
+                }
+            }
         }
 
         when (card) {
@@ -339,17 +453,19 @@ object SearchResultBuilder {
                 boxes.add(view)
             }
         }
-        if (boxes.size == 1) {
-            boxes[0].setBackgroundResource(R.drawable.bg_color_both)
-        } else if (boxes.size > 1) {
-            boxes[0].setBackgroundResource(R.drawable.bg_color_top)
-            for (i in 1 until boxes.size) {
-                boxes[i].setBackgroundResource(R.drawable.bg_color_center)
+        if (!isLiquidGlass) {
+            if (boxes.size == 1) {
+                boxes[0].setBackgroundResource(R.drawable.bg_color_both)
+            } else if (boxes.size > 1) {
+                boxes[0].setBackgroundResource(R.drawable.bg_color_top)
+                for (i in 1 until boxes.size) {
+                    boxes[i].setBackgroundResource(R.drawable.bg_color_center)
+                }
+                boxes[boxes.size - 1].setBackgroundResource(R.drawable.bg_color_bottom)
             }
-            boxes[boxes.size - 1].setBackgroundResource(R.drawable.bg_color_bottom)
         }
         textIsDub?.apply {
-            backgroundTintList = ColorStateList.valueOf(context.colorFromAttribute(R.attr.textColor))
+            backgroundTintList = null
         }
     }
 }

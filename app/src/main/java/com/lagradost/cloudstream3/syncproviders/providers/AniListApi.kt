@@ -56,7 +56,10 @@ class AniListApi : SyncAPI() {
             accessToken = sanitizer["access_token"]
                 ?: throw ErrorLoadingException("No access token"),
             // refreshToken = sanitizer["refresh_token"],
-            accessTokenLifetime = APIHolder.unixTime + sanitizer["expires_in"]!!.toLong(),
+            accessTokenLifetime = APIHolder.unixTime + (
+                sanitizer["expires_in"]?.toLongOrNull()
+                    ?: throw ErrorLoadingException("Invalid token expiration")
+                ),
         )
         return token
     }
@@ -65,7 +68,7 @@ class AniListApi : SyncAPI() {
     override suspend fun refreshToken(token: AuthToken): AuthToken? {
         // AniList access tokens are long-lived. They will remain valid for 1 year from the time they are issued.
         // Refresh tokens are not currently supported. Once a token expires, you will need to re-authenticate your users.
-        return super.refreshToken(token)
+        return null
     }
 
     override suspend fun user(token: AuthToken?): AuthUser? {
@@ -88,9 +91,9 @@ class AniListApi : SyncAPI() {
 
     override suspend fun search(auth: AuthData?, query: String): List<SyncAPI.SyncSearchResult>? {
         val data = searchShows(query) ?: return null
-        return data.data?.page?.media?.map {
+        return data.data?.page?.media?.mapNotNull {
             SyncAPI.SyncSearchResult(
-                it.title.romaji ?: return null,
+                it.title.romaji ?: return@mapNotNull null,
                 this.name,
                 it.id.toString(),
                 getUrlFromId(it.id),
@@ -131,10 +134,11 @@ class AniListApi : SyncAPI() {
                         else -> null
                     },
                     voiceActor = edge.voiceActors?.firstNotNullOfOrNull { staff ->
+                        val staffName = staff.name?.userPreferred ?: staff.name?.full
+                        ?: staff.name?.native
+                        ?: return@firstNotNullOfOrNull null
                         Actor(
-                            name = staff.name?.userPreferred ?: staff.name?.full
-                            ?: staff.name?.native
-                            ?: return@mapNotNull null,
+                            name = staffName,
                             image = staff.image?.large ?: staff.image?.medium
                         )
                     }
@@ -269,9 +273,11 @@ class AniListApi : SyncAPI() {
                     "https://graphql.anilist.co/",
                     // headers = mapOf(),
                     data = data, // (if (vars == null) mapOf("query" to q) else mapOf("query" to q, "variables" to vars))
-                    timeout = 5000 // REASONABLE TIMEOUT
-                ).text.replace("\\", "")
+                    timeout = 5 // REASONABLE TIMEOUT (seconds)
+                ).text
                 return parseJson<GetSearchRoot>(res)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logError(e)
             }
@@ -479,7 +485,7 @@ class AniListApi : SyncAPI() {
             }"""
 
         val data = postApi(auth.token, q, true)
-        val d = parseJson<GetDataRoot>(data ?: return null)
+        val d = tryParseJson<GetDataRoot>(data ?: return null) ?: return null
 
         val main = d.data?.media
         if (main?.mediaListEntry != null) {
@@ -742,7 +748,13 @@ class AniListApi : SyncAPI() {
                 }
             }"""
         val data = postApi(auth.token, q)
-        return data != ""
+        if (data.isNullOrBlank()) return false
+        val errors = tryParseJson<GraphQLErrorRoot>(data)?.errors
+        if (!errors.isNullOrEmpty()) {
+            logError(ErrorLoadingException("AniList: ${errors.joinToString { it.message.toString() }}"))
+            return false
+        }
+        return true
     }
 
     /** Used to query a saved MediaItem on the list to get the id for removal */
@@ -856,7 +868,7 @@ class AniListApi : SyncAPI() {
             }"""
         val data = postApi(token, q)
         if (data.isNullOrBlank()) return null
-        val userData = parseJson<AniListRoot>(data)
+        val userData = tryParseJson<AniListRoot>(data) ?: return null
         val u = userData.data?.viewer ?: return null
         val user = AniListUser(
             u.id,

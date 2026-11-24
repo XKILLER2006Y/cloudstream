@@ -307,9 +307,12 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
 
     fun showOrHideSpeedUp(show: Boolean) {
         playerView.playerSpeedupButton?.let { btn ->
+            btn.animate().cancel()
             btn.clearAnimation()
-            btn.alpha = if (show) 0f else 1f
-            btn.isVisible = show
+            if (show) {
+                btn.alpha = 0f
+                btn.isVisible = true
+            }
             btn.animate()
                 .alpha(if (show) 1f else 0f)
                 .setDuration(200L)
@@ -400,7 +403,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                 }
             } else {
                 val sessionId = (playerView.exoPlayerView?.player as? ExoPlayer)?.audioSessionId
-                if (sessionId != null && sessionId != AudioManager.ERROR) {
+                if (sessionId != null && sessionId > 0 && sessionId != AudioManager.ERROR) {
                     try {
                         loudnessEnhancer = LoudnessEnhancer(sessionId).apply {
                             setTargetGain(boost)
@@ -464,10 +467,18 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
             val boost = ((next - 1.0f) * 1000).toInt()
             val existing = loudnessEnhancer
             if (existing != null) {
-                existing.setTargetGain(boost)
+                try {
+                    existing.setTargetGain(boost)
+                    existing.enabled = true
+                } catch (t: Throwable) {
+                    logError(t)
+                    hasBoostError = true
+                    runCatching { existing.release() }
+                    loudnessEnhancer = null
+                }
             } else {
                 val sessionId = (playerView.exoPlayerView?.player as? ExoPlayer)?.audioSessionId
-                if (sessionId != null && sessionId != AudioManager.ERROR) {
+                if (sessionId != null && sessionId > 0 && sessionId != AudioManager.ERROR) {
                     try {
                         loudnessEnhancer = LoudnessEnhancer(sessionId).apply {
                             setTargetGain(boost); enabled = true
@@ -560,7 +571,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                 Settings.System.putInt(
                     (context as? Activity)?.contentResolver,
                     Settings.System.SCREEN_BRIGHTNESS,
-                    min(1, (brightness.coerceIn(0.0f, 1.0f) * 255).toInt())
+                    max(1, (brightness.coerceIn(0.0f, 1.0f) * 255).toInt())
                 )
             } catch (_: Exception) {
                 useTrueSystemBrightness = false
@@ -976,6 +987,9 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
     }
 
     /** Plays the rewind animation and seeks back by [fastForwardTime]. */
+    private var seekAnimGeneration = 0
+    private var initialVideoHolderVisible: Boolean? = null
+
     fun rewind() {
         try {
             val rewHolder = playerView.playerRewHolder ?: return
@@ -984,11 +998,19 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
             val wasShowing = playerView.callbacks?.isUIShowing() ?: false
 
             // Only expose the parent chain when controls are currently hidden.
-            val prevVideoHolderVisible = playerView.playerVideoHolder?.isVisible ?: true
+            val prevVideoHolderVisible = if (!wasShowing) {
+                initialVideoHolderVisible ?: (playerView.playerVideoHolder?.isVisible ?: true).also {
+                    initialVideoHolderVisible = it
+                }
+            } else {
+                initialVideoHolderVisible = null
+                true
+            }
             if (!wasShowing) {
                 playerView.playerCenterMenu?.isGone = false
                 playerView.playerVideoHolder?.isVisible = true
             }
+            val animGen = ++seekAnimGeneration
             // Always clear any stale fillAfter alpha so the button is visible during animation.
             rewHolder.alpha = 1f
 
@@ -999,6 +1021,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                 override fun onAnimationRepeat(animation: Animation?) {}
                 override fun onAnimationEnd(animation: Animation?) {
                     rewText?.post {
+                        if (seekAnimGeneration != animGen) return@post
                         resetRewindText()
                         // Restore parent chain only if we changed it and controls are still hidden.
                         if (!wasShowing && !(playerView.callbacks?.isUIShowing() ?: false)) {
@@ -1006,6 +1029,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                             playerView.playerVideoHolder?.isVisible = prevVideoHolderVisible
                             rewHolder.alpha = 0f
                         }
+                        initialVideoHolderVisible = null
                     }
                 }
             })
@@ -1023,11 +1047,19 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
             val ffwdText = playerView.exoFfwdText
             val wasShowing = playerView.callbacks?.isUIShowing() ?: false
 
-            val prevVideoHolderVisible = playerView.playerVideoHolder?.isVisible ?: true
+            val prevVideoHolderVisible = if (!wasShowing) {
+                initialVideoHolderVisible ?: (playerView.playerVideoHolder?.isVisible ?: true).also {
+                    initialVideoHolderVisible = it
+                }
+            } else {
+                initialVideoHolderVisible = null
+                true
+            }
             if (!wasShowing) {
                 playerView.playerCenterMenu?.isGone = false
                 playerView.playerVideoHolder?.isVisible = true
             }
+            val animGen = ++seekAnimGeneration
             // Always clear any stale fillAfter alpha so the button is visible during animation.
             ffwdHolder.alpha = 1f
 
@@ -1038,12 +1070,14 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                 override fun onAnimationRepeat(animation: Animation?) {}
                 override fun onAnimationEnd(animation: Animation?) {
                     ffwdText?.post {
+                        if (seekAnimGeneration != animGen) return@post
                         resetFastForwardText()
                         if (!wasShowing && !(playerView.callbacks?.isUIShowing() ?: false)) {
                             playerView.playerCenterMenu?.isGone = true
                             playerView.playerVideoHolder?.isVisible = prevVideoHolderVisible
                             ffwdHolder.alpha = 0f
                         }
+                        initialVideoHolderVisible = null
                     }
                 }
             })
@@ -1191,6 +1225,8 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                     if (speedupEnabled && playerView.player.getIsPlaying() && !isLocked) {
                         holdHandler.postDelayed(holdRunnable, DOUBLE_TAP_MAXIMUM_HOLD_TIME)
                     }
+                    getBrightness()?.let { currentRequestedBrightness = it + currentExtraBrightness }
+                    verifyVolume()
                     isVolumeLocked = currentRequestedVolume < 1.0f
                     if (currentRequestedVolume <= 1.0f) hasShownVolumeToast = false
                     isBrightnessLocked = currentRequestedBrightness < 1.0f
@@ -1199,8 +1235,6 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                     currentTouchStart = currentTouch
                     currentTouchLast = currentTouch
                     currentTouchStartPlayerTime = playerView.player.getPosition()
-                    getBrightness()?.let { currentRequestedBrightness = it + currentExtraBrightness }
-                    verifyVolume()
                 }
                 return true
             }
@@ -1270,8 +1304,9 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                 }
 
                 if (isCurrentTouchValid) {
+                    val isActionUp = event.actionMasked == MotionEvent.ACTION_UP
                     // Horizontal seek on release
-                    if (swipeHorizontalEnabled && currentTouchAction == TouchAction.Time && !isLocked) {
+                    if (isActionUp && swipeHorizontalEnabled && currentTouchAction == TouchAction.Time && !isLocked) {
                         val startTime = currentTouchStartPlayerTime
                         if (startTime != null) {
                             calculateNewTime(startTime, startTouch, currentTouch)?.let { seekTo ->
@@ -1283,7 +1318,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                     }
                     // Tap detection: only fire if the finger was held briefly (not a long-press).
                     val holdTime = currentTouchStartTime?.let { System.currentTimeMillis() - it }
-                    if (currentTouchAction == null && currentLastTouchAction == null
+                    if (isActionUp && currentTouchAction == null && currentLastTouchAction == null
                         && !hasTriggeredSpeedUp
                         && (holdTime == null || holdTime < DOUBLE_TAP_MAXIMUM_HOLD_TIME)) {
                         onTapDetected(

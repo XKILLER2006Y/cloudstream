@@ -27,6 +27,7 @@ import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.GitInfo.currentCommitHash
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -107,7 +108,7 @@ object InAppUpdater {
         val response = tryParseJson<Array<GithubRelease>>(req.text)?.toList()
             ?: return Update(false, null, null, null, null)
 
-        val versionRegex = Regex("""(.*?((\d+)\.(\d+)\.(\d+))\.apk)""")
+        val versionRegex = Regex("""(.*?((\d+)\.(\d+)\.(\d+))\.apk)$""")
         val versionRegexLocal = Regex("""(.*?((\d+)\.(\d+)\.(\d+)).*)""")
         val foundList = response.filter { rel ->
             !rel.prerelease
@@ -122,7 +123,9 @@ object InAppUpdater {
         }).toList()
 
         val found = foundList.lastOrNull()
-        val foundAsset = found?.assets?.getOrNull(0)
+        val foundAsset = found?.assets?.firstOrNull {
+            it.contentType == "application/vnd.android.package-archive" || it.name.endsWith(".apk", ignoreCase = true)
+        }
         val foundVersion = foundAsset?.name?.let { versionRegex.find(it) }
 
         if (foundVersion == null) {
@@ -203,6 +206,7 @@ object InAppUpdater {
     private val updateLock = Mutex()
 
     private suspend fun Activity.downloadUpdate(url: String): Boolean {
+        var downloadedFile: File? = null
         try {
             Log.d(LOG_TAG, "Downloading update: $url")
             val appUpdateName = "CloudStream"
@@ -213,25 +217,40 @@ object InAppUpdater {
                 it.name.startsWith(appUpdateName) && it.extension == appUpdateSuffix
             }?.forEach { deleteFileOnExit(it) }
 
-            val downloadedFile = File.createTempFile(appUpdateName, ".$appUpdateSuffix")
-            val sink: BufferedSink = downloadedFile.sink().buffer()
+            val targetFile = File.createTempFile(appUpdateName, ".$appUpdateSuffix")
+            downloadedFile = targetFile
 
             updateLock.withLock {
-                sink.writeAll(app.get(url).body.source())
-                sink.close()
+                val response = app.get(url)
+                response.body.use { body ->
+                    if (!response.isSuccessful) {
+                        targetFile.delete()
+                        Log.e(LOG_TAG, "Download update failed with HTTP ${response.code}")
+                        return false
+                    }
+                    body.source().use { source ->
+                        targetFile.sink().buffer().use { sink ->
+                            sink.writeAll(source)
+                        }
+                    }
+                }
 
-                val archiveInfo = packageManager.getPackageArchiveInfo(downloadedFile.absolutePath, 0)
+                val archiveInfo = packageManager.getPackageArchiveInfo(targetFile.absolutePath, 0)
                 if (archiveInfo == null || archiveInfo.packageName != packageName) {
-                    downloadedFile.delete()
+                    targetFile.delete()
                     Log.e(LOG_TAG, "Downloaded update verification failed: package mismatch or invalid APK (${archiveInfo?.packageName} vs $packageName)")
                     return false
                 }
 
-                openApk(this, Uri.fromFile(downloadedFile))
+                openApk(this, Uri.fromFile(targetFile))
             }
 
             return true
+        } catch (e: CancellationException) {
+            downloadedFile?.delete()
+            throw e
         } catch (e: Exception) {
+            downloadedFile?.delete()
             logError(e)
             return false
         }
@@ -385,12 +404,25 @@ object InAppUpdater {
 
     private fun isMiUi(): Boolean = !getSystemProperty("ro.miui.ui.version.name").isNullOrEmpty()
 
-    private fun getSystemProperty(propName: String): String? = try {
-        val p = Runtime.getRuntime().exec("getprop $propName")
-        BufferedReader(InputStreamReader(p.inputStream), 1024).use {
-            it.readLine()
+    private fun getSystemProperty(propName: String): String? {
+        var process: Process? = null
+        return try {
+            process = ProcessBuilder("getprop", propName)
+                .redirectErrorStream(true)
+                .start()
+            process.outputStream.close()
+            BufferedReader(InputStreamReader(process.inputStream), 1024).use {
+                it.readLine()
+            }
+        } catch (_: IOException) {
+            null
+        } finally {
+            try {
+                process?.waitFor()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            process?.destroy()
         }
-    } catch (_: IOException) {
-        null
     }
 }

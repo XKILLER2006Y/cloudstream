@@ -48,7 +48,10 @@ object GlassHelper {
         if (window == null || isTv()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
-                window.setBackgroundBlurRadius(blurRadius)
+                val wm = window.windowManager
+                if (wm != null && wm.isCrossWindowBlurEnabled) {
+                    window.setBackgroundBlurRadius(blurRadius)
+                }
             } catch (_: Throwable) {}
         }
     }
@@ -72,8 +75,9 @@ object GlassHelper {
     ) {
         if (posterView == null || isTv()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val radius = calculateBlurProgress(scrollOffset, maxScroll, maxRadius)
             try {
+                if (!posterView.isAttachedToWindow) return
+                val radius = calculateBlurProgress(scrollOffset, maxScroll, maxRadius)
                 if (radius > 0.5f) {
                     posterView.setRenderEffect(
                         RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
@@ -96,21 +100,23 @@ object GlassHelper {
         alpha: Float = 0.22f
     ) {
         if (underlayView == null || palette == null) return
-        val vibrantColor = palette.getVibrantColor(
-            palette.getDominantColor(palette.getMutedColor(Color.TRANSPARENT))
-        )
-        if (vibrantColor == Color.TRANSPARENT) return
+        try {
+            val vibrantColor = palette.getVibrantColor(
+                palette.getDominantColor(palette.getMutedColor(Color.TRANSPARENT))
+            )
+            if (vibrantColor == Color.TRANSPARENT) return
 
-        val glowColor = UIHelper.adjustAlpha(vibrantColor, alpha)
-        val endColor = Color.TRANSPARENT
+            val glowColor = UIHelper.adjustAlpha(vibrantColor, alpha)
+            val endColor = Color.TRANSPARENT
 
-        val gradient = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(glowColor, endColor)
-        ).apply {
-            gradientType = GradientDrawable.LINEAR_GRADIENT
-        }
-        underlayView.background = gradient
+            val gradient = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(glowColor, endColor)
+            ).apply {
+                gradientType = GradientDrawable.LINEAR_GRADIENT
+            }
+            underlayView.background = gradient
+        } catch (_: Throwable) {}
     }
 
     /**

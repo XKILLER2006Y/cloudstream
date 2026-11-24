@@ -331,6 +331,7 @@ object SettingsFragmentScreen : Screen {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .focusOutline()
                                     .clickable {
                                         (activity as? androidx.fragment.app.FragmentActivity)?.supportFragmentManager?.let { fm ->
                                             com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.show(fm)
@@ -509,6 +510,7 @@ object SettingsFragmentScreen : Screen {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 5.dp)
+                    .focusOutline(shape = RoundedCornerShape(22.dp))
                     .clickable {
                         SearchableSettings.highlightKey = null
                         activity?.navigate(settingsTab.navigation)

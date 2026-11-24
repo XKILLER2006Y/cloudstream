@@ -48,9 +48,11 @@ open class MpvPackage(appName: String = "MPV", packageName: String = "is.xyz.mpv
             putExtra("subs", result.subs.map { it.url.toUri() }.toTypedArray())
             putExtra("title", video.name)
 
-            if (index != null) {
-                setDataAndType((result.links.getOrNull(index)?.url ?: return).toUri(), "video/*")
-            } else {
+            val linkUrl = (if (index != null) result.links.getOrNull(index)?.url else null)
+                ?: result.links.firstOrNull()?.url
+            if (linkUrl != null && (result.links.size == 1 || index != null)) {
+                setDataAndType(linkUrl.toUri(), "video/*")
+            } else if (result.links.isNotEmpty()) {
                 makeTempM3U8Intent(context, this, result)
             }
 

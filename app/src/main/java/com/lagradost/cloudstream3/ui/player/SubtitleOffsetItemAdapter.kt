@@ -29,6 +29,14 @@ class SubtitleOffsetItemAdapter(
         return ViewHolderState(binding)
     }
 
+    override fun onClearView(holder: ViewHolderState<Any>) {
+        val binding = holder.view as? SubtitleOffsetItemBinding ?: return
+        (binding.subtitleText.tag as? ObjectAnimator)?.cancel()
+        binding.subtitleText.tag = null
+        (binding.subtitleProgress.tag as? ObjectAnimator)?.cancel()
+        binding.subtitleProgress.tag = null
+    }
+
     override fun onBindContent(holder: ViewHolderState<Any>, item: SubtitleCue, position: Int) {
         val binding = holder.view as? SubtitleOffsetItemBinding ?: return
 
@@ -43,34 +51,43 @@ class SubtitleOffsetItemAdapter(
         val endTime = item.endTimeMs
 
         val newAlpha = if (timeMs >= startTime) 1f else 0.5f
-        ObjectAnimator.ofFloat(
+        (binding.subtitleText.tag as? ObjectAnimator)?.cancel()
+        binding.subtitleText.tag = ObjectAnimator.ofFloat(
             binding.subtitleText,
             "alpha",
             binding.subtitleText.alpha,
             newAlpha
         ).apply {
             interpolator = DecelerateInterpolator()
-        }.start()
+            start()
+        }
 
         val showProgress = timeMs in startTime..<endTime
         // Invisible to prevent layout changes
         binding.subtitleProgress.isInvisible = !showProgress
 
+        (binding.subtitleProgress.tag as? ObjectAnimator)?.cancel()
         if (showProgress) {
             // Set progress to currentTime/remainingTime
             // Multiply by 1000 since the max is 1000
-            val progressValue = ((timeMs - startTime) * 1000f / item.durationMs).roundToInt()
+            val progressValue = if (item.durationMs > 0L) {
+                (((timeMs - startTime) * 1000f / item.durationMs).roundToInt()).coerceIn(0, 1000)
+            } else {
+                0
+            }
 
             // Animate the progress change
-            ObjectAnimator.ofInt(
+            binding.subtitleProgress.tag = ObjectAnimator.ofInt(
                 binding.subtitleProgress,
                 "progress",
                 binding.subtitleProgress.progress,
                 progressValue
             ).apply {
                 interpolator = DecelerateInterpolator()
-            }.start()
+                start()
+            }
         } else {
+            binding.subtitleProgress.tag = null
             // Reset progress when not visible
             binding.subtitleProgress.progress = 0
         }

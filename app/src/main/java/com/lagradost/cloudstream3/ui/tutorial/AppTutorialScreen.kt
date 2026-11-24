@@ -250,14 +250,15 @@ fun AppTutorialScreen(
                                 .verticalScroll(rememberScrollState())
                         ) {
                             AnimatedContent(
-                                targetState = currentStep,
+                                targetState = currentStepIndex,
                                 transitionSpec = {
-                                    val forward = targetState.title != initialState.title
+                                    val forward = targetState > initialState
                                     (slideInHorizontally { width -> if (forward) width / 4 else -width / 4 } + fadeIn())
                                         .togetherWith(slideOutHorizontally { width -> if (forward) -width / 4 else width / 4 } + fadeOut())
                                 },
                                 label = "TutorialStepAnimation"
-                            ) { step ->
+                            ) { stepIndex ->
+                                val step = steps[stepIndex]
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally

@@ -28,6 +28,7 @@ import android.view.View.LAYOUT_DIRECTION_LTR
 import android.view.View.LAYOUT_DIRECTION_RTL
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.annotation.WorkerThread
@@ -114,6 +115,10 @@ object AppContextUtils {
     fun BottomSheetDialog?.ownShow() {
         // the reason for this is because show has a shitty animation we don't want
         this?.window?.setWindowAnimations(-1)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            this?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            this?.window?.attributes?.blurBehindRadius = 45
+        }
         this?.show()
         Handler(Looper.getMainLooper()).postDelayed({
             this?.window?.setWindowAnimations(com.google.android.material.R.style.Animation_Design_BottomSheetDialog)
@@ -380,7 +385,7 @@ object AppContextUtils {
     }
 
     /** Sort subtitles by names */
-    fun sortSubs(subs: Set<SubtitleData>): List<SubtitleData> {
+    fun sortSubs(subs: Collection<SubtitleData>): List<SubtitleData> {
         // Be aware, sorting by "$originalName $nameSuffix" causes "a (b) 1" < "a 1",
         // where "originalName then nameSuffix" preserves "a 1" < "a (b) 1", because we do not compare '(' and '1'.
         return subs
@@ -646,22 +651,37 @@ object AppContextUtils {
         try {
             val intent = Intent(Intent.ACTION_VIEW)
             intent.data = uri
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
             // activityResultRegistry is used to fall back to webview if a browser is missing
             // On older versions the startActivity just crashes, but on newer android versions
             // You need to check the result to make sure it failed
             val activityResultRegistry = fragment?.activity?.activityResultRegistry
             if (activityResultRegistry != null) {
-                activityResultRegistry.register(
-                    url,
+                var launcher: ActivityResultLauncher<Intent>? = null
+                val key = "open_browser_" + System.identityHashCode(fragment) + "_" + System.currentTimeMillis()
+                launcher = activityResultRegistry.register(
+                    key,
                     ActivityResultContracts.StartActivityForResult()
                 ) { result ->
+                    try {
+                        launcher?.unregister()
+                    } catch (_: Throwable) {}
                     if (result.resultCode == RESULT_CANCELED && fallbackWebview) {
                         openWebView(fragment, url)
                     }
-                }.launch(intent)
-            } else this.startActivity(intent)
+                }
+                try {
+                    launcher.launch(intent)
+                } catch (e: Exception) {
+                    try { launcher.unregister() } catch (_: Throwable) {}
+                    throw e
+                }
+            } else {
+                if (this !is Activity) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                this.startActivity(intent)
+            }
         } catch (e: Exception) {
             logError(e)
             if (fallbackWebview) {
@@ -723,7 +743,7 @@ object AppContextUtils {
         } else {
             if (rEpisode != null && rSeason != null) {
                 return "$seasonName $rSeason - $episodeName $rEpisode"
-            } else if (rSeason == null) {
+            } else if (rEpisode != null) {
                 return "$episodeName $rEpisode"
             }
         }
@@ -842,7 +862,7 @@ object AppContextUtils {
                 getSystemService(Context.AUDIO_SERVICE) as AudioManager
             @Suppress("DEPRECATION")
             audioManager.requestAudioFocus(
-                null,
+                getAudioListener(),
                 AudioManager.STREAM_MUSIC,
                 AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
             )
@@ -899,9 +919,8 @@ object AppContextUtils {
 
     fun Context.isConnectedToChromecast(): Boolean {
         if (isCastApiAvailable()) {
-            val executor: Executor = Executors.newSingleThreadExecutor()
-            val castContext = CastContext.getSharedInstance(this, executor)
-            if (castContext.result.castState == CastState.CONNECTED) {
+            val castContext = CastContext.getSharedInstance(this, androidx.core.content.ContextCompat.getMainExecutor(this))
+            if (castContext.isSuccessful && castContext.result?.castState == CastState.CONNECTED) {
                 return true
             }
         }

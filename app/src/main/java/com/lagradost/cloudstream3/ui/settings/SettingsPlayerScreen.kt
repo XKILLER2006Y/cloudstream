@@ -46,7 +46,7 @@ object SettingsPlayerScreen : SearchableSettings {
         val context = LocalContext.current
         val defaultPlayerName = stringResource(R.string.player_settings_play_in_app)
         val players = remember(context) {
-            mapOf("" to defaultPlayerName) + VideoClickActionHolder.getPlayers()
+            mapOf("" to defaultPlayerName) + VideoClickActionHolder.getPlayers(context)
                 .associate { player ->
                     player.uniqueId() to (player.name.asStringNull(context)
                         ?: player::class.simpleName ?: player::class.jvmName)
@@ -239,6 +239,12 @@ object SettingsPlayerScreen : SearchableSettings {
                         icon = painterResource(R.drawable.screen_rotation),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.player.confirmPlayerExit,
+                        title = stringResource(R.string.player_exit_confirmation_title),
+                        subtitle = stringResource(R.string.player_exit_confirmation_desc),
+                        icon = painterResource(R.drawable.ic_baseline_arrow_back_24),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = settings.player.previewBarEnabled,
                         enabled = isLayout(PHONE or EMULATOR),
                         title = stringResource(R.string.preview_seekbar),
@@ -427,7 +433,9 @@ object SettingsPlayerScreen : SearchableSettings {
                                 cacheDir.deleteRecursively()
                                 APIRepository.clearCache()
                                 RepoLinkGenerator.cache.clear()
-                                cacheCleared += 1
+                                withContext(Dispatchers.Main) {
+                                    cacheCleared += 1
+                                }
                             }
                         })
                 )

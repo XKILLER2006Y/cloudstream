@@ -73,7 +73,17 @@ class ResultTrailerPlayer : ResultFragmentPhone() {
     override fun nextEpisode() {}
     override fun prevEpisode() {}
     override fun playerPositionChanged(position: Long, duration: Long) {}
-    override fun nextMirror() {}
+    override fun nextMirror() {
+        super.nextMirror()
+    }
+
+    override fun onDestroyView() {
+        activity?.detachBackPressedCallback("ResultTrailerPlayer")
+        if (isFullScreenPlayer) {
+            playerHostView?.exitFullscreen()
+        }
+        super.onDestroyView()
+    }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -84,16 +94,12 @@ class ResultTrailerPlayer : ResultFragmentPhone() {
     private fun fixPlayerSize() {
         binding?.apply {
             if (isFullScreenPlayer) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    ViewCompat.setOnApplyWindowInsetsListener(root, null)
-                    root.overlay.clear()
-                }
+                ViewCompat.setOnApplyWindowInsetsListener(root, null)
+                root.overlay.clear()
                 root.setPadding(0, 0, 0, 0)
             } else {
                 fixSystemBarsPadding(root)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    ViewCompat.requestApplyInsets(root)
-                }
+                ViewCompat.requestApplyInsets(root)
             }
         }
 
@@ -126,18 +132,21 @@ class ResultTrailerPlayer : ResultFragmentPhone() {
 
             if (playerBinding?.playerIntroPlay?.isGone == true) {
                 resultBinding?.resultTopHolder?.apply {
-                    val anim = ValueAnimator.ofInt(
-                        measuredHeight,
-                        if (isFullScreenPlayer) ViewGroup.LayoutParams.MATCH_PARENT else to
-                    )
-                    anim.addUpdateListener { va ->
-                        val v = va.animatedValue as Int
+                    if (isFullScreenPlayer) {
                         val lp: ViewGroup.LayoutParams = layoutParams
-                        lp.height = v
+                        lp.height = ViewGroup.LayoutParams.MATCH_PARENT
                         layoutParams = lp
+                    } else {
+                        val anim = ValueAnimator.ofInt(measuredHeight, to)
+                        anim.addUpdateListener { va ->
+                            val v = va.animatedValue as Int
+                            val lp: ViewGroup.LayoutParams = layoutParams
+                            lp.height = v
+                            layoutParams = lp
+                        }
+                        anim.duration = 200
+                        anim.start()
                     }
-                    anim.duration = 200
-                    anim.start()
                 }
             }
         }

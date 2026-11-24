@@ -101,7 +101,8 @@ object CastHelper {
         try {
             if (this == null) return false
             if (episodes.isEmpty()) return false
-            if (currentEpisodeIndex >= episodes.size) return false
+            if (currentLinks.isEmpty()) return false
+            if (currentEpisodeIndex !in episodes.indices) return false
 
             val epData = episodes[currentEpisodeIndex]
 
@@ -117,7 +118,8 @@ object CastHelper {
                     subtitles
                 )
 
-            val index = if (startIndex == null || startIndex < 0) 0 else startIndex
+            val index = if (startIndex == null || startIndex < 0 || startIndex >= currentLinks.size) 0 else startIndex
+            if (index !in currentLinks.indices) return false
 
             val mediaItem =
                 getMediaInfo(epData, holder, index, JSONObject(holder.toJson()), subtitles)

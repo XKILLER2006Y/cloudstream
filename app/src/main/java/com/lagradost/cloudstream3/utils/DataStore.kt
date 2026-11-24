@@ -31,19 +31,19 @@ class PreferenceDelegate<T : Any>(
     val key: String, val default: T //, private val klass: KClass<T>
 ) {
     private val klass: KClass<out T> = default::class
-
-    // simple cache to make it not get the key every time it is accessed, however this requires
-    // that ONLY this changes the key
+    private val lock = Any()
+    @Volatile
     private var cache: T? = null
 
-    operator fun getValue(self: Any?, property: KProperty<*>) =
+    operator fun getValue(self: Any?, property: KProperty<*>) = synchronized(lock) {
         cache ?: getKeyClass(key, klass.java).also { newCache -> cache = newCache } ?: default
+    }
 
     operator fun setValue(
         self: Any?,
         property: KProperty<*>,
         t: T?
-    ) {
+    ) = synchronized(lock) {
         cache = t
         if (t == null) {
             removeKey(key)
@@ -60,24 +60,32 @@ data class Editor(
     /** Always remember to call apply after */
     fun <T> setKeyRaw(path: String, value: T) {
         @Suppress("UNCHECKED_CAST")
-        if (isStringSet(value)) {
-            editor.putStringSet(path, value as Set<String>)
-        } else {
-            when (value) {
-                is Boolean -> editor.putBoolean(path, value)
-                is Int -> editor.putInt(path, value)
-                is String -> editor.putString(path, value)
-                is Float -> editor.putFloat(path, value)
-                is Long -> editor.putLong(path, value)
+        when {
+            value is Set<*> -> {
+                editor.putStringSet(path, value.filterIsInstance<String>().toSet())
             }
+            value is Collection<*> && value.all { it is String } -> {
+                editor.putStringSet(path, value.filterIsInstance<String>().toSet())
+            }
+            value is Array<*> && value.all { it is String } -> {
+                editor.putStringSet(path, value.filterIsInstance<String>().toSet())
+            }
+            value is Boolean -> editor.putBoolean(path, value)
+            value is Int -> editor.putInt(path, value)
+            value is String -> editor.putString(path, value)
+            value is Float -> editor.putFloat(path, value)
+            value is Long -> editor.putLong(path, value)
+            value is Double -> editor.putFloat(path, value.toFloat())
+            value is Number -> editor.putLong(path, value.toLong())
         }
     }
 
     private fun isStringSet(value: Any?): Boolean {
-        if (value is Set<*>) {
-            return value.filterIsInstance<String>().size == value.size
+        return when (value) {
+            is Collection<*> -> value.all { it is String }
+            is Array<*> -> value.all { it is String }
+            else -> false
         }
-        return false
     }
 
     fun apply() {
@@ -137,7 +145,7 @@ object DataStore {
         // Ensure that the folder ends with "/" to prevent matching with other folders
         val fixedFolder = folder.trimEnd('/') + "/"
         val allKeys = synchronized(keyCacheLock) {
-            cachedKeys ?: this.getSharedPrefs().all.keys.also { cachedKeys = it }
+            cachedKeys ?: this.getSharedPrefs().all.keys.toSet().also { cachedKeys = it }
         }
         return allKeys.filter { it.startsWith(fixedFolder) }
     }
@@ -149,12 +157,11 @@ object DataStore {
     inline fun <reified T : Any> Context.getAllInFolder(folder: String): List<T> {
         val fixedFolder = folder.trimEnd('/') + "/"
         val allEntries = this.getSharedPrefs().all
-        val isSensitive = isSensitivePath(fixedFolder)
         return allEntries.mapNotNull { (key, value) ->
             if (key.startsWith(fixedFolder)) {
                 try {
                     val raw = value as? String ?: return@mapNotNull null
-                    val json = if (isSensitive) SecureStore.decrypt(raw) else raw
+                    val json = if (isSensitivePath(key)) SecureStore.decrypt(raw) else raw
                     parseJson<T>(json)
                 } catch (_: Exception) {
                     null
@@ -207,10 +214,10 @@ object DataStore {
     }
 
     fun isSensitivePath(path: String): Boolean {
-        return path.startsWith("auth_tokens") ||
-               path.startsWith("auth_ids") ||
-               path.contains("/token") ||
-               path.contains("/password")
+        return path.startsWith("auth_tokens", ignoreCase = true) ||
+               path.startsWith("auth_ids", ignoreCase = true) ||
+               path.contains("token", ignoreCase = true) ||
+               path.contains("password", ignoreCase = true)
     }
 
     fun <T> Context.setKey(path: String, value: T) {
@@ -267,7 +274,8 @@ object DataStore {
     // GET KEY GIVEN PATH AND DEFAULT VALUE, NULL IF ERROR
     inline fun <reified T : Any> Context.getKey(path: String, defVal: T?): T? {
         return try {
-            val json: String = getSharedPrefs().getString(path, null) ?: return defVal
+            val raw: String = getSharedPrefs().getString(path, null) ?: return defVal
+            val json = if (isSensitivePath(path)) SecureStore.decrypt(raw) else raw
             parseJson<T>(json)
         } catch (_: Exception) {
             defVal

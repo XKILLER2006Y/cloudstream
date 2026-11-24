@@ -2,6 +2,7 @@ package com.lagradost.cloudstream3.ui.settings.extensions
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.core.view.isVisible
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.databinding.RepositoryItemBinding
 import com.lagradost.cloudstream3.databinding.RepositoryItemTvBinding
@@ -55,12 +56,15 @@ class RepoAdapter(
                 binding.apply {
                     // Only shows icon if on setup or if it isn't a prebuilt repo.
                     // No delete buttons on prebuilt repos.
-                    if (!isPrebuilt || isSetup) {
+                    val shouldShowAction = !isPrebuilt || isSetup
+                    actionButton.isVisible = shouldShowAction
+                    if (shouldShowAction) {
                         actionButton.setImageResource(drawable)
-                    }
-
-                    actionButton.setOnClickListener {
-                        imageClickCallback(item)
+                        actionButton.setOnClickListener {
+                            imageClickCallback(item)
+                        }
+                    } else {
+                        actionButton.setOnClickListener(null)
                     }
 
                     repositoryItemRoot.setOnClickListener {
@@ -87,12 +91,15 @@ class RepoAdapter(
                 binding.apply {
                     // Only shows icon if on setup or if it isn't a prebuilt repo.
                     // No delete buttons on prebuilt repos.
-                    if (!isPrebuilt || isSetup) {
+                    val shouldShowAction = !isPrebuilt || isSetup
+                    actionButton.isVisible = shouldShowAction
+                    if (shouldShowAction) {
                         actionButton.setImageResource(drawable)
-                    }
-
-                    actionButton.setOnClickListener {
-                        imageClickCallback(item)
+                        actionButton.setOnClickListener {
+                            imageClickCallback(item)
+                        }
+                    } else {
+                        actionButton.setOnClickListener(null)
                     }
 
                     repositoryItemRoot.setOnClickListener {

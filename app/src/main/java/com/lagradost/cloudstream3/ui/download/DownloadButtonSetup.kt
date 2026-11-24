@@ -20,8 +20,12 @@ import com.lagradost.cloudstream3.utils.SnackbarHelper.showSnackbar
 import com.lagradost.cloudstream3.utils.UIHelper.navigate
 import com.lagradost.cloudstream3.utils.downloader.DownloadObjects
 import com.lagradost.cloudstream3.utils.downloader.DownloadQueueManager
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.lagradost.cloudstream3.utils.downloader.VideoDownloadManager
-import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 object DownloadButtonSetup {
     fun handleDownloadClick(click: DownloadClickEvent) {
@@ -34,10 +38,12 @@ object DownloadButtonSetup {
                         DialogInterface.OnClickListener { _, which ->
                             when (which) {
                                 DialogInterface.BUTTON_POSITIVE -> {
+                                    val scope = (ctx as? LifecycleOwner)?.lifecycleScope
+                                        ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
                                     VideoDownloadManager.deleteFilesAndUpdateSettings(
                                         ctx,
                                         setOf(id),
-                                        MainScope()
+                                        scope
                                     )
                                 }
 
@@ -160,10 +166,12 @@ object DownloadButtonSetup {
                             )
                         )
                     }
+                    val startIndex = items.indexOfFirst { it.id == click.data.id }
+                    if (startIndex == -1) return
                     act.navigate(
                         R.id.global_to_navigation_player, GeneratorPlayer.newInstance(
                             DownloadFileGenerator(items),
-                            items.indexOfFirst { it.id == click.data.id }
+                            startIndex
                         )
                     )
                 }

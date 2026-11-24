@@ -31,9 +31,9 @@ class MpvRxPackage : OpenInAppAction(
         result: LinkLoadingResult,
         index: Int?
     ) {
+        val link = (if (index != null) result.links.getOrNull(index) else null) ?: result.links.firstOrNull() ?: return
         intent.apply {
             putExtra("title", video.name)
-            val link = result.links[index!!]
             val headers = link.headers
 
             setData(link.url.toUri())

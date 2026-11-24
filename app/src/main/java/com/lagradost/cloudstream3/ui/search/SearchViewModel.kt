@@ -4,13 +4,17 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.preference.PreferenceManager
 import com.lagradost.cloudstream3.APIHolder.apis
+import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getAllInFolder
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeys
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
 import com.lagradost.cloudstream3.HomePageList
+import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.amap
 import com.lagradost.cloudstream3.mvvm.Resource
 import com.lagradost.cloudstream3.mvvm.debugAssert
@@ -41,6 +45,22 @@ data class ExpandableSearchList(
 const val SEARCH_HISTORY_KEY = "search_history"
 
 class SearchViewModel : ViewModel() {
+    companion object {
+        internal fun filterSearchItems(
+            items: List<SearchResponse>,
+            allowNsfw: Boolean,
+        ): List<SearchResponse> =
+            if (allowNsfw) items else items.filterNot { it.type == TvType.NSFW }
+    }
+
+    private fun isNsfwSearchAllowed(): Boolean {
+        val ctx = CloudStreamApp.context ?: return false
+        val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
+        val key = ctx.getString(R.string.prefer_media_type_key)
+        val preferred = prefs.getStringSet(key, null) ?: return false
+        return preferred.contains(TvType.NSFW.ordinal.toString())
+    }
+
     private val _searchResponse: MutableLiveData<Resource<ExpandableSearchList>> =
         MutableLiveData()
     val searchResponse: LiveData<Resource<ExpandableSearchList>> get() = _searchResponse
@@ -129,45 +149,56 @@ class SearchViewModel : ViewModel() {
 
     private val expandingProviders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    private val searchMutex = Any()
+
     // ExpandableHomepageList because the home adapter is reused in the search fragment
     suspend fun expandAndReturn(name: String): HomeViewModel.ExpandableHomepageList? {
         if (!expandingProviders.add(name)) return null
         try {
+            val searchIndex = currentSearchIndex
             val query = lastQuery ?: return null
             val repo = repos.find { it.name == name } ?: return null
 
-            expandableSearches[name]?.let { current ->
-            debugAssert({ !current.hasNext }) {
-                "Expand called when not needed"
-            }
-
-            val nextPage = current.currentPage + 1
-            val next = repo.search(query, nextPage)
-            if (next is Resource.Success) {
-                val nextValue = next.value
-                expandableSearches[name]?.apply {
-                    this.hasNext = nextValue.hasNext
-                    this.currentPage = nextPage
-
-                    debugWarning({ nextValue.items.any { outer -> this.list.any { it.url == outer.url } } }) {
-                        "Expanded search contained an item that was previously already in the list.\nQuery = $query, ${nextValue.items} = ${this.list}"
-                    }
-
-                    // just to be sure we are not adding the same shit for some reason
-                    // Avoids weird behavior in the recyclerview by recreating the list
-                    this.list = (this.list + nextValue.items).distinctBy { it.url }
-                } ?: debugWarning {
-                    "Expanded an item not in search load named $name, current list is ${expandableSearches.keys}"
+            val current = synchronized(searchMutex) { expandableSearches[name] }
+            if (current != null) {
+                debugAssert({ !current.hasNext }) {
+                    "Expand called when not needed"
                 }
-            } else {
-                current.hasNext = false
+
+                val nextPage = current.currentPage + 1
+                val next = repo.search(query, nextPage)
+                if (currentSearchIndex != searchIndex || lastQuery != query) return null
+
+                val allowNsfw = isNsfwSearchAllowed()
+                val snapshot = synchronized(searchMutex) {
+                    if (next is Resource.Success) {
+                        val nextValue = next.value
+                        val filteredItems = filterSearchItems(nextValue.items, allowNsfw)
+                        expandableSearches[name]?.apply {
+                            this.hasNext = nextValue.hasNext
+                            this.currentPage = nextPage
+
+                            debugWarning({ filteredItems.any { outer -> this.list.any { it.url == outer.url } } }) {
+                                "Expanded search contained an item that was previously already in the list.\nQuery = $query, $filteredItems = ${this.list}"
+                            }
+
+                            // just to be sure we are not adding the same shit for some reason
+                            // Avoids weird behavior in the recyclerview by recreating the list
+                            this.list = (this.list + filteredItems).distinctBy { it.url }
+                        } ?: debugWarning {
+                            "Expanded an item not in search load named $name, current list is ${expandableSearches.keys}"
+                        }
+                    } else {
+                        current.hasNext = false
+                    }
+                    HashMap(expandableSearches)
+                }
+
+                _searchResponse.postValue(Resource.Success(bundleSearch(snapshot)))
+                _currentSearch.postValue(snapshot)
             }
 
-            _searchResponse.postValue(Resource.Success(bundleSearch(expandableSearches)))
-            _currentSearch.postValue(expandableSearches)
-        }
-
-            val item = expandableSearches[name] ?: return null
+            val item = synchronized(searchMutex) { expandableSearches[name] } ?: return null
             return HomeViewModel.ExpandableHomepageList(
                 HomePageList(name, item.list, isHorizontalImages = item.isHorizontalImages),
                 item.currentPage,
@@ -178,9 +209,9 @@ class SearchViewModel : ViewModel() {
         }
     }
 
-    private fun bundleSearch(lists: MutableMap<String, ExpandableSearchList>): ExpandableSearchList {
+    private fun bundleSearch(lists: Map<String, ExpandableSearchList>): ExpandableSearchList {
         if (lists.size == 1) {
-            return lists.values.first()
+            return lists.values.firstOrNull() ?: ExpandableSearchList(emptyList(), 0, false)
         }
 
         val list = ArrayList<SearchResponse>()
@@ -254,31 +285,48 @@ class SearchViewModel : ViewModel() {
             lastQuery = query
 
             withContext(Dispatchers.IO) { // This interrupts UI otherwise
-                val concurrency = if (Globals.isLayout(Globals.TV or Globals.EMULATOR)) 5 else 12
+                val concurrency = if (Globals.isLayout(Globals.TV or Globals.EMULATOR)) 8 else 16
+                var lastUiPostMs = 0L
+                val allowNsfw = ignoreSettings || isNsfwSearchAllowed()
+                val lock = Any()
                 GhostScanner.sortRepos(repos).filter { a ->
-                    (ignoreSettings || (providersActive.isEmpty() || providersActive.contains(a.name))) && (!isQuickSearch || a.hasQuickSearch)
-                }.amap(concurrency) { a -> // Bounded parallelism keeps TV UI smooth at 60fps
+                    (ignoreSettings || providersActive.contains(a.name)) && (!isQuickSearch || a.hasQuickSearch)
+                }.amap(concurrency) { a -> // High-efficiency bounded parallelism
                     val t0 = System.currentTimeMillis()
                     val search = if (isQuickSearch) a.quickSearch(query) else a.search(query, 1)
                     val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
                     if (currentSearchIndex != currentIndex) return@amap
                     if (search is Resource.Success) {
                         val searchValue = search.value
+                        val visibleItems = filterSearchItems(searchValue.items, allowNsfw)
                         ProviderHealthHelper.recordResult(a.name, success = true)
                         GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = true)
-                        expandableSearches[a.name] =
-                            ExpandableSearchList(
-                                searchValue.items,
-                                1,
-                                searchValue.hasNext,
-                                searchValue.isHorizontalImages
-                            )
-                    } else if (search is Resource.Failure) {
-                        ProviderHealthHelper.recordResult(a.name, success = false)
-                        GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = false)
+                        if (visibleItems.isNotEmpty()) {
+                            synchronized(lock) {
+                                expandableSearches[a.name] =
+                                    ExpandableSearchList(
+                                        visibleItems,
+                                        1,
+                                        searchValue.hasNext,
+                                        searchValue.isHorizontalImages
+                                    )
+                            }
+                        }
+                    } else if (search is Resource.Failure && search.isNetworkError) {
+                        val isCatalogMiss = search.errorString.contains("no result", ignoreCase = true) ||
+                            search.errorString.contains("empty", ignoreCase = true) ||
+                            search.errorString.contains("not found", ignoreCase = true)
+                        if (!isCatalogMiss) {
+                            ProviderHealthHelper.recordResult(a.name, success = false)
+                            GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = false)
+                        }
                     }
 
-                    _currentSearch.postValue(expandableSearches)
+                    val now = System.currentTimeMillis()
+                    if (now - lastUiPostMs > 100L) {
+                        lastUiPostMs = now
+                        _currentSearch.postValue(synchronized(lock) { HashMap(expandableSearches) })
+                    }
                 }
 
                 if (currentSearchIndex != currentIndex) return@withContext // this should prevent rewrite of existing data bug

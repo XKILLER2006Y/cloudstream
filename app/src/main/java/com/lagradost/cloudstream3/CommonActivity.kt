@@ -49,6 +49,7 @@ import com.lagradost.cloudstream3.ui.result.ImageAdapter
 import com.lagradost.cloudstream3.ui.search.SearchAdapter
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
+import com.lagradost.cloudstream3.ui.settings.Globals.EMULATOR
 import com.lagradost.cloudstream3.ui.settings.Globals.updateTv
 import com.lagradost.cloudstream3.ui.settings.SettingsFragmentScreen.launchSafe
 import com.lagradost.cloudstream3.ui.settings.extensions.PluginAdapter
@@ -258,12 +259,7 @@ object CommonActivity {
         AccountManager.initMainAPI()
         NewPipe.init(DownloaderTestImpl.getInstance())
 
-        componentActivity.lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
-            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
-                MainActivity.activityResultLauncher = null
-            }
-        })
-        MainActivity.activityResultLauncher =
+        val launcher =
             componentActivity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                 if (result.resultCode == AppCompatActivity.RESULT_OK) {
                     val actionUid =
@@ -277,6 +273,22 @@ object CommonActivity {
                     removeKey("last_opened")
                 }
             }
+        MainActivity.activityResultLauncher = launcher
+
+        componentActivity.lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                if (MainActivity.activityResultLauncher === launcher) {
+                    MainActivity.activityResultLauncher = null
+                }
+                if (activity === owner) {
+                    try {
+                        currentToast?.cancel()
+                    } catch (_: Exception) {}
+                    currentToast = null
+                    keyEventListener = null
+                }
+            }
+        })
 
         // Ask for notification permissions on Android 13
         // Not while biometric locked, the dialog cancels the biometric prompt
@@ -548,6 +560,27 @@ object CommonActivity {
     }
 
 
+    private fun findFocusRecoveryTarget(root: View?): View? {
+        if (root == null || !root.isShown) return null
+        // 1. Try to find the currently active navigation rail item or first focusable in rail
+        root.findViewById<View>(R.id.nav_rail_view)?.let { rail ->
+            if (rail.isShown) {
+                val selectedId = (rail as? com.google.android.material.navigationrail.NavigationRailView)?.selectedItemId
+                val selectedView = selectedId?.let { rail.findViewById<View>(it) }
+                if (selectedView != null && selectedView.isShown && selectedView.isFocusable) return selectedView
+            }
+        }
+        // 2. Try to find first focusable child in any visible container
+        if (root is ViewGroup) {
+            val focusables = ArrayList<View>()
+            root.addFocusables(focusables, View.FOCUS_DOWN, View.FOCUSABLES_ALL)
+            focusables.firstOrNull { it.isShown && it.isFocusable && it.tag != "tv_no_focus_tag" }?.let {
+                return it
+            }
+        }
+        return if (root.isFocusable && root.isShown) root else null
+    }
+
     fun onKeyDown(act: Activity?, keyCode: Int, event: KeyEvent?): Boolean? {
         return null
     }
@@ -555,10 +588,33 @@ object CommonActivity {
     /** overrides focus and custom key events */
     fun dispatchKeyEvent(act: Activity?, event: KeyEvent?): Boolean? {
         if (act == null) return null
-        val currentFocus = act.currentFocus
+        var currentFocus = act.currentFocus
 
         event?.keyCode?.let { keyCode ->
-            if (currentFocus == null || event.action != KeyEvent.ACTION_DOWN) return@let
+            if (event.action != KeyEvent.ACTION_DOWN) return@let
+
+            val isDpad = keyCode in arrayOf(
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER
+            )
+
+            // Auto-recovery for TV when focus is lost into null or an invisible view
+            if ((currentFocus == null || !currentFocus.isShown) && isLayout(TV or EMULATOR) && isDpad) {
+                val decor = act.window?.decorView
+                val recovered = findFocusRecoveryTarget(decor)
+                if (recovered != null) {
+                    recovered.requestFocus()
+                    keyEventListener?.invoke(Pair(event, true))
+                    return true
+                }
+            }
+
+            if (currentFocus == null) return@let
+
             val nextView = when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> getNextFocus(
                     act,
@@ -587,9 +643,28 @@ object CommonActivity {
                 else -> null
             }
 
-            // println("NEXT FOCUS : $nextView")
-            if (nextView != null) {
-                nextView.requestFocus()
+            // Fallback directional navigation via FocusFinder if explicit nextFocus is missing or empty
+            val targetView = nextView ?: run {
+                if (isLayout(TV or EMULATOR) && isDpad) {
+                    val androidDir = when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> if (currentFocus.isRtl()) View.FOCUS_RIGHT else View.FOCUS_LEFT
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> if (currentFocus.isRtl()) View.FOCUS_LEFT else View.FOCUS_RIGHT
+                        KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+                        KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+                        else -> null
+                    }
+                    if (androidDir != null) {
+                        val decor = (act.window?.decorView as? ViewGroup)
+                        decor?.let { vg ->
+                            android.view.FocusFinder.getInstance().findNextFocus(vg, currentFocus, androidDir)
+                        }
+                    } else null
+                } else null
+            }
+
+            // println("NEXT FOCUS : $targetView")
+            if (targetView != null && targetView != currentFocus && targetView.isShown) {
+                targetView.requestFocus()
                 keyEventListener?.invoke(Pair(event, true))
                 return true
             }

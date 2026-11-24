@@ -4,6 +4,7 @@ import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.network.GhostScanner
 import com.lagradost.cloudstream3.network.ProviderStatusTier
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,17 +20,14 @@ object ProviderHealthHelper {
         UNKNOWN    // No data yet
     }
 
-    private data class HealthRecord(
-        val searchSuccesses: AtomicInteger = AtomicInteger(0),
-        val searchFailures: AtomicInteger = AtomicInteger(0),
-        val playbackSuccesses: AtomicInteger = AtomicInteger(0),
-        val playbackFailures: AtomicInteger = AtomicInteger(0),
-        var lastSearchSession: Int = 0,
-        var lastUpdatedMs: Long = System.currentTimeMillis()
-    ) {
-        val successes: Int get() = searchSuccesses.get() + playbackSuccesses.get()
-        val failures: Int get() = searchFailures.get() + playbackFailures.get()
-    }
+    private class HealthRecord(
+        var searchSuccesses: Int = 0,
+        var searchFailures: Int = 0,
+        var playbackSuccesses: Int = 0,
+        var playbackFailures: Int = 0,
+        @Volatile var lastSearchSession: Int = 0,
+        @Volatile var lastUpdatedMs: Long = System.currentTimeMillis()
+    )
 
     private val healthMap = ConcurrentHashMap<String, HealthRecord>()
     private val searchSessionCounter = AtomicInteger(1)
@@ -41,11 +39,14 @@ object ProviderHealthHelper {
      */
     fun onNewSearchStarted() {
         val newSession = searchSessionCounter.incrementAndGet()
+        val now = System.currentTimeMillis()
         healthMap.forEach { (_, record) ->
-            // Decay transient search failures by 0.75 across search sessions; do NOT wipe
-            record.searchFailures.set((record.searchFailures.get() * 0.75).toInt())
-            record.lastSearchSession = newSession
-            record.lastUpdatedMs = System.currentTimeMillis()
+            synchronized(record) {
+                // Decay transient search failures by 0.75 across search sessions; do NOT wipe
+                record.searchFailures = (record.searchFailures * 0.75).toInt()
+                record.lastSearchSession = newSession
+                record.lastUpdatedMs = now
+            }
         }
     }
 
@@ -56,32 +57,34 @@ object ProviderHealthHelper {
             HealthRecord(lastSearchSession = currentSession)
         }
 
-        record.lastSearchSession = currentSession
-        record.lastUpdatedMs = System.currentTimeMillis()
+        synchronized(record) {
+            record.lastSearchSession = currentSession
+            record.lastUpdatedMs = System.currentTimeMillis()
 
-        if (isPlayback) {
-            if (success) {
-                record.playbackSuccesses.incrementAndGet()
+            if (isPlayback) {
+                if (success) {
+                    record.playbackSuccesses++
+                } else {
+                    record.playbackFailures++
+                }
+                // Rolling window for playback attempts (max 20) with exponential decay
+                val playTotal = record.playbackSuccesses + record.playbackFailures
+                if (playTotal > 20) {
+                    record.playbackSuccesses = (record.playbackSuccesses * 0.75).toInt()
+                    record.playbackFailures = (record.playbackFailures * 0.75).toInt()
+                }
             } else {
-                record.playbackFailures.incrementAndGet()
-            }
-            // Rolling window for playback attempts (max 20) with exponential decay
-            val playTotal = record.playbackSuccesses.get() + record.playbackFailures.get()
-            if (playTotal > 20) {
-                record.playbackSuccesses.set((record.playbackSuccesses.get() * 0.75).toInt())
-                record.playbackFailures.set((record.playbackFailures.get() * 0.75).toInt())
-            }
-        } else {
-            if (success) {
-                record.searchSuccesses.incrementAndGet()
-            } else {
-                record.searchFailures.incrementAndGet()
-            }
-            // Rolling window for search attempts (max 20) with exponential decay
-            val searchTotal = record.searchSuccesses.get() + record.searchFailures.get()
-            if (searchTotal > 20) {
-                record.searchSuccesses.set((record.searchSuccesses.get() * 0.75).toInt())
-                record.searchFailures.set((record.searchFailures.get() * 0.75).toInt())
+                if (success) {
+                    record.searchSuccesses++
+                } else {
+                    record.searchFailures++
+                }
+                // Rolling window for search attempts (max 20) with exponential decay
+                val searchTotal = record.searchSuccesses + record.searchFailures
+                if (searchTotal > 20) {
+                    record.searchSuccesses = (record.searchSuccesses * 0.75).toInt()
+                    record.searchFailures = (record.searchFailures * 0.75).toInt()
+                }
             }
         }
         // Failure count is NOT erased to 0 on success. Historical playback failures persist.
@@ -91,8 +94,16 @@ object ProviderHealthHelper {
         if (apiName.isNullOrBlank()) return HealthStatus.UNKNOWN
         val record = healthMap[apiName]
         if (record != null) {
-            val playSucc = record.playbackSuccesses.get()
-            val playFail = record.playbackFailures.get()
+            val playSucc: Int
+            val playFail: Int
+            val succ: Int
+            val fail: Int
+            synchronized(record) {
+                playSucc = record.playbackSuccesses
+                playFail = record.playbackFailures
+                succ = record.searchSuccesses + record.playbackSuccesses
+                fail = record.searchFailures + record.playbackFailures
+            }
             val playTotal = playSucc + playFail
 
             // Decoupled Playback Health Gate:
@@ -105,8 +116,6 @@ object ProviderHealthHelper {
                 }
             }
 
-            val succ = record.successes
-            val fail = record.failures
             val total = succ + fail
             if (total >= 2) {
                 val rate = succ.toFloat() / total
@@ -205,7 +214,9 @@ object ProviderHealthHelper {
                         val health = GhostScanner.pingProvider(api)
                         recordResult(api.name, health.isOnline)
                         lastProbeTime[api.name] = System.currentTimeMillis()
-                    } catch (e: Throwable) {
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
                         lastProbeTime[api.name] = System.currentTimeMillis()
                     } finally {
                         activeProbes.remove(api.name)

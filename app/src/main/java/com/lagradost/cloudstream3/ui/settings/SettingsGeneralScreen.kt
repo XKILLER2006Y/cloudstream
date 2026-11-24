@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,7 +68,11 @@ object SettingsGeneralScreen : SearchableSettings {
                     val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
                             Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
-                    context.contentResolver.takePersistableUriPermission(uri, flags)
+                    try {
+                        context.contentResolver.takePersistableUriPermission(uri, flags)
+                    } catch (e: SecurityException) {
+                        logError(e)
+                    }
 
                     val filePath = SafeFile.fromUri(context, uri)?.filePath()
                     println("Selected URI path: $uri - Full path: $filePath")
@@ -88,6 +93,16 @@ object SettingsGeneralScreen : SearchableSettings {
 
         var isBatteryShown by remember { mutableStateOf(false) }
         val context = LocalContext.current
+
+        LaunchedEffect(Unit) {
+            val storedProxy = CloudStreamApp.getKey<Boolean>(
+                context.getString(R.string.jsdelivr_proxy_key),
+                false
+            ) ?: false
+            if (settings.general.jsdelivrProxy.get() != storedProxy) {
+                settings.general.jsdelivrProxy.set(storedProxy)
+            }
+        }
 
         if (isBatteryShown) {
             ActionDialog(
@@ -118,7 +133,9 @@ object SettingsGeneralScreen : SearchableSettings {
                     icon = painterResource(R.drawable.language_korean_latin_24px),
                     onValueChanged = { value ->
                         settings.general.locale.set(value)
-                        activity?.recreate()
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            activity?.recreate()
+                        }
                         return@ListPreference false
                     },
                     subtitleProvider = { v, e -> e[v] ?: getCurrentLocale(LocalContext.current) }
@@ -206,7 +223,15 @@ object SettingsGeneralScreen : SearchableSettings {
                         title = stringResource(R.string.jsdelivr_proxy),
                         subtitle = stringResource(R.string.jsdelivr_proxy_summary),
                         icon = painterResource(R.drawable.wifi_proxy_24px),
-                        preference = settings.general.jsdelivrProxy
+                        preference = settings.general.jsdelivrProxy,
+                        onValueChanged = { newValue ->
+                            settings.general.jsdelivrProxy.set(newValue)
+                            CloudStreamApp.setKey(
+                                context.getString(R.string.jsdelivr_proxy_key),
+                                newValue
+                            )
+                            return@SwitchPreference false
+                        }
                     )
                 )
             ),

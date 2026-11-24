@@ -21,19 +21,20 @@ import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.Coroutines.atomicListOf
 import com.lagradost.cloudstream3.utils.ExtractorLink
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 
 class APIRepository(val api: MainAPI) {
     companion object {
-        // 2 minute timeout to prevent bad extensions/extractors from hogging the resources
-        // No real provider should take longer, so we hard kill them.
-        private const val DEFAULT_TIMEOUT = 120_000L
-        private const val MAX_TIMEOUT = 4 * DEFAULT_TIMEOUT
-        private const val MIN_TIMEOUT = 5_000L
+        // Fail-fast timeout for provider scraping & link resolution.
+        // Drops legacy 120s / 480s hangs down to realistic sub-15s bounds.
+        private const val DEFAULT_TIMEOUT = 12_000L
+        private const val MAX_TIMEOUT = 25_000L
+        private const val MIN_TIMEOUT = 2_500L
 
         var dubStatusActive = HashSet<DubStatus>()
 
@@ -67,7 +68,7 @@ class APIRepository(val api: MainAPI) {
 
         private val cache = atomicListOf<SavedLoadResponse>()
         private var cacheIndex: Int = 0
-        const val CACHE_SIZE = 20
+        const val CACHE_SIZE = 100
 
         init {
             afterPluginsLoadedEvent += { forceReload ->
@@ -86,16 +87,31 @@ class APIRepository(val api: MainAPI) {
 
         fun clearCache(apiName: String? = null) {
             if (apiName == null) {
-                cache.clear()
-                homeCache.clear()
+                cache.withLock {
+                    cache.clear()
+                    cacheIndex = 0
+                }
+                homeCache.withLock {
+                    homeCache.clear()
+                    homeCacheIndex = 0
+                }
                 CloudStreamApp.removeKeys(HOME_CACHE_FOLDER)
             } else {
+                cache.withLock {
+                    cache.removeAll { it.hash.first == apiName }
+                    if (cacheIndex >= cache.size) {
+                        cacheIndex = 0
+                    }
+                }
                 homeCache.withLock {
                     homeCache.removeAll { it.hash.first == apiName }
+                    if (homeCacheIndex >= homeCache.size) {
+                        homeCacheIndex = 0
+                    }
                 }
                 CloudStreamApp.getKeys(HOME_CACHE_FOLDER)?.forEach { key ->
-                    if (key.startsWith("${apiName}_")) {
-                        CloudStreamApp.removeKey(HOME_CACHE_FOLDER, key)
+                    if (key.startsWith("${HOME_CACHE_FOLDER}/${apiName}_")) {
+                        CloudStreamApp.removeKey(key)
                     }
                 }
             }
@@ -132,7 +148,7 @@ class APIRepository(val api: MainAPI) {
 
     suspend fun load(url: String): Resource<LoadResponse> {
         return safeApiCall {
-            withTimeout(getTimeout(api.loadTimeoutMs)) {
+            withTimeout(getTimeout(api.loadTimeoutMs ?: 10_000L)) {
                 if (isInvalidData(url)) throw ErrorLoadingException()
                 val fixedUrl = api.fixUrl(url)
                 val lookingForHash = Pair(api.name, fixedUrl)
@@ -165,7 +181,7 @@ class APIRepository(val api: MainAPI) {
             return Resource.Success(newSearchResponseList(emptyList()))
 
         return safeApiCall {
-            withTimeout(getTimeout(api.searchTimeoutMs)) {
+            withTimeout(getTimeout(api.searchTimeoutMs ?: 6_000L)) {
                 (api.search(query, page)
                     ?: throw ErrorLoadingException())
                 //                .filter { typesActive.contains(it.type) }
@@ -178,7 +194,7 @@ class APIRepository(val api: MainAPI) {
             return Resource.Success(newSearchResponseList(emptyList()))
 
         return safeApiCall {
-            withTimeout(getTimeout(api.quickSearchTimeoutMs)) {
+            withTimeout(getTimeout(api.quickSearchTimeoutMs ?: 3_500L)) {
                 newSearchResponseList(
                     api.quickSearch(query) ?: throw ErrorLoadingException(),
                     false
@@ -243,7 +259,7 @@ class APIRepository(val api: MainAPI) {
                             )
                         }
                     } else {
-                        with(CoroutineScope(coroutineContext)) {
+                        coroutineScope {
                             api.mainPage.map { data ->
                                 async {
                                     api.getMainPage(
@@ -251,7 +267,7 @@ class APIRepository(val api: MainAPI) {
                                         MainPageRequest(data.name, data.data, data.horizontalImages)
                                     )
                                 }
-                            }.map { it.await() }
+                            }.awaitAll()
                         }
                     }
                 }
@@ -287,19 +303,25 @@ class APIRepository(val api: MainAPI) {
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
         if (isInvalidData(data)) return false // this makes providers cleaner
-        var linksEmitted = 0
+        val linksEmitted = java.util.concurrent.atomic.AtomicInteger(0)
         return try {
-            val res = withTimeout(getTimeout(api.loadLinksTimeoutMs)) {
+            val res = withTimeout(getTimeout(api.loadLinksTimeoutMs ?: 14_000L)) {
                 api.loadLinks(data, isCasting, subtitleCallback) { link ->
-                    linksEmitted++
+                    linksEmitted.incrementAndGet()
                     callback(link)
                 }
             }
-            com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(api.name, linksEmitted > 0)
+            if (linksEmitted.get() > 0) {
+                com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(api.name, true)
+            }
             res
         } catch (throwable: Throwable) {
+            if (throwable is kotlinx.coroutines.CancellationException &&
+                throwable !is kotlinx.coroutines.TimeoutCancellationException
+            ) {
+                throw throwable
+            }
             logError(throwable)
-            com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(api.name, false)
             return false
         }
     }

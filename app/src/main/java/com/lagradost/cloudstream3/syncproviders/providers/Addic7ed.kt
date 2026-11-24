@@ -65,7 +65,13 @@ class Addic7ed : SubtitleAPI() {
             )
         }
 
-        val response = app.get(url = "$HOST/search.php?search=$searchQuery&Submit=Search")
+        val response = app.get(
+            url = "$HOST/search.php",
+            params = mapOf(
+                "search" to searchQuery,
+                "Submit" to "Search",
+            ),
+        )
         val hostDocument = response.document
 
         // 1st case: found one movie or episode. Redirected to $HOST/movie/1234 or $HOST/serie/show-name/$seasonNum/$epNum/ep-name
@@ -109,13 +115,14 @@ class Addic7ed : SubtitleAPI() {
 
         // get subtitles links from download page
         return doc.select(".tabel95 .tabel95 tr:has(.language):contains($langName)").mapNotNull { node ->
+            val parent = node.parent()
+            val versionText = parent?.select(".NewsTitle")?.text()?.substringAfter("Version ")?.substringBefore(", Duration") ?: ""
             val displayName =
-                doc.selectFirst("span.titulo")?.text()?.substringBefore(" Subtitle") + "\n" +
-                node.parent()!!.select(".NewsTitle").text().substringAfter("Version ").substringBefore(", Duration")
+                (doc.selectFirst("span.titulo")?.text()?.substringBefore(" Subtitle") ?: "") + "\n" + versionText
             val link =
                 node.selectFirst("a[href~=updated\\/|original\\/]")?.attr("href")?.fixUrl()
             val isHearingImpaired =
-                node.parent()!!.select("tr:last-child [title=\"Hearing Impaired\"]").isNotEmpty()
+                parent?.select("tr:last-child [title=\"Hearing Impaired\"]")?.isNotEmpty() == true
 
             newSubtitleEntity(displayName, link, isHearingImpaired)
         }

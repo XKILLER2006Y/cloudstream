@@ -254,6 +254,10 @@ class SubtitlesFragment : BaseDialogFragment<SubtitleSettingsBinding>(
                     for (match in captionRegex.findAll(text).toList().asReversed()) {
                         textSpanBuilder.delete(match.range.first, match.range.last + 1)
                     }
+                    if (textSpanBuilder.isBlank()) {
+                        textSpanBuilder.clearSpans()
+                        textSpanBuilder.clear()
+                    }
                 }
 
                 this.setText(textSpanBuilder)
@@ -420,10 +424,10 @@ class SubtitlesFragment : BaseDialogFragment<SubtitleSettingsBinding>(
     private lateinit var state: SaveCaptionStyle
     private var hide: Boolean = true
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onDestroyView() {
         onColorSelectedEvent -= ::onColorSelected
         onDialogDismissedEvent -= ::onDialogDismissed
+        super.onDestroyView()
     }
 
     override fun onStart() {
@@ -770,12 +774,10 @@ class SubtitlesFragment : BaseDialogFragment<SubtitleSettingsBinding>(
 
             subsAutoSelectLanguage.setFocusableInTv()
             subsAutoSelectLanguage.setOnClickListener { textView ->
+                val noneText = textView.context.getString(R.string.none)
                 val languagesTagName =
                     listOf(
-                        Pair(
-                            textView.context.getString(R.string.none),
-                            textView.context.getString(R.string.none)
-                        )
+                        Pair("None", noneText)
                     ) +
                             languages
                                 .map { Pair(it.IETF_tag, it.nameNextToFlagEmoji()) }
@@ -784,10 +786,13 @@ class SubtitlesFragment : BaseDialogFragment<SubtitleSettingsBinding>(
                                 } // name ignoring flag emoji
 
                 val (langTagsIETF, langNames) = languagesTagName.unzip()
+                val currentTag = getAutoSelectLanguageTagIETF().let {
+                    if (it.equals("None", ignoreCase = true) || it == noneText) "None" else it
+                }
 
                 activity?.showDialog(
                     langNames,
-                    langTagsIETF.indexOf(getAutoSelectLanguageTagIETF()),
+                    langTagsIETF.indexOf(currentTag),
                     (textView as TextView).text.toString(),
                     true,
                     dismissCallback

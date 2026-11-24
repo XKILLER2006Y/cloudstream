@@ -312,35 +312,6 @@
             android:tag="@string/tv_no_focus_tag"
             tools:listitem="@layout/download_header_episode" />
 
-        <LinearLayout
-            android:focusable="true"
-            android:nextFocusUp="@id/download_list"
-            android:foreground="@drawable/outline_drawable"
-            android:id="@+id/download_queue_button"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:layout_gravity="bottom"
-            android:layout_marginBottom="@dimen/bottom_bar_dock_margin"
-            android:background="?attr/primaryGrayBackground"
-            android:orientation="vertical">
-
-            <ImageView
-                android:paddingTop="5dp"
-                android:layout_width="20dp"
-                android:layout_height="25dp"
-                android:layout_gravity="center"
-                android:src="@drawable/round_keyboard_arrow_up_24" />
-
-            <TextView
-                android:id="@+id/download_queue_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="@string/download_queue"
-                android:textColor="?attr/textColor" />
-
-        </LinearLayout>
-
         <TextView
             android:id="@+id/text_no_downloads"
             android:layout_width="wrap_content"
@@ -354,6 +325,36 @@
     </FrameLayout>
 
     <LinearLayout
+        android:focusable="true"
+        android:nextFocusUp="@id/download_list"
+        android:foreground="@drawable/outline_drawable"
+        android:id="@+id/download_queue_button"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:layout_gravity="bottom"
+        android:layout_marginBottom="@dimen/bottom_bar_dock_margin"
+        android:background="?attr/primaryGrayBackground"
+        android:orientation="vertical">
+
+        <ImageView
+            android:paddingTop="5dp"
+            android:layout_width="20dp"
+            android:layout_height="25dp"
+            android:layout_gravity="center"
+            android:src="@drawable/round_keyboard_arrow_up_24" />
+
+        <TextView
+            android:id="@+id/download_queue_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/download_queue"
+            android:textColor="?attr/textColor" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/download_fab_holder"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"

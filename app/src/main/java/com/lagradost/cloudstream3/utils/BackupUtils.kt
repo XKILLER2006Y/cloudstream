@@ -152,7 +152,8 @@ object BackupUtils {
             allData.filter { it.value is String } as? Map<String, String>,
             allData.filter { it.value is Float } as? Map<String, Float>,
             allData.filter { it.value is Long } as? Map<String, Long>,
-            allData.filter { it.value as? Set<String> != null } as? Map<String, Set<String>>,
+            allData.filter { (it.value as? Collection<*>)?.all { item -> item is String } == true }
+                .mapValues { (_, v) -> (v as Collection<*>).filterIsInstance<String>().toSet() },
         )
 
         val allSettingsSorted = BackupVars(
@@ -161,7 +162,8 @@ object BackupUtils {
             allSettings.filter { it.value is String } as? Map<String, String>,
             allSettings.filter { it.value is Float } as? Map<String, Float>,
             allSettings.filter { it.value is Long } as? Map<String, Long>,
-            allSettings.filter { it.value as? Set<String> != null } as? Map<String, Set<String>>,
+            allSettings.filter { (it.value as? Collection<*>)?.all { item -> item is String } == true }
+                .mapValues { (_, v) -> (v as Collection<*>).filterIsInstance<String>().toSet() },
         )
 
         return BackupFile(
@@ -211,15 +213,19 @@ object BackupUtils {
     }
 
     fun backup(context: Context?) = ioSafe {
-        if (context == null) return@ioSafe
+        backupSync(context)
+    }
+
+    internal fun backupSync(context: Context?): Boolean {
+        if (context == null) return false
         var fileStream: OutputStream? = null
         var printStream: PrintWriter? = null
 
-        try {
+        return try {
             if (!context.checkWrite()) {
                 showToast(R.string.backup_failed, Toast.LENGTH_LONG)
                 context.getActivity()?.requestRW()
-                return@ioSafe
+                return false
             }
 
             val date = SimpleDateFormat("yyyy_MM_dd_HH_mm", Locale.getDefault()).format(
@@ -237,6 +243,9 @@ object BackupUtils {
                 throw IOException("Failed to write backup data to storage")
             }
             showToast(R.string.backup_success, Toast.LENGTH_LONG)
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logError(e)
             try {
@@ -247,6 +256,7 @@ object BackupUtils {
             } catch (e: Exception) {
                 logError(e)
             }
+            false
         } finally {
             printStream?.closeQuietly()
             fileStream?.closeQuietly()

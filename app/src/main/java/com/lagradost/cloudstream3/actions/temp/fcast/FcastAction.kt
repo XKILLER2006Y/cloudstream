@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.actions.VideoClickAction
 import com.lagradost.cloudstream3.ui.result.LinkLoadingResult
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
+import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.txt
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getViewPos
 import com.lagradost.cloudstream3.utils.ExtractorLink
@@ -40,9 +41,11 @@ class FcastAction: VideoClickAction() {
                 -1,
                 txt(R.string.player_settings_select_cast_device).asString(context),
                 false,
-                {}) {
+                {}) { selectedIndex ->
                 val position = getViewPos(video.id)?.position
-                castTo(devices.getOrNull(it), link, position)
+                ioSafe {
+                    castTo(devices.getOrNull(selectedIndex), link, position)
+                }
             }
         }
     }
@@ -52,7 +55,7 @@ class FcastAction: VideoClickAction() {
         val host = device?.host ?: return
 
         FcastSession(host).use { session ->
-            session.sendMessage(
+            session.sendMessageSync(
                 Opcode.Play,
                 PlayMessage(
                     link.type.getMimeType(),

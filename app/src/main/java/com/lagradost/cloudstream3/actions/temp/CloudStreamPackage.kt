@@ -51,6 +51,8 @@ class CloudStreamPackage : OpenInAppAction(
             "id" // Identification number for the video(s), used to store start time (Int)
         const val POSITION_EXTRA: String = "pos" // Start time in MS (Long)
         const val DURATION_EXTRA: String = "dur" // Duration time in MS (Long)
+        internal const val INTERNAL_TOKEN_EXTRA: String = "cs_internal_call_token"
+        internal val INTERNAL_CALL_TOKEN: String = java.util.UUID.randomUUID().toString()
     }
 
     @Serializable
@@ -71,7 +73,7 @@ class CloudStreamPackage : OpenInAppAction(
                 url = link.url,
                 name = link.name,
                 mimeType = link.type.getMimeType(),
-                headers = if (link.referer.isBlank()) emptyMap() else mapOf("referer" to link.referer) + link.headers,
+                headers = (if (link.referer.isBlank()) emptyMap() else mapOf("referer" to link.referer)) + link.headers,
                 quality = link.quality
             )
         }
@@ -141,6 +143,7 @@ class CloudStreamPackage : OpenInAppAction(
                 putExtra(POSITION_EXTRA, position)
 
             putExtra(ID_EXTRA, video.id)
+            putExtra(INTERNAL_TOKEN_EXTRA, INTERNAL_CALL_TOKEN)
             putExtra(TITLE_EXTRA, video.name)
             putExtra(
                 SUBTITLE_EXTRA,

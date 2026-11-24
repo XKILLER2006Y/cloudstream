@@ -19,6 +19,7 @@ object SecureStore {
     private const val IV_LENGTH = 12
     private const val TAG_LENGTH_BIT = 128
 
+    @Synchronized
     private fun getSecretKey(): SecretKey? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
         return try {

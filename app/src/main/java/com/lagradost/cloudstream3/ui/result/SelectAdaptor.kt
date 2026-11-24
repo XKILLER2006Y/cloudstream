@@ -63,7 +63,11 @@ class SelectAdaptor(val callback: (Any) -> Unit) :
         val oldIndex = selectedIndex
         selectedIndex = newIndex
 
-        notifyItemChanged(selectedIndex)
-        notifyItemChanged(oldIndex)
+        if (selectedIndex in 0 until itemCount) {
+            notifyItemChanged(selectedIndex)
+        }
+        if (oldIndex in 0 until itemCount) {
+            notifyItemChanged(oldIndex)
+        }
     }
 }

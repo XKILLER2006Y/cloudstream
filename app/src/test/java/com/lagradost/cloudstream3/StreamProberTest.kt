@@ -16,6 +16,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -271,30 +272,17 @@ class StreamProberTest {
         val providerFast = "GhostFastProvider"
         val providerDead = "GhostDeadProvider"
 
-        // Put simulated GhostScanner health records
-        com.lagradost.cloudstream3.CloudStreamApp.setKey(
-            "ghost_scanner_health_v1",
-            providerFast,
-            com.lagradost.cloudstream3.network.ProviderHealth(
-                providerName = providerFast,
-                latencyMs = 120L,
-                isOnline = true,
-                statusTier = com.lagradost.cloudstream3.network.ProviderStatusTier.FAST
-            )
-        )
-        // Refresh cache in GhostScanner
-        GhostScanner.getHealth(providerFast) // or set in cache directly if needed
+        GhostScanner.recordSearchLatency(providerFast, 120L, isSuccess = true)
+        GhostScanner.recordSearchLatency(providerDead, 5000L, isSuccess = false)
 
-        // Even with 0 rolling window attempts, ProviderHealthHelper returns correct health
-        val fallbackHealth = com.lagradost.cloudstream3.network.ProviderHealth(
-            providerName = providerFast,
-            latencyMs = 120L,
-            isOnline = true,
-            statusTier = com.lagradost.cloudstream3.network.ProviderStatusTier.FAST
-        )
-        // Directly test helper with known provider
-        val formatted = ProviderHealthHelper.getFormattedProviderName("TestProvider")
-        assertNotNull(formatted)
+        assertEquals(ProviderHealthHelper.HealthStatus.ONLINE, ProviderHealthHelper.getHealth(providerFast))
+        assertEquals(ProviderHealthHelper.HealthStatus.OFFLINE, ProviderHealthHelper.getHealth(providerDead))
+
+        val fastFormatted = ProviderHealthHelper.getFormattedProviderName(providerFast)
+        val deadFormatted = ProviderHealthHelper.getFormattedProviderName(providerDead)
+        assertTrue(fastFormatted.contains(providerFast))
+        assertTrue(deadFormatted.contains(providerDead))
+        assertNotEquals(fastFormatted, deadFormatted)
     }
 
     // =========================================================================

@@ -51,7 +51,7 @@ object OfflinePlaybackHelper {
 
         // Only allow internal calls from self to mutate persisted watch state
         val isInternalCall = (activity.callingPackage != null && activity.callingPackage == activity.packageName) ||
-                (intent.`package` == activity.packageName)
+                (intent.getStringExtra(CloudStreamPackage.INTERNAL_TOKEN_EXTRA) == CloudStreamPackage.INTERNAL_CALL_TOKEN)
         if (isInternalCall && id != -1 && pos != -1L) {
             val duration = if (dur != -1L) {
                 dur

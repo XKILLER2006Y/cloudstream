@@ -21,6 +21,7 @@ import android.widget.AbsListView
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
@@ -28,6 +29,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.core.widget.doOnTextChanged
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import coil3.asDrawable
 import com.discord.panels.OverlappingPanelsLayout
 import com.discord.panels.PanelState
 import com.discord.panels.PanelsChildGestureRegionObserver
@@ -46,6 +48,9 @@ import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.base64Encode
 import com.lagradost.cloudstream3.databinding.FragmentResultBinding
 import com.lagradost.cloudstream3.databinding.FragmentResultSwipeBinding
+import com.lagradost.cloudstream3.utils.GlassHelper
+import com.lagradost.cloudstream3.utils.UIHelper.toPx
+import androidx.core.content.ContextCompat
 import com.lagradost.cloudstream3.databinding.ResultRecommendationsBinding
 import com.lagradost.cloudstream3.databinding.ResultSyncBinding
 import com.lagradost.cloudstream3.databinding.TrailerCustomLayoutBinding
@@ -292,7 +297,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
 
         // result_trailer_loading?.isVisible = isSuccess
-        val turnVis = !isSuccess && !isFullScreenPlayer
+        val showPoster = !isSuccess && !isFullScreenPlayer
         resultBinding?.apply {
             // If we load a trailer, then cancel the big logo and only show the small title
             if (isSuccess) {
@@ -305,9 +310,9 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                     titleView = resultTitle
                 )
             }
-            resultSmallscreenHolder.isVisible = turnVis
+            resultSmallscreenHolder.isVisible = isSuccess && !isFullScreenPlayer
             resultPosterBackgroundHolder.apply {
-                val fadeIn: Animation = AlphaAnimation(alpha, if (turnVis) 1.0f else 0.0f).apply {
+                val fadeIn: Animation = AlphaAnimation(alpha, if (showPoster) 1.0f else 0.0f).apply {
                     interpolator = DecelerateInterpolator()
                     duration = 200
                     fillAfter = true
@@ -322,7 +327,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
             } else {
                 ViewGroup.FOCUS_BLOCK_DESCENDANTS
             }
-            binding?.resultFullscreenHolder?.isVisible = !isSuccess && isFullScreenPlayer
+            binding?.resultFullscreenHolder?.isVisible = isSuccess && isFullScreenPlayer
         }
         //player_view?.apply {
         //alpha = 0.0f
@@ -351,6 +356,11 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
     private val onReloadViewModelCallback: (Boolean) -> Unit = { reloadViewModel(it) }
 
     override fun onDestroyView() {
+        popupDialog?.dismissSafe(activity)
+        popupDialog = null
+        loadingDialog?.dismissSafe(activity)
+        loadingDialog = null
+
         PanelsChildGestureRegionObserver.Provider.get().let { obs ->
             resultBinding?.resultCastItems?.let {
                 obs.unregister(it)
@@ -499,6 +509,27 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                 }
             }
         }
+
+        if (GlassHelper.isLiquidGlassEnabled(ctx)) {
+            try {
+                val pillTextColor = android.graphics.Color.parseColor("#F5F6FA")
+                val pillBgTint = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#1FFFFFFF"))
+                val pillStrokeColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#4DFFFFFF"))
+                val strokeW = 1.toPx
+                val cornerR = 999.toPx
+
+                resultBinding?.apply {
+                    listOf(resultSeasonButton, resultEpisodeSelect, resultDubSelect).forEach { btn ->
+                        btn.cornerRadius = cornerR
+                        btn.backgroundTintList = pillBgTint
+                        btn.strokeColor = pillStrokeColor
+                        btn.strokeWidth = strokeW
+                        btn.setTextColor(pillTextColor)
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+
         activity?.window?.decorView?.clearFocus()
         activity?.loadCache()
         context?.updateHasTrailers()
@@ -619,6 +650,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
             }
 
             resultScroll.setOnScrollChangeListener(NestedScrollView.OnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                GlassHelper.applyPosterScrollBlur(resultBinding?.resultPosterBackground, scrollY)
                 val dy = scrollY - oldScrollY
                 if (dy > 0) { //check for scroll down
                     binding.resultBookmarkFab.shrink()
@@ -1013,6 +1045,44 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                         d.posterBackgroundImage,
                         headers = d.posterHeaders
                     ) {
+                        listener(
+                            onSuccess = { _, result ->
+                                try {
+                                    val res = context?.resources ?: return@listener
+                                    val bitmap = try {
+                                        result.image.asDrawable(res).toBitmap()
+                                    } catch (_: Throwable) {
+                                        null
+                                    }
+                                    val url = d.posterBackgroundImage ?: return@listener
+                                    if (bitmap != null) {
+                                        com.lagradost.cloudstream3.utils.UIHelper.createPaletteAsync(url, bitmap) { palette ->
+                                            activity?.runOnUiThread {
+                                                try {
+                                                    if (!isAdded || resultBinding == null) return@runOnUiThread
+                                                    val darkColor = palette.getDarkVibrantColor(
+                                                        palette.getDarkMutedColor(
+                                                            palette.getDominantColor(android.graphics.Color.TRANSPARENT)
+                                                        )
+                                                    )
+                                                    if (darkColor != android.graphics.Color.TRANSPARENT) {
+                                                        val bgGradient = android.graphics.drawable.GradientDrawable(
+                                                            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                                                            intArrayOf(
+                                                                com.lagradost.cloudstream3.utils.UIHelper.adjustAlpha(darkColor, 0.45f),
+                                                                android.graphics.Color.TRANSPARENT
+                                                            )
+                                                        )
+                                                        resultBinding?.resultTopHolder?.foreground = bgGradient
+                                                        GlassHelper.applyAmbientAuroraGlow(resultBinding?.resultTopHolder, palette, alpha = 0.22f)
+                                                    }
+                                                } catch (_: Throwable) {}
+                                            }
+                                        }
+                                    }
+                                } catch (_: Throwable) {}
+                            }
+                        )
                         error {
                             getImageFromDrawable(
                                 context ?: return@error null,
@@ -1131,23 +1201,32 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
         observeNullable(viewModel.selectPopup) { popup ->
             if (popup == null) {
+                popupDialog?.setOnDismissListener(null)
                 popupDialog?.dismissSafe(activity)
                 popupDialog = null
                 return@observeNullable
             }
+            popupDialog?.setOnDismissListener(null)
             popupDialog?.dismissSafe(activity)
 
             popupDialog = activity?.let { act ->
                 val options = popup.getOptions(act)
                 val title = popup.getTitle(act)
+                var handled = false
 
                 act.showBottomDialogInstant(
                     options, title, {
-                        popupDialog = null
-                        popup.callback(null)
+                        if (!handled) {
+                            handled = true
+                            popupDialog = null
+                            popup.callback(null)
+                        }
                     }, {
-                        popupDialog = null
-                        popup.callback(it)
+                        if (!handled) {
+                            handled = true
+                            popupDialog = null
+                            popup.callback(it)
+                        }
                     }
                 )
             }
@@ -1201,6 +1280,8 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
         }
 
 
+        var isProgrammaticEpisodeUpdate = false
+
         observe(syncModel.userData) { status ->
             var closed = false
             syncBinding?.apply {
@@ -1243,8 +1324,15 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                         } else {
                             resultSyncEpisodes.progress = watchedEpisodes * 1000
                         }
-                        resultSyncCurrentEpisodes.text =
-                            Editable.Factory.getInstance()?.newEditable(watchedEpisodes.toString())
+                        if (resultSyncCurrentEpisodes.text?.toString() != watchedEpisodes.toString()) {
+                            isProgrammaticEpisodeUpdate = true
+                            try {
+                                resultSyncCurrentEpisodes.text =
+                                    Editable.Factory.getInstance()?.newEditable(watchedEpisodes.toString())
+                            } finally {
+                                isProgrammaticEpisodeUpdate = false
+                            }
+                        }
                         safe { // format might fail
                             val text = d.score?.toFloat(10)?.roundToInt()?.let {
                                 context?.getString(R.string.sync_score_format)?.format(it)
@@ -1305,8 +1393,8 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                     syncModel.setEpisodesDelta(-1)
                 }
 
-                resultSyncCurrentEpisodes.doOnTextChanged { text, _, before, count ->
-                    if (count == before) return@doOnTextChanged
+                resultSyncCurrentEpisodes.doOnTextChanged { text, _, _, _ ->
+                    if (isProgrammaticEpisodeUpdate) return@doOnTextChanged
                     text?.toString()?.toIntOrNull()?.let { ep ->
                         syncModel.setEpisodes(ep)
                     }
@@ -1347,11 +1435,13 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
         observeNullable(viewModel.loadedLinks) { load ->
             if (load == null) {
+                loadingDialog?.setOnDismissListener(null)
                 loadingDialog?.dismissSafe(activity)
                 loadingDialog = null
                 return@observeNullable
             }
             if (loadingDialog?.isShowing != true) {
+                loadingDialog?.setOnDismissListener(null)
                 loadingDialog?.dismissSafe(activity)
                 loadingDialog = null
             }

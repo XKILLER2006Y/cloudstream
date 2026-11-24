@@ -65,6 +65,35 @@ class SearchHistoryAdaptor(
         binding.apply {
             homeHistoryTitle.text = item.searchText
 
+            if (isLayout(TV or EMULATOR)) {
+                holder.itemView.isFocusable = false
+                homeHistoryTab.isFocusable = true
+                homeHistoryTab.isFocusableInTouchMode = true
+                homeHistoryRemove.isFocusable = true
+                homeHistoryRemove.isFocusableInTouchMode = true
+
+                homeHistoryTab.setOnFocusChangeListener { v, hasFocus ->
+                    if (hasFocus) {
+                        v.animate().withLayer().scaleX(1.02f).scaleY(1.02f).translationZ(6f).setDuration(120).start()
+                    } else {
+                        v.animate().withLayer().scaleX(1.0f).scaleY(1.0f).translationZ(0f).setDuration(120).start()
+                    }
+                }
+
+                homeHistoryRemove.setOnFocusChangeListener { v, hasFocus ->
+                    if (hasFocus) {
+                        v.animate().withLayer().scaleX(1.15f).scaleY(1.15f).translationZ(8f).setDuration(120).start()
+                    } else {
+                        v.animate().withLayer().scaleX(1.0f).scaleY(1.0f).translationZ(0f).setDuration(120).start()
+                    }
+                }
+            }
+
+            homeHistoryTab.setOnLongClickListener {
+                clickCallback.invoke(SearchHistoryCallback(item, SEARCH_HISTORY_REMOVE))
+                true
+            }
+
             homeHistoryRemove.setOnClickListener {
                 clickCallback.invoke(SearchHistoryCallback(item, SEARCH_HISTORY_REMOVE))
             }
@@ -88,6 +117,13 @@ class SearchHistoryAdaptor(
             if (isLayout(TV or EMULATOR)) {
                 isFocusable = true
                 isFocusableInTouchMode = true
+                setOnFocusChangeListener { v, hasFocus ->
+                    if (hasFocus) {
+                        v.animate().withLayer().scaleX(1.03f).scaleY(1.03f).translationZ(6f).setDuration(120).start()
+                    } else {
+                        v.animate().withLayer().scaleX(1.0f).scaleY(1.0f).translationZ(0f).setDuration(120).start()
+                    }
+                }
             }
             setOnClickListener {
                 clickCallback.invoke(SearchHistoryCallback(null, SEARCH_HISTORY_CLEAR))

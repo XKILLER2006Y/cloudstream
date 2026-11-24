@@ -81,6 +81,8 @@ object SyncUtil {
             }
 
             return null
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logError(e)
         }
@@ -90,8 +92,14 @@ object SyncUtil {
 
     suspend fun getUrlsFromId(id: String, type: String = "anilist"): List<String> {
         val url = "https://raw.githubusercontent.com/MALSync/MAL-Sync-Backup/master/data/$type/anime/$id.json"
-        val response = app.get(url, cacheTime = 1, cacheUnit = TimeUnit.DAYS).parsed<SyncPage>()
-        val pages = response.pages ?: return emptyList()
+        val response = try {
+            app.get(url, cacheTime = 1, cacheUnit = TimeUnit.DAYS).parsedSafe<SyncPage>()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+        val pages = response?.pages ?: return emptyList()
         val current = pages.gogoanime.values.union(pages.nineanime.values).union(pages.twistmoe.values)
             .mapNotNull { it.url }.toMutableList()
 

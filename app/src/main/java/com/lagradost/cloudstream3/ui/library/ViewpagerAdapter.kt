@@ -1,13 +1,11 @@
 package com.lagradost.cloudstream3.ui.library
 
-import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
-import androidx.core.view.doOnAttach
-import androidx.fragment.app.Fragment
-import androidx.recyclerview.widget.RecyclerView.OnFlingListener
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.AppBarLayout
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.databinding.LibraryViewpagerPageBinding
@@ -24,6 +22,10 @@ import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
 
 class ViewpagerAdapterViewHolderState(val binding: LibraryViewpagerPageBinding) :
     ViewHolderState<Bundle>(binding) {
+    var pendingItems: List<SyncAPI.LibraryItem>? = null
+    var attachListener: View.OnAttachStateChangeListener? = null
+    var scrollListener: RecyclerView.OnScrollListener? = null
+
     override fun save(): Bundle =
         Bundle().apply {
             putParcelable(
@@ -66,6 +68,8 @@ class ViewpagerAdapter(
     ) {
         val binding = holder.view
         if (binding !is LibraryViewpagerPageBinding) return
+        val stateHolder = holder as? ViewpagerAdapterViewHolderState
+        stateHolder?.pendingItems = item.items
         (binding.pageRecyclerview.adapter as? PageAdapter)?.submitList(item.items)
         binding.pageRecyclerview.scrollToPosition(0)
     }
@@ -73,53 +77,71 @@ class ViewpagerAdapter(
     override fun onBindContent(holder: ViewHolderState<Bundle>, item: SyncAPI.Page, position: Int) {
         val binding = holder.view
         if (binding !is LibraryViewpagerPageBinding) return
+        val stateHolder = holder as? ViewpagerAdapterViewHolderState
+        stateHolder?.pendingItems = item.items
 
         binding.pageRecyclerview.tag = position
         binding.pageRecyclerview.apply {
             spanCount = binding.root.context.getSpanCount()
-            if (adapter == null) { //  || rebind
-                // Only add the items after it has been attached since the items rely on ItemWidth
-                // Which is only determined after the recyclerview is attached.
-                // If this fails then item height becomes 0 when there is only one item
-                doOnAttach {
-                    adapter = PageAdapter(
-                        this,
-                        clickCallback
-                    ).apply {
-                        submitList(item.items)
+            val existingAdapter = adapter as? PageAdapter
+            if (existingAdapter == null) {
+                val createdAdapter = PageAdapter(
+                    this,
+                    clickCallback
+                ).apply {
+                    submitList(stateHolder?.pendingItems ?: item.items)
+                }
+                if (isAttachedToWindow) {
+                    adapter = createdAdapter
+                } else {
+                    stateHolder?.attachListener?.let { removeOnAttachStateChangeListener(it) }
+                    val listener = object : View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(v: View) {
+                            removeOnAttachStateChangeListener(this)
+                            if (stateHolder?.attachListener === this) {
+                                stateHolder.attachListener = null
+                            }
+                            val latestItems = stateHolder?.pendingItems ?: item.items
+                            if (adapter == null) {
+                                adapter = PageAdapter(
+                                    this@apply,
+                                    clickCallback
+                                ).apply {
+                                    submitList(latestItems)
+                                }
+                            } else {
+                                (adapter as? PageAdapter)?.submitList(latestItems)
+                            }
+                        }
+
+                        override fun onViewDetachedFromWindow(v: View) = Unit
                     }
+                    stateHolder?.attachListener = listener
+                    addOnAttachStateChangeListener(listener)
                 }
             } else {
-                (adapter as? PageAdapter)?.submitList(item.items)
-                // scrollToPosition(0)
+                existingAdapter.submitList(stateHolder?.pendingItems ?: item.items)
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-                    val diff = scrollY - oldScrollY
-
-                    //Expand the top Appbar based on scroll direction up/down, simulate phone behavior
+            stateHolder?.scrollListener?.let { removeOnScrollListener(it) }
+            val listener = object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     if (isLayout(TV or EMULATOR)) {
                         binding.root.rootView.findViewById<AppBarLayout>(R.id.search_bar)
                             ?.apply {
-                                if (diff <= 0)
+                                if (dy <= 0)
                                     setExpanded(true)
                                 else
                                     setExpanded(false)
                             }
                     }
-                    if (diff == 0) return@setOnScrollChangeListener
-
-                    scrollCallback.invoke(diff > 0)
-                }
-            } else {
-                onFlingListener = object : OnFlingListener() {
-                    override fun onFling(velocityX: Int, velocityY: Int): Boolean {
-                        scrollCallback.invoke(velocityY > 0)
-                        return false
+                    if (dy != 0) {
+                        scrollCallback.invoke(dy > 0)
                     }
                 }
             }
+            stateHolder?.scrollListener = listener
+            addOnScrollListener(listener)
         }
     }
 }

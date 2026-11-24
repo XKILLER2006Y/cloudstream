@@ -19,14 +19,19 @@ import com.lagradost.cloudstream3.syncproviders.SyncAPI
 import com.lagradost.cloudstream3.syncproviders.SyncIdName
 import com.lagradost.cloudstream3.ui.SyncWatchType
 import com.lagradost.cloudstream3.ui.library.ListSorting
+import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
+import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
 import com.lagradost.cloudstream3.utils.txt
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.text.SimpleDateFormat
-import java.time.Instant
-import java.time.format.DateTimeFormatter
+import java.time.LocalDate
+import java.time.Year
+import java.time.YearMonth
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
@@ -105,11 +110,16 @@ class MALApi : SyncAPI() {
 
     override suspend fun search(auth: AuthData?, query: String): List<SyncAPI.SyncSearchResult>? {
         val auth = auth?.token?.accessToken ?: return null
-        val url = "$apiUrl/v2/anime?q=$query&limit=$MAL_MAX_SEARCH_LIMIT"
         val res = app.get(
-            url, headers = mapOf(
+            "$apiUrl/v2/anime",
+            params = mapOf(
+                "q" to query,
+                "limit" to MAL_MAX_SEARCH_LIMIT.toString(),
+            ),
+            headers = mapOf(
                 "Authorization" to "Bearer $auth",
-            ), cacheTime = 0
+            ),
+            cacheTime = 0,
         ).parsed<MalSearch>()
         return res.data.map {
             val node = it.node
@@ -124,7 +134,7 @@ class MALApi : SyncAPI() {
     }
 
     override fun urlToId(url: String): String? =
-        Regex("""/anime/((.*)/|(.*))""").find(url)?.groupValues?.firstOrNull()
+        Regex("""/anime/([^/?#]+)""").find(url)?.groupValues?.getOrNull(1)
 
     override suspend fun updateStatus(
         auth: AuthData?,
@@ -243,26 +253,33 @@ class MALApi : SyncAPI() {
         val url =
             "$apiUrl/v2/anime/$internalId?fields=id,title,main_picture,alternative_titles,start_date,end_date,synopsis,mean,rank,popularity,num_list_users,num_scoring_users,nsfw,created_at,updated_at,media_type,status,genres,my_list_status,num_episodes,start_season,broadcast,source,average_episode_duration,rating,pictures,background,related_anime,related_manga,recommendations,studios,statistics"
 
-        val res = app.get(
-            url, headers = mapOf(
-                "Authorization" to "Bearer $auth"
-            )
-        ).text
-        return parseJson<MalAnime>(res).let { malAnime ->
-            SyncAPI.SyncResult(
-                id = internalId.toString(),
-                totalEpisodes = malAnime.numEpisodes,
-                title = malAnime.title,
-                publicScore = Score.from10(malAnime.mean),
-                duration = malAnime.averageEpisodeDuration,
-                synopsis = malAnime.synopsis,
-                airStatus = when (malAnime.status) {
-                    "finished_airing" -> ShowStatus.Completed
-                    "currently_airing" -> ShowStatus.Ongoing
-                    // "not_yet_aired"
-                    else -> null
-                },
-                nextAiring = null,
+        val res = try {
+            app.get(
+                url, headers = mapOf(
+                    "Authorization" to "Bearer $auth"
+                )
+            ).text
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logError(e)
+            return null
+        }
+        val malAnime = tryParseJson<MalAnime>(res) ?: return null
+        return SyncAPI.SyncResult(
+            id = internalId.toString(),
+            totalEpisodes = malAnime.numEpisodes,
+            title = malAnime.title,
+            publicScore = Score.from10(malAnime.mean),
+            duration = malAnime.averageEpisodeDuration,
+            synopsis = malAnime.synopsis,
+            airStatus = when (malAnime.status) {
+                "finished_airing" -> ShowStatus.Completed
+                "currently_airing" -> ShowStatus.Ongoing
+                // "not_yet_aired"
+                else -> null
+            },
+            nextAiring = null,
                 studio = malAnime.studios?.mapNotNull { it.name },
                 genres = malAnime.genres?.map { it.name },
                 trailers = null,
@@ -281,7 +298,6 @@ class MALApi : SyncAPI() {
                 actors = null,
             )
         }
-    }
 
     override suspend fun status(auth: AuthData?, id: String): SyncAPI.AbstractSyncStatus? {
         val auth = auth?.token?.accessToken ?: return null
@@ -354,7 +370,7 @@ class MALApi : SyncAPI() {
 
     override fun loginRequest(): AuthLoginPage? {
         val codeVerifier = generateCodeVerifier()
-        val requestId = ++requestIdCounter
+        val requestId = requestIdCounter.incrementAndGet()
         val codeChallenge = codeVerifier
         val request = "$mainUrl/v1/oauth2/authorize?response_type=code&client_id=$key&code_challenge=$codeChallenge&state=RequestID$requestId"
         return AuthLoginPage(
@@ -380,8 +396,8 @@ class MALApi : SyncAPI() {
         )
     }
 
-    private var requestIdCounter = 0
-    private val allTitles = hashMapOf<Int, MalTitleHolder>()
+    private val requestIdCounter = java.util.concurrent.atomic.AtomicInteger(0)
+    private val allTitles = java.util.concurrent.ConcurrentHashMap<Int, MalTitleHolder>()
 
     @Serializable
     data class MalList(
@@ -391,8 +407,8 @@ class MALApi : SyncAPI() {
 
     @Serializable
     data class MainPicture(
-        @JsonProperty("medium") @SerialName("medium") val medium: String,
-        @JsonProperty("large") @SerialName("large") val large: String,
+        @JsonProperty("medium") @SerialName("medium") val medium: String? = null,
+        @JsonProperty("large") @SerialName("large") val large: String? = null,
     )
 
     @Serializable
@@ -451,15 +467,17 @@ class MALApi : SyncAPI() {
                 null,
                 null,
                 plot = this.node.synopsis,
-                releaseDate = if (this.node.startDate == null) null else try {
-                    Date.from(
-                        Instant.from(
-                            DateTimeFormatter.ofPattern(if (this.node.startDate.length == 4) "yyyy" else if (this.node.startDate.length == 7) "yyyy-MM" else "yyyy-MM-dd")
-                                .parse(this.node.startDate)
-                        )
-                    )
-                } catch (_: RuntimeException) {
-                    null
+                releaseDate = this.node.startDate?.let { startDate ->
+                    try {
+                        val localDate = when (startDate.length) {
+                            4 -> Year.parse(startDate).atDay(1)
+                            7 -> YearMonth.parse(startDate).atDay(1)
+                            else -> LocalDate.parse(startDate)
+                        }
+                        Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant())
+                    } catch (_: RuntimeException) {
+                        null
+                    }
                 }
             )
         }
@@ -526,38 +544,49 @@ class MALApi : SyncAPI() {
     private suspend fun getMalAnimeListSmart(auth: AuthData): Array<Data>? {
         return if (requireLibraryRefresh) {
             val list = getMalAnimeList(auth.token)
-            setKey(MAL_CACHED_LIST, auth.user.id.toString(), list)
-            list
+            if (list != null) {
+                setKey(MAL_CACHED_LIST, auth.user.id.toString(), list)
+                list
+            } else {
+                getKey<Array<Data>>(MAL_CACHED_LIST, auth.user.id.toString()) as? Array<Data>
+            }
         } else {
             getKey<Array<Data>>(MAL_CACHED_LIST, auth.user.id.toString()) as? Array<Data>
         }
     }
 
-    private suspend fun getMalAnimeList(token: AuthToken): Array<Data> {
+    private suspend fun getMalAnimeList(token: AuthToken): Array<Data>? {
         var offset = 0
         val fullList = mutableListOf<Data>()
         val offsetRegex = Regex("""offset=(\d+)""")
         while (true) {
-            val data: MalList = getMalAnimeListSlice(token, offset)
+            val data: MalList = getMalAnimeListSlice(token, offset) ?: return null
             fullList.addAll(data.data)
             offset =
-                data.paging.next?.let { offsetRegex.find(it)?.groupValues?.get(1)?.toInt() }
+                data.paging.next?.let { offsetRegex.find(it)?.groupValues?.get(1)?.toIntOrNull() }
                     ?: break
         }
         return fullList.toTypedArray()
     }
 
-    private suspend fun getMalAnimeListSlice(token: AuthToken, offset: Int = 0): MalList {
+    private suspend fun getMalAnimeListSlice(token: AuthToken, offset: Int = 0): MalList? {
         val user = "@me"
         // Very lackluster docs
         // https://myanimelist.net/apiconfig/references/api/v2#operation/users_user_id_animelist_get
         val url = "$apiUrl/v2/users/$user/animelist?fields=list_status,num_episodes,media_type,status,start_date,end_date,synopsis,alternative_titles,mean,genres,rank,num_list_users,nsfw,average_episode_duration,num_favorites,popularity,num_scoring_users,start_season,favorites_info,broadcast,created_at,updated_at&nsfw=1&limit=100&offset=$offset"
-        val res = app.get(
-            url, headers = mapOf(
-                "Authorization" to "Bearer ${token.accessToken}",
-            ), cacheTime = 0
-        ).text
-        return parseJson<MalList>(res)
+        val res = try {
+            app.get(
+                url, headers = mapOf(
+                    "Authorization" to "Bearer ${token.accessToken}",
+                ), cacheTime = 0
+            ).text
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logError(e)
+            return null
+        }
+        return tryParseJson<MalList>(res)
     }
 
     private suspend fun setScoreRequest(
@@ -567,10 +596,22 @@ class MALApi : SyncAPI() {
         score: Int? = null,
         numWatchedEpisodes: Int? = null,
     ): Boolean {
+        if (status == MalStatusType.None) {
+            val res = app.delete(
+                "$apiUrl/v2/anime/$id/my_list_status",
+                headers = mapOf("Authorization" to "Bearer ${token.accessToken}")
+            )
+            return res.okhttpResponse.use { it.isSuccessful || it.code == 404 }.also { deleted ->
+                if (deleted) {
+                    allTitles.remove(id)
+                }
+            }
+        }
+
         val res = setScoreRequest(
             token,
             id,
-            if (status == null) null else malStatusAsString[maxOf(0, status.value)],
+            status?.let { malStatusAsString[maxOf(0, it.value)] },
             score,
             numWatchedEpisodes
         )
@@ -578,7 +619,7 @@ class MALApi : SyncAPI() {
         return if (res.isNullOrBlank()) {
             false
         } else {
-            val malStatus = parseJson<MalStatus>(res)
+            val malStatus = tryParseJson<MalStatus>(res) ?: return false
             val currentTitle = allTitles[id]
             allTitles[id] = MalTitleHolder(malStatus, id, currentTitle?.name ?: "")
             true

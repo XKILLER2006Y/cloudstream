@@ -10,6 +10,7 @@ import com.lagradost.cloudstream3.FocusDirection
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
+import com.lagradost.cloudstream3.utils.UIHelper.toPx
 
 const val FOCUS_SELF = View.NO_ID - 1
 const val FOCUS_INHERIT = FOCUS_SELF - 1
@@ -23,8 +24,15 @@ fun RecyclerView?.setLinearListLayout(
 ) {
     if (this == null) return
     val ctx = this.context ?: return
-    this.layoutManager = (this.layoutManager as? LinearListLayout ?: LinearListLayout(ctx)).apply {
-        if (isHorizontal) setHorizontal() else setVertical()
+    val existing = this.layoutManager as? LinearListLayout
+    val target = existing ?: LinearListLayout(ctx)
+    target.apply {
+        if (isHorizontal) {
+            setHorizontal()
+            initialPrefetchItemCount = 6
+        } else {
+            setVertical()
+        }
         nextFocusLeft =
             if (nextLeft == FOCUS_INHERIT) this@setLinearListLayout.nextFocusLeftId else nextLeft
         nextFocusRight =
@@ -33,6 +41,9 @@ fun RecyclerView?.setLinearListLayout(
             if (nextUp == FOCUS_INHERIT) this@setLinearListLayout.nextFocusUpId else nextUp
         nextFocusDown =
             if (nextDown == FOCUS_INHERIT) this@setLinearListLayout.nextFocusDownId else nextDown
+    }
+    if (existing == null) {
+        this.layoutManager = target
     }
 }
 
@@ -135,18 +146,18 @@ open class LinearListLayout(context: Context?) :
             }
 
             if (direction == View.FOCUS_DOWN || direction == View.FOCUS_UP) {
-                // This scrolls the recyclerview before doing focus search, which
-                // allows the focus search to work better.
-
-                // Without this the recyclerview focus location on the screen
-                // would change when scrolling between recyclerviews.
-                (focused.parent as? RecyclerView)?.focusSearch(direction)
+                val nextFromParent = (focused.parent as? RecyclerView)?.focusSearch(direction)
+                if (nextFromParent != null && nextFromParent != focused) {
+                    return redirectRecycleToFirstItem(nextFromParent)
+                }
                 return null
             }
-            var ret = if (direction == View.FOCUS_RIGHT) 1 else -1
-            // only flip on horizontal layout
-            if (isLayoutRTL) {
-                ret = -ret
+            var ret = when (direction) {
+                View.FOCUS_FORWARD -> 1
+                View.FOCUS_BACKWARD -> -1
+                View.FOCUS_RIGHT -> if (isLayoutRTL) -1 else 1
+                View.FOCUS_LEFT -> if (isLayoutRTL) 1 else -1
+                else -> -1
             }
             ret
         } else {
@@ -164,12 +175,18 @@ open class LinearListLayout(context: Context?) :
             }
 
             if (direction == View.FOCUS_RIGHT || direction == View.FOCUS_LEFT) {
-                (focused.parent as? RecyclerView)?.focusSearch(direction)
+                val nextFromParent = (focused.parent as? RecyclerView)?.focusSearch(direction)
+                if (nextFromParent != null && nextFromParent != focused) {
+                    return redirectRecycleToFirstItem(nextFromParent)
+                }
                 return null
             }
 
-            //if (direction == View.FOCUS_RIGHT || direction == View.FOCUS_LEFT) return null
-            if (direction == View.FOCUS_DOWN) 1 else -1
+            when (direction) {
+                View.FOCUS_FORWARD, View.FOCUS_DOWN -> 1
+                View.FOCUS_BACKWARD, View.FOCUS_UP -> -1
+                else -> -1
+            }
         }
 
         try {
@@ -190,7 +207,7 @@ open class LinearListLayout(context: Context?) :
             } else {
                 getViewFromPos(lookFor) ?: run {
                     scrollToPosition(lookFor)
-                    focused
+                    null
                 }
             }
         } catch (e: Exception) {
@@ -207,15 +224,26 @@ open class LinearListLayout(context: Context?) :
         focusedChildVisible: Boolean
     ): Boolean {
         if (isLayout(TV) && orientation == HORIZONTAL) {
+            val childLeft = getDecoratedLeft(child)
+            val childRight = getDecoratedRight(child)
+            val parentLeft = parent.paddingLeft
+            val parentRight = parent.width - parent.paddingRight
+            val margin = 40.toPx
+
             val dx = when {
-                isLayoutRTL -> getDecoratedRight(child) - (parent.width - parent.paddingRight)
-                else -> getDecoratedLeft(child) - parent.paddingLeft
+                isLayoutRTL -> when {
+                    childRight > parentRight -> childRight - (parentRight - margin)
+                    childLeft < parentLeft -> childLeft - (parentLeft + margin)
+                    else -> 0
+                }
+                else -> when {
+                    childLeft < parentLeft -> childLeft - (parentLeft + margin)
+                    childRight > parentRight -> childRight - (parentRight - margin)
+                    else -> 0
+                }
             }
             return if (dx != 0) {
-                when {
-                    immediate -> parent.scrollBy(dx, 0)
-                    else -> parent.smoothScrollBy(dx, 0)
-                }
+                if (immediate) parent.scrollBy(dx, 0) else parent.smoothScrollBy(dx, 0)
                 true
             } else {
                 false

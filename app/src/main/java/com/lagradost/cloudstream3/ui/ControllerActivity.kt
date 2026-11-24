@@ -108,20 +108,21 @@ class SelectSourceController(val view: ImageView, val activity: ControllerActivi
                     val bottomSheetDialog = bottomSheetDialogBuilder.create()
                     bottomSheetDialog.show()
 
-                    val providerList = bottomSheetDialog.findViewById<ListView>(R.id.sort_providers)!!
-                    val subtitleList = bottomSheetDialog.findViewById<ListView>(R.id.sort_subtitles)!!
-                    if (subTracks.isEmpty()) {
+                    val providerList = bottomSheetDialog.findViewById<ListView>(R.id.sort_providers) ?: return@setOnClickListener
+                    val subtitleList = bottomSheetDialog.findViewById<ListView>(R.id.sort_subtitles) ?: return@setOnClickListener
+                    val validSubTracks = subTracks.filter { it.name != null }
+                    if (validSubTracks.isEmpty()) {
                         bottomSheetDialog.findViewById<LinearLayout>(R.id.sort_subtitles_holder)?.visibility = GONE
                     } else {
                         val arrayAdapter = ArrayAdapter<String>(view.context, R.layout.sort_bottom_single_choice)
                         arrayAdapter.add(view.context.getString(R.string.no_subtitles))
-                        arrayAdapter.addAll(subTracks.mapNotNull { it.name })
+                        arrayAdapter.addAll(validSubTracks.mapNotNull { it.name })
 
                         subtitleList.choiceMode = AbsListView.CHOICE_MODE_SINGLE
                         subtitleList.adapter = arrayAdapter
 
                         val currentTracks = remoteMediaClient?.mediaStatus?.activeTrackIds
-                        val subtitleIndex = if (currentTracks == null) 0 else subTracks.map { it.id }
+                        val subtitleIndex = if (currentTracks == null) 0 else validSubTracks.map { it.id }
                             .indexOfFirst { currentTracks.contains(it) } + 1
 
                         subtitleList.setSelection(subtitleIndex)
@@ -131,6 +132,10 @@ class SelectSourceController(val view: ImageView, val activity: ControllerActivi
                             if (which == 0) {
                                 remoteMediaClient?.setActiveMediaTracks(longArrayOf()) // NO SUBS
                             } else {
+                                val selectedTrack = validSubTracks.getOrNull(which - 1) ?: run {
+                                    bottomSheetDialog.dismissSafe(activity)
+                                    return@setOnItemClickListener
+                                }
                                 ChromecastSubtitlesFragment.getCurrentSavedStyle().apply {
                                     val font = TextTrackStyle()
                                     font.setFontFamily(fontFamily ?: "Google Sans")
@@ -146,7 +151,7 @@ class SelectSourceController(val view: ImageView, val activity: ControllerActivi
                                     remoteMediaClient?.setTextTrackStyle(font)
                                 }
 
-                                remoteMediaClient?.setActiveMediaTracks(longArrayOf(subTracks[which - 1].id))
+                                remoteMediaClient?.setActiveMediaTracks(longArrayOf(selectedTrack.id))
                                     ?.setResultCallback {
                                         if (!it.status.isSuccess) {
                                             Log.e(
@@ -177,7 +182,7 @@ class SelectSourceController(val view: ImageView, val activity: ControllerActivi
                     providerList.setItemChecked(sotringIndex, true)
 
                     providerList.setOnItemClickListener { _, _, which, _ ->
-                        val epData = holder.episodes[holder.currentEpisodeIndex]
+                        val epData = holder.episodes.getOrNull(holder.currentEpisodeIndex) ?: return@setOnItemClickListener
                         fun loadMirror(index: Int) {
                             if (holder.currentLinks.size <= index) return
                             val mediaItem = getMediaInfo(
@@ -191,11 +196,11 @@ class SelectSourceController(val view: ImageView, val activity: ControllerActivi
                             val startAt = remoteMediaClient?.approximateStreamPosition ?: 0
                             try { // THIS IS VERY IMPORTANT BECAUSE WE NEVER WANT TO AUTOLOAD THE NEXT EPISODE
                                 val currentIdIndex = remoteMediaClient?.getItemIndex()
-                                val nextId = remoteMediaClient?.mediaQueue?.itemIds?.get(
-                                    currentIdIndex?.plus(1) ?: 0
-                                )
+                                val nextId = currentIdIndex?.let {
+                                    remoteMediaClient?.mediaQueue?.itemIds?.getOrNull(it + 1)
+                                }
 
-                                if (currentIdIndex == null && nextId != null) {
+                                if (currentIdIndex != null && nextId != null) {
                                     awaitLinks(
                                         remoteMediaClient?.queueInsertAndPlayItem(
                                             MediaQueueItem.Builder(mediaItem).build(),
@@ -253,53 +258,54 @@ class SelectSourceController(val view: ImageView, val activity: ControllerActivi
         view.visibility = if ((meta?.currentLinks?.size ?: 0) > 1) VISIBLE else INVISIBLE
 
         try {
-            if (meta != null && meta.episodes.size > meta.currentEpisodeIndex + 1) {
+            if (meta != null && meta.episodes.size > meta.currentEpisodeIndex) {
                 val currentIdIndex = remoteMediaClient?.getItemIndex() ?: return
                 val itemCount = remoteMediaClient?.mediaQueue?.itemCount
+                val currentEp = meta.episodes[meta.currentEpisodeIndex]
                 val index = meta.currentEpisodeIndex + 1
-                val epData = meta.episodes[index]
+                val epData = meta.episodes.getOrNull(index)
 
                 try {
                     val currentDuration = remoteMediaClient?.streamDuration
                     val currentPosition = remoteMediaClient?.approximateStreamPosition
                     if (currentDuration != null && currentPosition != null)
                         DataStoreHelper.setViewPosAndResume(
-                            epData.id,
+                            currentEp.id,
                             currentPosition,
                             currentDuration,
+                            currentEp,
                             epData,
-                            meta.episodes.getOrNull(index + 1),
                         )
                 } catch (t: Throwable) {
                     logError(t)
                 }
 
-                if (itemCount != null && itemCount - currentIdIndex == 1 && !isLoadingMore) {
+                if (epData != null && itemCount != null && itemCount - currentIdIndex == 1 && !isLoadingMore) {
                     isLoadingMore = true
                     ioSafe {
-                        val currentLinks = mutableSetOf<ExtractorLink>()
-                        val currentSubs = mutableSetOf<SubtitleData>()
-                        val generator = RepoLinkGenerator(listOf(epData))
-                        val isSuccessful = safeApiCall {
-                            generator.generateLinks(
-                                clearCache = false,
-                                sourceTypes = LOADTYPE_CHROMECAST,
-                                callback = {
-                                    it.first?.let { link ->
-                                        currentLinks.add(link)
-                                    }
-                                }, subtitleCallback = {
-                                    currentSubs.add(it)
-                                },
-                                offset = 0,
-                                isCasting = true,
-                            )
-                        }
+                        try {
+                            val currentLinks = java.util.Collections.synchronizedSet(mutableSetOf<ExtractorLink>())
+                            val currentSubs = java.util.Collections.synchronizedSet(mutableSetOf<SubtitleData>())
+                            val generator = RepoLinkGenerator(listOf(epData))
+                            val isSuccessful = safeApiCall {
+                                generator.generateLinks(
+                                    clearCache = false,
+                                    sourceTypes = LOADTYPE_CHROMECAST,
+                                    callback = {
+                                        it.first?.let { link ->
+                                            currentLinks.add(link)
+                                        }
+                                    }, subtitleCallback = {
+                                        currentSubs.add(it)
+                                    },
+                                    offset = 0,
+                                    isCasting = true,
+                                )
+                            }
 
-                        val sortedLinks = sortUrls(currentLinks)
-                        val sortedSubs = sortSubs(currentSubs)
-                        if (isSuccessful == Resource.Success(true)) {
-                            if (currentLinks.isNotEmpty()) {
+                            val sortedLinks = synchronized(currentLinks) { sortUrls(currentLinks) }
+                            val sortedSubs = synchronized(currentSubs) { sortSubs(currentSubs) }
+                            if (isSuccessful == Resource.Success(true) && sortedLinks.isNotEmpty()) {
                                 val jsonCopy = meta.copy(
                                     currentLinks = sortedLinks,
                                     currentSubtitles = sortedSubs,
@@ -316,18 +322,29 @@ class SelectSourceController(val view: ImageView, val activity: ControllerActivi
                                 )
 
                                 activity.runOnUiThread {
-                                    awaitLinks(
-                                        remoteMediaClient?.queueAppendItem(
-                                            MediaQueueItem.Builder(mediaInfo).build(),
-                                            JSONObject()
-                                        )
-                                    ) {
-                                        println("FAILED TO LOAD NEXT ITEM")
+                                    try {
+                                        awaitLinks(
+                                            remoteMediaClient?.queueAppendItem(
+                                                MediaQueueItem.Builder(mediaInfo).build(),
+                                                JSONObject()
+                                            )
+                                        ) {
+                                            println("FAILED TO LOAD NEXT ITEM")
+                                        }
+                                    } finally {
+                                        isLoadingMore = false
                                     }
+                                }
+                            } else {
+                                activity.runOnUiThread {
                                     isLoadingMore = false
                                 }
                             }
-
+                        } catch (t: Throwable) {
+                            activity.runOnUiThread {
+                                isLoadingMore = false
+                            }
+                            if (t is kotlinx.coroutines.CancellationException) throw t
                         }
                     }
                 }

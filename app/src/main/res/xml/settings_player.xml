@@ -134,6 +134,12 @@
             app:defaultValue="false"
             app:key="@string/rotate_video_key" />
         <SwitchPreference
+            android:icon="@drawable/ic_baseline_arrow_back_24"
+            android:summary="@string/player_exit_confirmation_desc"
+            android:title="@string/player_exit_confirmation_title"
+            app:defaultValue="false"
+            app:key="@string/player_exit_confirmation_key" />
+        <SwitchPreference
             android:icon="@drawable/screen_rotation"
             android:summary="@string/auto_rotate_video_desc"
             android:title="@string/auto_rotate_video"
@@ -149,7 +155,6 @@
             android:icon="@drawable/ic_baseline_extension_24"
             android:summary="@string/software_decoding_desc"
             android:title="@string/software_decoding"
-            app:defaultValue="true"
             app:key="@string/software_decoding_key" />
         <SwitchPreference
             android:icon="@drawable/sun_7_24"
@@ -227,12 +232,11 @@
         android:key="@string/pref_category_android_tv_key"
         android:title="@string/pref_category_android_tv">
         <SeekBarPreference
-            android:defaultValue="10"
             android:max="60"
             android:summary="@string/android_tv_interface_on_seek_settings_summary"
             android:title="@string/android_tv_interface_on_seek_settings"
             app:adjustable="true"
-            app:defaultValue="30"
+            app:defaultValue="10"
             app:icon="@drawable/go_forward_30"
             app:key="@string/android_tv_interface_on_seek_key"
             app:min="5"

@@ -45,6 +45,8 @@ class ActorAdaptor(
         when (val binding = holder.view) {
             is CastItemBinding -> {
                 clearImage(binding.actorImage)
+                clearImage(binding.voiceActorImage)
+                binding.voiceActorImageHolder2.clearAnimation()
             }
         }
     }
@@ -80,11 +82,8 @@ class ActorAdaptor(
                 }
 
                 // Fix tv focus escaping the recyclerview
-                if (position == 0) {
-                    itemView.nextFocusLeftId = R.id.result_cast_items
-                } else if ((position - 1) == itemCount) {
-                    itemView.nextFocusRightId = R.id.result_cast_items
-                }
+                itemView.nextFocusLeftId = if (position == 0) R.id.result_cast_items else View.NO_ID
+                itemView.nextFocusRightId = if (position == itemCount - 1) R.id.result_cast_items else View.NO_ID
                 nextFocusUpId?.let {
                     itemView.nextFocusUpId = it
                 }
@@ -96,8 +95,11 @@ class ActorAdaptor(
                 }
 
                 itemView.setOnClickListener {
-                    inverted[item] = !isInverted
-                    this.onUpdateContent(holder, getItem(position), position)
+                    val currentPos = holder.bindingAdapterPosition
+                    val currentItem = getItemOrNull(currentPos) ?: return@setOnClickListener
+                    val currentlyInverted = inverted.getOrDefault(currentItem, false)
+                    inverted[currentItem] = !currentlyInverted
+                    this.onUpdateContent(holder, currentItem, currentPos)
                 }
 
                 itemView.setOnLongClickListener {
@@ -150,9 +152,13 @@ class ActorAdaptor(
                         voiceActorName.isVisible = false
                     } else {
                         voiceActorName.text = item.voiceActor?.name
-                        if (!vaImage.isNullOrEmpty())
-                            voiceActorImageHolder.isVisible = true
-                        voiceActorImage.loadImage(vaImage)
+                        voiceActorName.isVisible = true
+                        voiceActorImageHolder.isVisible = !vaImage.isNullOrEmpty()
+                        if (!vaImage.isNullOrEmpty()) {
+                            voiceActorImage.loadImage(vaImage)
+                        } else {
+                            clearImage(voiceActorImage)
+                        }
                     }
                 }
             }

@@ -57,7 +57,7 @@ class SubSourceApi : SubtitleAPI() {
         }
 
         // api doesn't has episode number or lang filtering
-        val subtitles = if (type == TvType.Movie) {
+        val subtitles = if (type == TvType.Movie || query.epNumber == null) {
             filteredSubtitles
         } else {
             val shouldContain = String.format(

@@ -89,6 +89,7 @@
     <string name="error_file_io_toast">Error occurred when writing to the file. Try setting a new download directory.</string>
     <string name="error_file_unknown_toast">Error occurred when downloading the file. Try again.</string>
     <string name="error_file_invalid_toast">Download source is invalid. Try another source.</string>
+    <string name="error_settings_invalid_toast">Invalid download settings.</string>
     <string name="links_reloaded_toast">Links Reloaded</string>
     <string name="download_storage_text">Internal Storage</string>
     <string name="app_dubbed_text">Dub</string>
@@ -326,7 +327,7 @@
     <string name="episode_action_chromecast_mirror">Chromecast mirror</string>
     <string name="episode_action_cast_mirror">Cast mirror</string>
     <string name="episode_action_play_in_app">Play in app</string>
-    <string name="episode_action_play_mirror">Play mirror</string>"
+    <string name="episode_action_play_mirror">Play mirror</string>
     <string name="episode_action_play_in_format">Play in %s</string>
     <string name="episode_action_auto_download">Auto download</string>
     <string name="episode_action_download_mirror">Download mirror</string>
@@ -617,6 +618,9 @@
     <string name="cross_provider_failover_title">Cross-Provider Auto-Fallback</string>
     <string name="cross_provider_failover_desc">Automatically search and play from other installed providers when a source has no working links</string>
     <string name="cross_provider_failover_key">cross_provider_failover_key</string>
+    <string name="player_exit_confirmation_title">Confirm before exiting player</string>
+    <string name="player_exit_confirmation_desc">Require pressing Back twice within 2 seconds to leave playback</string>
+    <string name="player_exit_press_again_toast">Press back again to exit player</string>
     <string name="ghost_scanner_title">Ghost Scanner</string>
     <string name="ghost_scan_all">Scan Provider Latency &amp; Health</string>
     <string name="clipboard_too_large">Too much text. Unable to save to clipboard.</string>

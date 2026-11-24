@@ -5,7 +5,7 @@
     android:id="@+id/home_header"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/primaryBlackBackground"
+    android:background="@android:color/transparent"
     android:orientation="vertical">
 
     <View
@@ -113,7 +113,9 @@
             android:layout_height="100dp"
             android:layout_gravity="bottom"
             android:gravity="center"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:visibility="gone"
+            tools:visibility="visible">
 
             <TextView
                 android:id="@+id/home_preview_bookmark"
@@ -161,7 +163,8 @@
         android:layout_height="50dp"
         android:gravity="end"
         android:orientation="horizontal"
-        android:paddingHorizontal="0dp">
+        android:paddingHorizontal="0dp"
+        android:visibility="gone">
 
         <LinearLayout
             android:id="@+id/alternate_home_head_profile_padding"

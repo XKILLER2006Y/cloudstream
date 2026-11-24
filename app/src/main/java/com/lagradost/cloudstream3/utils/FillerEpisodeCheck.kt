@@ -123,8 +123,9 @@ object FillerEpisodeCheck {
             return null
         }
         /** Try to hit the cache for this entry, to avoid recreating the hashset */
-        loadCache[data.getId()]?.let { cachedResponse ->
-            return cachedResponse
+        val id = data.getId()
+        if (loadCache.containsKey(id)) {
+            return loadCache[id]
         }
         val db = loadJson()
 
@@ -137,7 +138,7 @@ object FillerEpisodeCheck {
                 ?: db.name[stripName(data.name)]
 
         return media?.show?.filler?.toHashSet().also { response ->
-            loadCache[data.getId()] = response
+            loadCache[id] = response
         }
     }
 

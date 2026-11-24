@@ -34,7 +34,7 @@ class WebVideoCastPackage: OpenInAppAction(
         result: LinkLoadingResult,
         index: Int?
     ) {
-        val link = result.links[index ?: 0]
+        val link = result.links.getOrNull(index ?: 0) ?: return
 
         intent.apply {
             setDataAndType(link.url.toUri(), "video/*")

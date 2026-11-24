@@ -72,36 +72,38 @@ class CustomSubripParser : SubtitleParser {
                 null
         var currentLine: String?
         while ((parsableByteArray.readLine(charset).also { currentLine = it }) != null) {
-            if (currentLine!!.isEmpty()) {
+            val line = currentLine ?: continue
+            if (line.isEmpty()) {
                 // Skip blank lines.
                 continue
             }
 
-            // Parse and check the index line.
-            try {
-                currentLine.toInt()
-            } catch (_: NumberFormatException) {
-                Log.w(TAG, "Skipping invalid index: $currentLine")
-                continue
+            var matcher = SUBRIP_TIMING_LINE.matcher(line)
+            if (!matcher.matches()) {
+                // Parse and check the index line if not directly a timing line.
+                try {
+                    line.trim().toInt()
+                } catch (_: NumberFormatException) {
+                    Log.w(TAG, "Skipping invalid line: $line")
+                    continue
+                }
+
+                // Read and parse the timing line.
+                currentLine = parsableByteArray.readLine(charset)
+                if (currentLine == null) {
+                    Log.w(TAG, "Unexpected end")
+                    break
+                }
+
+                matcher = SUBRIP_TIMING_LINE.matcher(currentLine)
+                if (!matcher.matches()) {
+                    Log.w(TAG, "Skipping invalid timing: $currentLine")
+                    continue
+                }
             }
 
-            // Read and parse the timing line.
-            currentLine = parsableByteArray.readLine(charset)
-            if (currentLine == null) {
-                Log.w(TAG, "Unexpected end")
-                break
-            }
-
-            val startTimeUs: Long
-            val endTimeUs: Long
-            val matcher = SUBRIP_TIMING_LINE.matcher(currentLine)
-            if (matcher.matches()) {
-                startTimeUs = parseTimecode(matcher,  /* groupOffset= */1)
-                endTimeUs = parseTimecode(matcher,  /* groupOffset= */6)
-            } else {
-                Log.w(TAG, "Skipping invalid timing: $currentLine")
-                continue
-            }
+            val startTimeUs: Long = parseTimecode(matcher,  /* groupOffset= */1)
+            val endTimeUs: Long = parseTimecode(matcher,  /* groupOffset= */6)
 
             // Read and parse the text and tags.
             textBuilder.setLength(0)
@@ -127,19 +129,20 @@ class CustomSubripParser : SubtitleParser {
                     break
                 }
             }
+            val durationUs = maxOf(0L, endTimeUs - startTimeUs)
             if (outputOptions.startTimeUs == C.TIME_UNSET || endTimeUs >= outputOptions.startTimeUs) {
                 output.accept(
                     CuesWithTiming(
                         ImmutableList.of<Cue>(buildCue(text, alignmentTag)),
                         startTimeUs,  /* durationUs= */
-                        endTimeUs - startTimeUs
+                        durationUs
                     )
                 )
             } else cuesWithTimingBeforeRequestedStartTimeUs?.add(
                 CuesWithTiming(
                     ImmutableList.of<Cue>(buildCue(text, alignmentTag)),
                     startTimeUs,  /* durationUs= */
-                    endTimeUs - startTimeUs
+                    durationUs
                 )
             )
         }

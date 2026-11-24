@@ -67,32 +67,33 @@ class SubDlApi : SubtitleAPI() {
         val epNum = query.epNumber ?: 0
         val seasonNum = query.seasonNumber ?: 0
         val yearNum = query.year ?: 0
-        val langSubdlCode = langTagIETF2subdl[query.lang.toString()] ?: query.lang
+        val langSubdlCode = query.lang?.let { langTagIETF2subdl[it] ?: it }
 
-        val idQuery = when {
-            query.imdbId != null -> "&imdb_id=${query.imdbId}"
-            query.tmdbId != null -> "&tmdb_id=${query.tmdbId}"
-            else -> null
-        }
-
-        val epQuery = if (epNum > 0) "&episode_number=$epNum" else ""
-        val seasonQuery = if (seasonNum > 0) "&season_number=$seasonNum" else ""
-        val yearQuery = if (yearNum > 0) "&year=$yearNum" else ""
-
-        val searchQueryUrl = when (idQuery) {
-            //Use imdb/tmdb id to search if its valid
-            null -> "$APIENDPOINT?api_key=${apiKey}&film_name=$queryText&languages=$langSubdlCode$epQuery$seasonQuery$yearQuery"
-            else -> "$APIENDPOINT?api_key=${apiKey}$idQuery&languages=$langSubdlCode$epQuery$seasonQuery$yearQuery"
+        val queryParams = buildMap {
+            put("api_key", apiKey)
+            when {
+                query.imdbId != null -> put("imdb_id", query.imdbId!!)
+                query.tmdbId != null -> put("tmdb_id", query.tmdbId!!.toString())
+                else -> put("film_name", queryText)
+            }
+            if (!langSubdlCode.isNullOrBlank()) {
+                put("languages", langSubdlCode)
+            }
+            if (epNum > 0) put("episode_number", epNum.toString())
+            if (seasonNum > 0) put("season_number", seasonNum.toString())
+            if (yearNum > 0) put("year", yearNum.toString())
         }
 
         val req = app.get(
-            url = searchQueryUrl,
+            url = APIENDPOINT,
+            params = queryParams,
             headers = mapOf(
                 "Accept" to "application/json"
             )
         )
 
-        return req.parsedSafe<ApiResponse>()?.subtitles?.map { subtitle ->
+        return req.parsedSafe<ApiResponse>()?.subtitles?.mapNotNull { subtitle ->
+            val subUrl = subtitle.url ?: return@mapNotNull null
 
             val langTagIETF =
                 langTagIETF2subdl.entries.find { it.value == subtitle.lang }?.key ?:
@@ -105,7 +106,7 @@ class SubDlApi : SubtitleAPI() {
                 idPrefix = this.idPrefix,
                 name = subtitle.releaseName,
                 lang = langTagIETF,
-                data = "${DOWNLOADENDPOINT}${subtitle.url}",
+                data = "${DOWNLOADENDPOINT}${subUrl}",
                 type = type,
                 source = this.name,
                 epNumber = resEpNum,

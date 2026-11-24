@@ -82,7 +82,9 @@ object PlayerPipHelper {
         return PendingIntent.getBroadcast(
             activity,
             code,
-            Intent(ACTION_MEDIA_CONTROL).putExtra(EXTRA_CONTROL_TYPE, code),
+            Intent(ACTION_MEDIA_CONTROL)
+                .setPackage(activity.packageName)
+                .putExtra(EXTRA_CONTROL_TYPE, code),
             PendingIntent.FLAG_IMMUTABLE
         )
     }

@@ -18,6 +18,7 @@ import com.lagradost.cloudstream3.receivers.PackageInstallerStatusReceiver
 import com.lagradost.cloudstream4.AppSettings
 import com.lagradost.cloudstream4.viewmodels.AppUpdater
 import com.lagradost.cloudstream4.viewmodels.DigestPair
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -197,11 +198,15 @@ object ApkUpdater : AppUpdater {
             return false
         }
         try {
-            val fileDigest = calculateDigest(
-                digestAlgorithm = digest.algorithm,
-                readStream = file.inputStream()
-            )
+            val fileDigest = file.inputStream().use { stream ->
+                calculateDigest(
+                    digestAlgorithm = digest.algorithm,
+                    readStream = stream
+                )
+            }
             return fileDigest != null && digest.digest.contentEquals(fileDigest)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Throwable) {
             // File not found/security/read issues, not very useful errors
         }

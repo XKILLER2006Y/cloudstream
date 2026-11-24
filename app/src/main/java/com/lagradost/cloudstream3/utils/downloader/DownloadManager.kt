@@ -430,7 +430,7 @@ object VideoDownloadManager {
 
                     actionResultIntent.putExtra("id", ep.id)
 
-                    val pending: PendingIntent = PendingIntent.getService(
+                    val pending: PendingIntent = PendingIntent.getBroadcast(
                         // BECAUSE episodes lying near will have the same id +1, index will give the same requested as the previous episode, *100000 fixes this
                         context, (4337 + index * 1000000 + ep.id),
                         actionResultIntent,
@@ -822,7 +822,13 @@ object VideoDownloadManager {
                 ),
                 referer = referer,
             )
-            val requestStream = request.body.byteStream()
+            val requestBody = request.body
+            if (!request.isSuccessful) {
+                val code = request.code
+                requestBody.closeQuietly()
+                throw IOException("HTTP $code while downloading range $startByte-$endByte")
+            }
+            val requestStream = requestBody.byteStream()
 
             var read: Int
 
@@ -842,13 +848,9 @@ object VideoDownloadManager {
                         callback(LazyStreamDownloadResponse(buffer, start, currentByte))
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                logError(t)
             } finally {
                 requestStream.closeQuietly()
-                request.body.closeQuietly()
+                requestBody.closeQuietly()
             }
 
             return@withContext currentByte
@@ -868,15 +870,21 @@ object VideoDownloadManager {
                 try {
                     // in case
                     start = resolve(start, end, buffer, callback)
-                    // no end defined, so we don't care exactly where it ended
-                    if (end == null) return true
-                    // we have download more or exactly what we needed
+                    // no end defined, verify EOF matched expected totalLength when known
+                    if (end == null) {
+                        if (totalLength == null || start >= totalLength) {
+                            return true
+                        }
+                        continue
+                    }
+                    // we have downloaded more or exactly what we needed
                     if (start >= end) return true
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: IllegalStateException) {
                     return false
-                } catch (_: Throwable) {
+                } catch (t: Throwable) {
+                    logError(t)
                     continue
                 }
             }
@@ -920,9 +928,9 @@ object VideoDownloadManager {
                 val getRequest = app.get(
                     url,
                     headers = headers + mapOf(
+                        // we don't want to request more than the actual file
+                        // but also more than 0 bytes
                         "Range" to "bytes=0-${
-                            // we don't want to request more than the actual file
-                            // but also more than 0 bytes
                             contentLength?.let { max ->
                                 minOf(maxOf(max - 1L, 3L), 1023L)
                             } ?: 1023L
@@ -930,25 +938,27 @@ object VideoDownloadManager {
                     ),
                     referer = referer,
                 )
-                // if head request did not work then we can just look for the size here too
-                // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Range
-                if (contentLength == null) {
-                    contentLength =
-                        getRequest.headers["Content-Range"]?.trim()?.lowercase()?.let { range ->
-                            // we only support "bytes" unit
-                            if (range.startsWith("bytes")) {
-                                // may be '*' if unknown
-                                range.substringAfter("/").toLongOrNull()
-                            } else {
-                                Log.v(TAG, "Unknown Content-Range unit: $range")
-                                null
+                try {
+                    // if head request did not work then we can just look for the size here too
+                    // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Range
+                    if (contentLength == null) {
+                        contentLength =
+                            getRequest.headers["Content-Range"]?.trim()?.lowercase()?.let { range ->
+                                // we only support "bytes" unit
+                                if (range.startsWith("bytes")) {
+                                    // may be '*' if unknown
+                                    range.substringAfter("/").toLongOrNull()
+                                } else {
+                                    Log.v(TAG, "Unknown Content-Range unit: $range")
+                                    null
+                                }
                             }
-                        }
-                }
+                    }
 
-                val isPartial = getRequest.code == 206
-                getRequest.body.closeQuietly()
-                isPartial
+                    getRequest.code == 206
+                } finally {
+                    getRequest.body.closeQuietly()
+                }
             }
         }
 
@@ -956,6 +966,16 @@ object VideoDownloadManager {
             TAG,
             "Starting stream with url=$url, startByte=$startByte, contentLength=$contentLength, hasRangeSupport=$hasRangeSupport"
         )
+
+        val effectiveStartByte: Long
+        val effectiveResumed: Boolean
+        if (contentLength != null && startByte > contentLength) {
+            effectiveStartByte = 0L
+            effectiveResumed = false
+        } else {
+            effectiveStartByte = startByte
+            effectiveResumed = startByte > 0 && hasRangeSupport
+        }
 
         var downloadLength: Long? = null
 
@@ -965,19 +985,24 @@ object VideoDownloadManager {
             LongArray(1) { 0 }
         } else if (contentLength == null || contentLength < maximumSmallSize) {
             if (contentLength != null) {
-                downloadLength = contentLength - startByte
+                downloadLength = (contentLength - effectiveStartByte).coerceAtLeast(0L)
             }
             // is the equivalent of [startByte..EOF] as we don't know the size we can only do one
             // connection
-            LongArray(1) { startByte }
+            if (contentLength != null && effectiveStartByte >= contentLength) {
+                LongArray(0)
+            } else {
+                LongArray(1) { effectiveStartByte }
+            }
         } else {
-            downloadLength = contentLength - startByte
+            downloadLength = (contentLength - effectiveStartByte).coerceAtLeast(0L)
+            val chunkCount = if (downloadLength == 0L) 0 else ((downloadLength + chuckSize - 1) / chuckSize).toInt()
             // div with ceiling as
             // this makes the last part "unknown ending" and it will break at EOF
             // so eg startByte = 0, downloadLength = 13, chuckSize = 10
             // = LongArray(2) { 0, 10 } = [0,10) + [10..EOF]
-            LongArray(((downloadLength + chuckSize - 1) / chuckSize).toInt()) { idx ->
-                startByte + idx * chuckSize
+            LongArray(chunkCount) { idx ->
+                effectiveStartByte + idx * chuckSize
             }
         }
 
@@ -991,7 +1016,7 @@ object VideoDownloadManager {
             chuckSize = chuckSize,
             bufferSize = bufferSize,
             // we have only resumed if we had a downloaded file and we can resume
-            isResumed = startByte > 0 && hasRangeSupport
+            isResumed = effectiveResumed
         )
     }
 
@@ -1075,8 +1100,22 @@ object VideoDownloadManager {
                 fileStream = stream.open()
             }
 
+            if (metadata.type == DownloadType.IsStopped) {
+                fileStream.closeQuietly()
+                metadata.onDelete()
+                stream.delete()
+                return@withContext DOWNLOAD_STOPPED
+            }
+
             metadata.totalBytes = items.totalLength
-            metadata.type = DownloadType.IsDownloading
+            if (metadata.type != DownloadType.IsStopped) {
+                metadata.type = DownloadType.IsDownloading
+            } else {
+                fileStream.closeQuietly()
+                metadata.onDelete()
+                stream.delete()
+                return@withContext DOWNLOAD_STOPPED
+            }
             metadata.setDownloadFileInfoTemplate(
                 DownloadedFileInfo(
                     totalBytes = metadata.approxTotalBytes,
@@ -1255,6 +1294,8 @@ object VideoDownloadManager {
 
             metadata.type = DownloadType.IsDone
             return@withContext DOWNLOAD_SUCCESS
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: IOException) {
             // some sort of IO error, this usually happens when storage access is revoked
             // we just rethrow it
@@ -1344,8 +1385,22 @@ object VideoDownloadManager {
 
             val items = M3u8Helper2.hslLazy(m3u8, selectBest = true, requireAudio = true)
 
+            if (metadata.type == DownloadType.IsStopped) {
+                fileStream.closeQuietly()
+                metadata.onDelete()
+                stream.delete()
+                return@withContext DOWNLOAD_STOPPED
+            }
+
             metadata.hlsTotal = items.size
-            metadata.type = DownloadType.IsDownloading
+            if (metadata.type != DownloadType.IsStopped) {
+                metadata.type = DownloadType.IsDownloading
+            } else {
+                fileStream.closeQuietly()
+                metadata.onDelete()
+                stream.delete()
+                return@withContext DOWNLOAD_STOPPED
+            }
 
             val currentMutex = Mutex()
             val current = (startAt until items.size).iterator()
@@ -1446,6 +1501,8 @@ object VideoDownloadManager {
                                     metadata.addBytesWritten(cacheLength)
                                     metadata.setWrittenSegment(metadata.hlsWrittenProgress)
                                 }
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (t: Throwable) {
                                 // this is in case of write fail
                                 logError(t)
@@ -1484,6 +1541,8 @@ object VideoDownloadManager {
 
             metadata.type = DownloadType.IsDone
             return@withContext DOWNLOAD_SUCCESS
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (t: Throwable) {
             logError(t)
             metadata.type = DownloadType.IsFailed
@@ -1521,21 +1580,30 @@ object VideoDownloadManager {
             }
         }
 
+        var lastNotificationTime = 0L
         val callback: (CreateNotificationMetadata) -> Unit = { meta ->
-            main {
-                createDownloadNotification(
-                    context,
-                    source,
-                    link.name,
-                    ep,
-                    meta.type,
-                    meta.bytesDownloaded,
-                    meta.bytesTotal,
-                    notificationCallback,
-                    meta.hlsProgress,
-                    meta.hlsTotal,
-                    meta.bytesPerSecond
-                )
+            val now = System.currentTimeMillis()
+            val isTerminal = meta.type == DownloadType.IsDone ||
+                             meta.type == DownloadType.IsFailed ||
+                             meta.type == DownloadType.IsStopped ||
+                             meta.type == DownloadType.IsPaused
+            if (isTerminal || now - lastNotificationTime >= 500L) {
+                lastNotificationTime = now
+                ioSafe {
+                    createDownloadNotification(
+                        context,
+                        source,
+                        link.name,
+                        ep,
+                        meta.type,
+                        meta.bytesDownloaded,
+                        meta.bytesTotal,
+                        notificationCallback,
+                        meta.hlsProgress,
+                        meta.hlsTotal,
+                        meta.bytesPerSecond
+                    )
+                }
             }
         }
 
@@ -1723,9 +1791,13 @@ object VideoDownloadManager {
                 }
             }
 
+        @Volatile
+        private var isExplicitlyCancelled = false
+
         /** Cancels all active jobs and sets instance to failed. */
         fun cancelDownload() {
             val cause = "Cancel call from cancelDownload"
+            isExplicitlyCancelled = true
             this.subtitleDownloadJob?.cancel(cause)
             this.linkLoadingJob?.cancel(cause)
 
@@ -1811,6 +1883,7 @@ object VideoDownloadManager {
 
             try {
                 for (index in (downloadResumePackage.linkIndex ?: 0) until item.links.size) {
+                    if (isCancelled || isExplicitlyCancelled) break
                     val link = item.links[index]
                     val resume = downloadResumePackage.linkIndex == index
 
@@ -1831,6 +1904,8 @@ object VideoDownloadManager {
                             resume
                         )
 
+                    if (isCancelled || isExplicitlyCancelled) break
+
                     if (connectionResult.retrySame) {
                         connectionResult = downloadSingleEpisode(
                             context,
@@ -1843,26 +1918,32 @@ object VideoDownloadManager {
                         )
                     }
 
+                    if (isCancelled || isExplicitlyCancelled) break
+
                     if (connectionResult.success) { // SUCCESS
                         isCompleted = true
                         break
                     } else if (!connectionResult.tryNext || index >= item.links.lastIndex) {
-                        if (connectionResult == DOWNLOAD_INVALID_INPUT) {
-                            main { showToast(R.string.error_file_invalid_toast) }
+                        when (connectionResult) {
+                            DOWNLOAD_INVALID_INPUT -> main { showToast(R.string.error_file_invalid_toast) }
+                            DOWNLOAD_BAD_CONFIG -> main { showToast(R.string.error_settings_invalid_toast) }
+                            DOWNLOAD_FAILED -> main { showToast(R.string.error_file_unknown_toast) }
                         }
                         isFailed = true
                         break
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                isCancelled = true
+                if (isExplicitlyCancelled) {
+                    isCancelled = true
+                }
                 throw e
             } catch (e: Exception) {
                 isFailed = true
                 logError(e)
             } finally {
-                if (!isCancelled) {
-                    isFailed = !isCompleted
+                if (!isCancelled && !isCompleted && isExplicitlyCancelled) {
+                    isFailed = true
                 }
                 _currentDownloads.update { downloads ->
                     downloads - id

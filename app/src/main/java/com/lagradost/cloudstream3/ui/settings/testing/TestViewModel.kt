@@ -10,6 +10,7 @@ import com.lagradost.cloudstream3.utils.TestingUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import java.util.concurrent.atomic.AtomicInteger
 
 class TestViewModel : ViewModel() {
     data class TestProgress(
@@ -39,6 +40,7 @@ class TestViewModel : ViewModel() {
     val isRunningTest
         get() = scope != null
 
+    private val runGeneration = AtomicInteger(0)
     private var filter = ProviderFilter.All
     private val providers =
         atomicListOf<Triple<MainAPI, TestingUtils.TestResultProvider, TestingUtils.Logger>>()
@@ -46,68 +48,94 @@ class TestViewModel : ViewModel() {
     private var failed = 0
     private var total = 0
 
-    private fun updateProgress() {
-        _providerProgress.postValue(TestProgress(passed, failed, total))
-        postProviders()
+    private fun postProvidersLocked() {
+        val filtered = when (filter) {
+            ProviderFilter.All -> providers.toList()
+            ProviderFilter.Passed -> providers.filter { it.second.success }
+            ProviderFilter.Failed -> providers.filter { !it.second.success }
+        }
+        _providerResults.postValue(filtered)
     }
 
-    private fun postProviders() {
-        providers.withLock {
-            val filtered = when (filter) {
-                ProviderFilter.All -> providers.toList()
-                ProviderFilter.Passed -> providers.filter { it.second.success }
-                ProviderFilter.Failed -> providers.filter { !it.second.success }
-            }
-            _providerResults.postValue(filtered)
-        }
+    private fun postStateLocked() {
+        _providerProgress.postValue(TestProgress(passed, failed, total))
+        postProvidersLocked()
     }
 
     fun setFilterMethod(filter: ProviderFilter) {
-        if (this.filter == filter) return
-        this.filter = filter
-        postProviders()
+        providers.withLock {
+            if (this.filter == filter) return@withLock
+            this.filter = filter
+            postProvidersLocked()
+        }
     }
 
     private fun addProvider(
+        generation: Int,
         api: MainAPI,
         results: TestingUtils.TestResultProvider,
         logger: TestingUtils.Logger
     ) {
         providers.withLock {
+            if (generation != runGeneration.get()) return@withLock
             val index = providers.indexOfFirst { it.first == api }
             val triple = Triple(api, results, logger)
             if (index == -1) {
                 providers.add(triple)
                 if (results.success) passed++ else failed++
             } else {
+                val previousSuccess = providers[index].second.success
                 providers[index] = triple
+                if (previousSuccess != results.success) {
+                    if (results.success) {
+                        passed++
+                        failed--
+                    } else {
+                        passed--
+                        failed++
+                    }
+                }
             }
-            updateProgress()
+            postStateLocked()
         }
     }
 
     fun init() {
-        total = APIHolder.allProviders.withLock { APIHolder.allProviders.size }
-        updateProgress()
+        val count = APIHolder.allProviders.withLock { APIHolder.allProviders.size }
+        providers.withLock {
+            total = count
+            postStateLocked()
+        }
     }
 
     fun startTest() {
-        scope = CoroutineScope(Dispatchers.Default)
+        stopTest()
+        val generation = runGeneration.incrementAndGet()
+        val testScope = CoroutineScope(Dispatchers.Default)
+        scope = testScope
 
         val apis = APIHolder.allProviders.withLock { APIHolder.allProviders.toTypedArray() }
-        total = apis.size
-        failed = 0
-        passed = 0
-        providers.clear()
-        updateProgress()
+        providers.withLock {
+            total = apis.size
+            failed = 0
+            passed = 0
+            providers.clear()
+            postStateLocked()
+        }
 
-        TestingUtils.getDeferredProviderTests(scope ?: return, apis) { api, result, log ->
-            addProvider(api, result, log)
+        TestingUtils.getDeferredProviderTests(testScope, apis) { api, result, log ->
+            addProvider(generation, api, result, log)
         }
     }
 
     fun stopTest() {
+        runGeneration.incrementAndGet()
         scope?.cancel()
         scope = null
+    }
+
+    override fun onCleared() {
+        stopTest()
+        super.onCleared()
     }
 }

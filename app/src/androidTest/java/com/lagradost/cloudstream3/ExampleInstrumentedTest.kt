@@ -31,6 +31,7 @@ import com.lagradost.cloudstream3.databinding.SearchResultGridExpandedBinding
 import com.lagradost.cloudstream3.databinding.TrailerCustomLayoutBinding
 import com.lagradost.cloudstream3.utils.SubtitleHelper
 import com.lagradost.cloudstream3.utils.TestingUtils
+import com.lagradost.cloudstream4.state.LogLevel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert
 import org.junit.Test
@@ -149,21 +150,35 @@ class ExampleInstrumentedTest {
 
     @Test
     fun providerCorrectHomepage() {
-        runBlocking {
+        val errors = runBlocking {
             getAllProviders().toList().amap { api ->
-                TestingUtils.testHomepage(api, TestingUtils.Logger())
+                val logger = TestingUtils.Logger()
+                val result = TestingUtils.testHomepage(api, logger)
+                Triple(api, result, logger)
             }
+        }.mapNotNull { (api, result, logger) ->
+            val hasErrors = logger.messageLog.any { it.level == LogLevel.Error }
+            if (!result.success || hasErrors) {
+                "${api.name}: ${logger.messageLog.joinToString()}"
+            } else null
         }
+        Assert.assertTrue("Homepage tests failed:\n${errors.joinToString("\n")}", errors.isEmpty())
         println("Done providerCorrectHomepage")
     }
 
     @Test
     fun testAllProvidersCorrect() {
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<String>()
         runBlocking {
             TestingUtils.getDeferredProviderTests(
                 this,
                 getAllProviders(),
-            ) { _, _, _ -> }
+            ) { api, result, logger ->
+                if (!result.success) {
+                    failures.add("${api.name}: ${result.exception?.message ?: logger.messageLog.lastOrNull() ?: "Unknown failure"}")
+                }
+            }
         }
+        Assert.assertTrue("Provider tests failed:\n${failures.joinToString("\n")}", failures.isEmpty())
     }
 }

@@ -131,15 +131,16 @@ class DownloadAdapter(
                 handleChildDownload(card, formattedSize)
             } else handleParentDownload(card, formattedSize)
 
+            deleteCheckbox.setOnCheckedChangeListener(null)
+            deleteCheckbox.apply {
+                isVisible = isMultiDeleteState
+                isChecked = card.isSelected
+            }
+
             if (isMultiDeleteState) {
                 deleteCheckbox.setOnCheckedChangeListener { _, isChecked ->
                     onItemSelectionChanged.invoke(data.id, isChecked)
                 }
-            } else deleteCheckbox.setOnCheckedChangeListener(null)
-
-            deleteCheckbox.apply {
-                isVisible = isMultiDeleteState
-                isChecked = card.isSelected
             }
         }
     }
@@ -354,15 +355,16 @@ class DownloadAdapter(
                 }
             }
 
+            deleteCheckbox.setOnCheckedChangeListener(null)
+            deleteCheckbox.apply {
+                isVisible = isMultiDeleteState
+                isChecked = card.isSelected
+            }
+
             if (isMultiDeleteState) {
                 deleteCheckbox.setOnCheckedChangeListener { _, isChecked ->
                     onItemSelectionChanged.invoke(data.id, isChecked)
                 }
-            } else deleteCheckbox.setOnCheckedChangeListener(null)
-
-            deleteCheckbox.apply {
-                isVisible = isMultiDeleteState
-                isChecked = card.isSelected
             }
         }
     }
@@ -412,7 +414,9 @@ class DownloadAdapter(
     private fun toggleIsChecked(checkbox: CheckBox, itemId: Int) {
         val isChecked = !checkbox.isChecked
         checkbox.isChecked = isChecked
-        onItemSelectionChanged.invoke(itemId, isChecked)
+        if (!isMultiDeleteState) {
+            onItemSelectionChanged.invoke(itemId, isChecked)
+        }
     }
 
     class DiffCallback : DiffUtil.ItemCallback<VisualDownloadCached>() {

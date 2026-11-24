@@ -21,6 +21,6 @@ class AlwaysAskAction : VideoClickAction() {
     ) {
         // This is handled specially in ResultViewModel2.kt by detecting the AlwaysAskAction
         // and showing the player selection dialog instead of executing the action directly
-        throw NotImplementedError("AlwaysAskAction is handled specially by the calling code")
+        throw UnsupportedOperationException("AlwaysAskAction is handled specially by the calling code")
     }
 }

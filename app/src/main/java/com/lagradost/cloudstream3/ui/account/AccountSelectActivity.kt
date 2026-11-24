@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.ui.account
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.fragment.app.FragmentActivity
@@ -44,6 +45,8 @@ class AccountSelectActivity : FragmentActivity(), BiometricCallback {
 
     val accountViewModel: AccountViewModel by viewModels()
 
+    private var pendingSkipStartupNavigation = false
+
     @SuppressLint("NotifyDataSetChanged")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,20 +79,18 @@ class AccountSelectActivity : FragmentActivity(), BiometricCallback {
         val skipStartup = settingsManager.getBoolean(
             getString(R.string.skip_startup_account_select_key), false
         ) || accounts.count() <= 1
+        val requiresBiometric = isLayout(PHONE) && isAuthEnabled(this) && deviceHasPasswordPinLock(this)
 
         fun askBiometricAuth() {
+            if (requiresBiometric) {
+                startBiometricAuthentication(
+                    this,
+                    R.string.biometric_authentication_title,
+                    false
+                )
 
-            if (isLayout(PHONE) && isAuthEnabled(this)) {
-                if (deviceHasPasswordPinLock(this)) {
-                    startBiometricAuthentication(
-                        this,
-                        R.string.biometric_authentication_title,
-                        false
-                    )
-
-                    promptInfo?.let { prompt ->
-                        biometricPrompt?.authenticate(prompt)
-                    }
+                promptInfo?.let { prompt ->
+                    biometricPrompt?.authenticate(prompt)
                 }
             }
         }
@@ -102,12 +103,17 @@ class AccountSelectActivity : FragmentActivity(), BiometricCallback {
         }
 
         // Don't show account selection if there is only
-        // one account that exists
+        // one account that exists (unless biometric lock still needs to authenticate)
         if (!isFromMainActivity && !isEditingFromMainActivity && skipStartup) {
             val currentAccount = accounts.firstOrNull { it.keyIndex == selectedKeyIndex }
             if (currentAccount?.lockPin != null) {
                 CommonActivity.init(this)
                 accountViewModel.handleAccountSelect(currentAccount, this, true)
+                return
+            } else if (requiresBiometric) {
+                pendingSkipStartupNavigation = true
+                askBiometricAuth()
+                return
             } else {
                 if (accounts.count() > 1) {
                     showToast(
@@ -119,9 +125,8 @@ class AccountSelectActivity : FragmentActivity(), BiometricCallback {
                 }
 
                 navigateToMainActivity()
+                return
             }
-
-            return
         }
 
         CommonActivity.init(this)
@@ -209,16 +214,32 @@ class AccountSelectActivity : FragmentActivity(), BiometricCallback {
         askBiometricAuth()
     }
 
-    @SuppressLint("UnsafeIntentLaunch")
+    private fun sanitizeIntentForMainActivity(sourceIntent: Intent?): Intent {
+        val target = Intent(this, MainActivity::class.java)
+        if (sourceIntent != null) {
+            target.action = sourceIntent.action
+            target.data = sourceIntent.data
+            target.type = sourceIntent.type
+            sourceIntent.extras?.let { extras ->
+                target.putExtras(extras)
+            }
+            target.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return target
+    }
+
     private fun navigateToMainActivity() {
         hasLoggedIn = true
-        // We want to propagate any intent we get here to MainActivity since this is just an intermediary
-        openActivity(MainActivity::class.java, baseIntent = intent)
+        startActivity(sanitizeIntentForMainActivity(intent))
         finish() // Finish the account selection activity
     }
 
     override fun onAuthenticationSuccess() {
         Log.i(BiometricAuthenticator.TAG, "Authentication successful in AccountSelectActivity")
+        if (pendingSkipStartupNavigation) {
+            pendingSkipStartupNavigation = false
+            navigateToMainActivity()
+        }
     }
 
     override fun onAuthenticationError() {

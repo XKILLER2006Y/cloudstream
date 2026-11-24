@@ -70,10 +70,16 @@ class LogcatBinaryParser(
         val nsec = buffer.readIntLe()
 
         // Read additional header fields
-        buffer.write(source = source, byteCount = headerSize - 20L)
-
         val additionalHeaderBytes = (headerSize - 20).coerceAtLeast(0)
-        buffer.readByteArray(byteCount = additionalHeaderBytes)
+        if (additionalHeaderBytes > 0) {
+            buffer.write(source = source, byteCount = additionalHeaderBytes.toLong())
+            buffer.readByteArray(byteCount = additionalHeaderBytes)
+        }
+
+        if (len <= 0) {
+            buffer.clear()
+            return@withContext null
+        }
 
         // Read payload
         buffer.write(source = source, byteCount = len.toLong())

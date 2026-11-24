@@ -96,7 +96,7 @@ class TestView @JvmOverloads constructor(
         totalProgressBar?.animateProgressTo(totalProgress * 1000)
 
         totalProgressBar?.isVisible = !(totalProgress == 0 || (total ?: 0) == 0)
-        if (totalProgress == total) {
+        if (total != null && total > 0 && totalProgress == total) {
             setState(TestState.Stopped)
         }
     }

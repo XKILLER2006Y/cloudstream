@@ -8,16 +8,6 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <TextView
-        android:id="@+id/empty_list_textview"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:layout_margin="30dp"
-        android:gravity="center"
-        android:visibility="gone"
-        tools:visibility="visible" />
-
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/search_bar"
         android:layout_width="match_parent"
@@ -57,9 +47,10 @@
                 tools:visibility="visible" />
 
             <FrameLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="40dp"
                 android:layout_margin="10dp"
+                android:layout_weight="1"
                 android:background="@drawable/search_background"
                 android:visibility="visible"
                 app:layout_scrollFlags="scroll|enterAlways">
@@ -119,7 +110,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingBottom="100dp"
+            android:paddingBottom="124dp"
             tools:listitem="@layout/library_viewpager_page" />
 
         <LinearLayout
@@ -153,6 +144,48 @@
                     android:verticalSpacing="10dp"
                     tools:listitem="@layout/loading_poster_dynamic" />
             </com.facebook.shimmer.ShimmerFrameLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/empty_state_container"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="32dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <ImageView
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_marginBottom="16dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_baseline_collections_bookmark_24"
+                app:tint="?attr/textColor"
+                android:alpha="0.5" />
+
+            <TextView
+                android:id="@+id/empty_list_textview"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="24dp"
+                android:gravity="center"
+                android:textColor="?attr/textColor"
+                android:textSize="16sp"
+                android:lineSpacingExtra="4dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/empty_explore_button"
+                style="@style/WhiteButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/title_home"
+                android:textSize="14sp"
+                app:icon="@drawable/ic_baseline_play_arrow_24" />
+
         </LinearLayout>
 
     </FrameLayout>

@@ -94,23 +94,21 @@ object DownloadUtils {
         return timeFormated?.asString(context) ?: ""
     }
 
-    internal fun downloadSubtitle(
+    internal suspend fun downloadSubtitle(
         context: Context?,
         link: ExtractorSubtitleLink,
         fileName: String,
         folder: String
     ) {
-        ioSafe {
-            VideoDownloadManager.downloadThing(
-                context ?: return@ioSafe,
-                link,
-                sanitizeFilename("$fileName ${link.name}"),
-                folder,
-                if (link.url.contains(".srt")) "srt" else "vtt",
-                false,
-                null, createNotificationCallback = {}
-            )
-        }
+        VideoDownloadManager.downloadThing(
+            context ?: return,
+            link,
+            sanitizeFilename("$fileName ${link.name}"),
+            folder,
+            if (link.url.contains(".srt")) "srt" else "vtt",
+            false,
+            null, createNotificationCallback = {}
+        )
     }
 
     fun downloadSubtitle(
@@ -121,12 +119,14 @@ object DownloadUtils {
         context?.let { ctx ->
             val fileName = getFileName(ctx, meta)
             val folder = getFolder(meta.type ?: return, meta.mainName)
-            downloadSubtitle(
-                ctx,
-                ExtractorSubtitleLink(link.name, link.url, "", link.headers),
-                fileName,
-                folder
-            )
+            ioSafe {
+                downloadSubtitle(
+                    ctx,
+                    ExtractorSubtitleLink(link.name, link.url, "", link.headers),
+                    fileName,
+                    folder
+                )
+            }
         }
     }
 
@@ -158,6 +158,8 @@ object DownloadUtils {
         forEach { job ->
             try {
                 job.join()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 logError(t)
             }

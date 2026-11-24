@@ -38,7 +38,7 @@ class DownloadAdapterItem(val item: DownloadQueueWrapper?) {
 }
 
 
-class DownloadQueueAdapter(val fragment: Fragment) : BaseAdapter<DownloadAdapterItem, Unit>(
+class DownloadQueueAdapter(fragment: Fragment? = null) : BaseAdapter<DownloadAdapterItem, Unit>(
     diffCallback = BaseDiffCallback(
         itemSame = { a, b -> a.item?.id == b.item?.id },
         contentSame = { a, b ->
@@ -222,7 +222,11 @@ private class DragAndDropTouchHelperCallback(private val adapter: DownloadQueueA
         recyclerView: RecyclerView,
         viewHolder: RecyclerView.ViewHolder
     ): Int {
-        val item = adapter.getItem(viewHolder.absoluteAdapterPosition)
+        val position = viewHolder.absoluteAdapterPosition
+        if (position == RecyclerView.NO_POSITION || position !in 0 until adapter.itemCount) {
+            return 0
+        }
+        val item = adapter.getItem(position)
         val isDownloading = item.item?.isCurrentlyDownloading() == true
         val dragFlags = if (item.isSeparator || isDownloading) {
             0
@@ -234,6 +238,15 @@ private class DragAndDropTouchHelperCallback(private val adapter: DownloadQueueA
         return makeMovementFlags(dragFlags, swipeFlags)
     }
 
+    override fun canDropOver(
+        recyclerView: RecyclerView,
+        current: RecyclerView.ViewHolder,
+        target: RecyclerView.ViewHolder
+    ): Boolean {
+        val toPosition = target.absoluteAdapterPosition
+        return toPosition != RecyclerView.NO_POSITION && toPosition > adapter.currentDownloads
+    }
+
     override fun onMove(
         recyclerView: RecyclerView,
         source: RecyclerView.ViewHolder,
@@ -241,10 +254,16 @@ private class DragAndDropTouchHelperCallback(private val adapter: DownloadQueueA
     ): Boolean {
         val fromPosition = source.absoluteAdapterPosition
         val toPosition = target.absoluteAdapterPosition
+        if (fromPosition == RecyclerView.NO_POSITION || toPosition == RecyclerView.NO_POSITION) {
+            return false
+        }
+        if (fromPosition !in 0 until adapter.itemCount || toPosition !in 0 until adapter.itemCount) {
+            return false
+        }
         val separatorPosition = adapter.currentDownloads
-
-        val toPositionNoSeparator =
-            if (separatorPosition < toPosition) toPosition - separatorPosition else toPosition
+        if (fromPosition <= separatorPosition || toPosition <= separatorPosition) {
+            return false
+        }
 
         if (source.itemView.tag == DOWNLOAD_SEPARATOR_TAG) {
             return false
@@ -252,7 +271,7 @@ private class DragAndDropTouchHelperCallback(private val adapter: DownloadQueueA
             adapter.getItem(fromPosition).item?.let { downloadQueueInfo ->
                 DownloadQueueManager.reorderItem(
                     downloadQueueInfo,
-                    toPositionNoSeparator - 1
+                    toPosition - separatorPosition - 1
                 )
             }
         }

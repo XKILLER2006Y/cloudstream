@@ -70,7 +70,10 @@ import com.lagradost.cloudstream3.utils.UIHelper.hideProgress
 import com.lagradost.cloudstream3.utils.UIHelper.showProgress
 import com.lagradost.cloudstream3.utils.setText
 import com.lagradost.cloudstream3.utils.txt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import qrcode.QRCode
+import java.util.concurrent.atomic.AtomicBoolean
 
 class SettingsAccount : BasePreferenceFragmentCompat(), BiometricCallback {
     companion object {
@@ -219,6 +222,7 @@ class SettingsAccount : BasePreferenceFragmentCompat(), BiometricCallback {
                     .render().nativeImage() as Bitmap
 
                 activity.runOnUiThread {
+                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                     dialog.show()
                     binding.apply {
                         devicePinCode.setText(txt(pinCodeData.userCode))
@@ -233,8 +237,12 @@ class SettingsAccount : BasePreferenceFragmentCompat(), BiometricCallback {
 
                     val expirationMillis =
                         pinCodeData.expiresIn.times(1000).toLong()
+                    val pollInterval = pinCodeData.interval.coerceAtLeast(1)
+                    val isPolling = AtomicBoolean(false)
+                    val loggedIn = AtomicBoolean(false)
+                    var lastPolledSecond = -1
 
-                    object : CountDownTimer(expirationMillis, 1000) {
+                    val timer = object : CountDownTimer(expirationMillis, 1000) {
                         override fun onTick(millisUntilFinished: Long) {
                             val secondsUntilFinished =
                                 millisUntilFinished.div(1000).toInt()
@@ -247,28 +255,44 @@ class SettingsAccount : BasePreferenceFragmentCompat(), BiometricCallback {
                                 )
                             )
 
-                            ioSafe {
-                                if (secondsUntilFinished.rem(pinCodeData.interval) == 0 && api.login(
-                                        pinCodeData
-                                    )
-                                ) {
-                                    showToast(
-                                        txt(
-                                            R.string.authenticated_user,
-                                            api.name
-                                        )
-                                    )
-                                    dialog.dismissSafe(activity)
-                                    cancel()
+                            if (!loggedIn.get() &&
+                                secondsUntilFinished != lastPolledSecond &&
+                                secondsUntilFinished.rem(pollInterval) == 0 &&
+                                isPolling.compareAndSet(false, true)
+                            ) {
+                                lastPolledSecond = secondsUntilFinished
+                                ioSafe {
+                                    try {
+                                        if (api.login(pinCodeData) && loggedIn.compareAndSet(false, true)) {
+                                            withContext(Dispatchers.Main) {
+                                                showToast(
+                                                    txt(
+                                                        R.string.authenticated_user,
+                                                        api.name
+                                                    )
+                                                )
+                                                dialog.dismissSafe(activity)
+                                                cancel()
+                                            }
+                                        }
+                                    } finally {
+                                        isPolling.set(false)
+                                    }
                                 }
                             }
                         }
 
                         override fun onFinish() {
-                            showToast(R.string.device_pin_expired_message)
-                            dialog.dismissSafe(activity)
+                            if (!loggedIn.get()) {
+                                showToast(R.string.device_pin_expired_message)
+                                dialog.dismissSafe(activity)
+                            }
                         }
-                    }.start()
+                    }
+                    dialog.setOnDismissListener {
+                        timer.cancel()
+                    }
+                    timer.start()
                 }
             }
         }
@@ -327,10 +351,9 @@ class SettingsAccount : BasePreferenceFragmentCompat(), BiometricCallback {
                 binding.loginPasswordInput
             ).filter { it.isVisible }
 
-            displayedItems.foldRight(displayedItems.firstOrNull()) { item, previous ->
-                item.id.let { previous?.nextFocusDownId = it }
-                previous?.id?.let { item.nextFocusUpId = it }
-                item
+            displayedItems.zipWithNext { previous, item ->
+                previous.nextFocusDownId = item.id
+                item.nextFocusUpId = previous.id
             }
 
             displayedItems.firstOrNull()?.let {
@@ -418,12 +441,19 @@ class SettingsAccount : BasePreferenceFragmentCompat(), BiometricCallback {
         findPreference<SwitchPreference>(biometricKey)?.isChecked = enabled
     }
 
+    private var pendingBiometricTarget: Boolean? = null
+
     override fun onAuthenticationError() {
-        updateAuthPreference(!isAuthEnabled(context ?: return))
+        pendingBiometricTarget = null
+        val ctx = context ?: return
+        updateAuthPreference(isAuthEnabled(ctx))
     }
 
     override fun onAuthenticationSuccess() {
-        if (isAuthEnabled(context ?: return)) {
+        val ctx = context ?: return
+        val newValue = pendingBiometricTarget ?: isAuthEnabled(ctx)
+        pendingBiometricTarget = null
+        if (newValue) {
             updateAuthPreference(true)
             BackupUtils.backup(activity)
             activity?.showBottomDialogText(
@@ -449,20 +479,24 @@ class SettingsAccount : BasePreferenceFragmentCompat(), BiometricCallback {
         //Hides the security  category on TV as it's only Biometric for now
         getPref(R.string.pref_category_security_key)?.hideOn(TV or EMULATOR)
 
-        getPref(R.string.biometric_key)?.hideOn(TV or EMULATOR)?.setOnPreferenceClickListener {
-            val ctx = context ?: return@setOnPreferenceClickListener false
+        getPref(R.string.biometric_key)?.hideOn(TV or EMULATOR)?.setOnPreferenceChangeListener { _, newValue ->
+            val ctx = context ?: return@setOnPreferenceChangeListener false
+            val targetEnabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
 
-            if (deviceHasPasswordPinLock(ctx)) {
-                startBiometricAuthentication(
-                    activity ?: return@setOnPreferenceClickListener false,
-                    R.string.biometric_authentication_title,
-                    false
-                )
-                promptInfo?.let {
-                    authCallback = this
-                    biometricPrompt?.authenticate(it)
-                }
+            if (!deviceHasPasswordPinLock(ctx)) {
+                updateAuthPreference(false)
+                showToast(R.string.biometric_unsupported)
+                return@setOnPreferenceChangeListener false
             }
+
+            val act = activity ?: return@setOnPreferenceChangeListener false
+            pendingBiometricTarget = targetEnabled
+            startBiometricAuthentication(
+                act,
+                R.string.biometric_authentication_title,
+                false,
+                callback = this
+            )
 
             false
         }

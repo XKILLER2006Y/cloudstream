@@ -47,13 +47,13 @@ class SyncViewModel : ViewModel() {
     val userData: LiveData<Resource<SyncAPI.AbstractSyncStatus>?> = _userDataResponse
 
     // prefix, id
-    private val syncs = mutableMapOf<String, String>()
+    private val syncs: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
     //private val _syncIds: MutableLiveData<MutableMap<String, String>> =
     //    MutableLiveData(mutableMapOf())
     //val syncIds: LiveData<MutableMap<String, String>> get() = _syncIds
 
     fun getSyncs(): Map<String, String> {
-        return syncs
+        return syncs.toMap()
     }
 
     private val _currentSynced: MutableLiveData<List<CurrentSynced>> =
@@ -105,7 +105,7 @@ class SyncViewModel : ViewModel() {
         return addSync(aniListApi.idPrefix, id ?: return false)
     }
 
-    var hasAddedFromUrl: HashSet<String> = hashSetOf()
+    val hasAddedFromUrl: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     fun addFromUrl(url: String?) = ioSafe {
         Log.i(TAG, "addFromUrl = $url")
@@ -179,16 +179,18 @@ class SyncViewModel : ViewModel() {
         }
     }
 
-    fun publishUserData() = ioSafe {
-        Log.i(TAG, "publishUserData")
+    fun publishUserData() {
         val user = userData.value
-        _userDataResponse.postValue(Resource.Loading())
-        if (user is Resource.Success) {
-            syncs.forEach { (prefix, id) ->
-                repos.firstOrNull { it.idPrefix == prefix }?.updateStatus(id, user.value)
+        ioSafe {
+            Log.i(TAG, "publishUserData")
+            _userDataResponse.postValue(Resource.Loading())
+            if (user is Resource.Success) {
+                syncs.toMap().forEach { (prefix, id) ->
+                    repos.firstOrNull { it.idPrefix == prefix }?.updateStatus(id, user.value)
+                }
             }
+            updateUserData()
         }
-        updateUserData()
     }
 
     fun modifyMaxEpisode(episodeNum: Int) {
@@ -205,7 +207,7 @@ class SyncViewModel : ViewModel() {
     /// modifies the current sync data, return null if you don't want to change it
     private fun modifyData(update: ((SyncAPI.AbstractSyncStatus) -> (SyncAPI.AbstractSyncStatus?))) =
         ioSafe {
-            syncs.amap { (prefix, id) ->
+            syncs.toMap().amap { (prefix, id) ->
                 repos.firstOrNull { it.idPrefix == prefix }?.let { repo ->
                     val result =
                         update(repo.status(id).getOrNull() ?: return@let null) ?: return@let null
@@ -219,7 +221,7 @@ class SyncViewModel : ViewModel() {
         Log.i(TAG, "updateUserData")
         _userDataResponse.postValue(Resource.Loading())
 
-        val status = syncs.firstNotNullOfOrNull { (prefix, id) ->
+        val status = syncs.toMap().entries.firstNotNullOfOrNull { (prefix, id) ->
             repos.firstOrNull { it.idPrefix == prefix }
                 ?.status(id)?.getOrNull()
         }
@@ -259,6 +261,15 @@ class SyncViewModel : ViewModel() {
                 val resultError = result.exceptionOrNull()
                 if (resultValue != null) {
                     _metaResponse.postValue(Resource.Success(resultValue))
+                    val maxEpisodes = resultValue.totalEpisodes
+                    val user = userData.value
+                    if (maxEpisodes != null && user is Resource.Success) {
+                        val watched = user.value.watchedEpisodes
+                        if (watched != null && watched > maxEpisodes) {
+                            user.value.watchedEpisodes = maxEpisodes
+                            _userDataResponse.postValue(Resource.Success(user.value))
+                        }
+                    }
                     return@ioSafe
                 } else if (resultError != null) {
 
@@ -271,7 +282,6 @@ class SyncViewModel : ViewModel() {
             }
         }
         _metaResponse.postValue(lastError)
-        setEpisodesDelta(0)
     }
 
     fun syncName(syncName: String): String? {
@@ -289,6 +299,7 @@ class SyncViewModel : ViewModel() {
     fun setSync(syncName: String, syncId: String) {
         syncs.clear()
         syncs[syncName] = syncId
+        updateSynced()
     }
 
     fun clear() {

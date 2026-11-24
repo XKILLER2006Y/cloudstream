@@ -41,7 +41,8 @@ class DownloadChildFragment : BaseFragment<FragmentChildDownloadsBinding>(
     }
 
     override fun onDestroyView() {
-        activity?.detachBackPressedCallback("Downloads")
+        activity?.detachBackPressedCallback("DownloadsChild")
+        downloadViewModel.cancelSelection()
         downloadViewModel.clearChildren()
         super.onDestroyView()
     }
@@ -76,6 +77,33 @@ class DownloadChildFragment : BaseFragment<FragmentChildDownloadsBinding>(
         }
 
         binding.downloadDeleteAppbar.setAppBarNoScrollFlagsOnTV()
+
+        val adapter = DownloadAdapter(
+            {},
+            { click ->
+                if (click.action == DOWNLOAD_ACTION_DELETE_FILE) {
+                    context?.let { ctx ->
+                        downloadViewModel.handleSingleDelete(ctx, click.data.id)
+                    }
+                } else handleDownloadClick(click)
+            },
+            { itemId, isChecked ->
+                if (isChecked) {
+                    downloadViewModel.addSelected(itemId)
+                } else downloadViewModel.removeSelected(itemId)
+            }
+        )
+
+        binding.downloadChildList.apply {
+            setHasFixedSize(true)
+            setItemViewCacheSize(20)
+            this.adapter = adapter
+            setLinearListLayout(
+                isHorizontal = false,
+                nextRight = FOCUS_SELF,
+                nextDown = FOCUS_SELF,
+            )
+        }
 
         observe(downloadViewModel.childCards) { cards ->
             when (cards) {
@@ -124,10 +152,10 @@ class DownloadChildFragment : BaseFragment<FragmentChildDownloadsBinding>(
             binding.downloadChildToolbar.isGone = isMultiDeleteState
 
             if (selection == null) {
-                activity?.detachBackPressedCallback("Downloads")
+                activity?.detachBackPressedCallback("DownloadsChild")
                 return@observeNullable
             }
-            activity?.attachBackPressedCallback("Downloads") {
+            activity?.attachBackPressedCallback("DownloadsChild") {
                 downloadViewModel.cancelSelection()
             }
 
@@ -140,33 +168,6 @@ class DownloadChildFragment : BaseFragment<FragmentChildDownloadsBinding>(
             if (allSelected) {
                 binding.btnToggleAll.setText(R.string.deselect_all)
             } else binding.btnToggleAll.setText(R.string.select_all)
-        }
-
-        val adapter = DownloadAdapter(
-            {},
-            { click ->
-                if (click.action == DOWNLOAD_ACTION_DELETE_FILE) {
-                    context?.let { ctx ->
-                        downloadViewModel.handleSingleDelete(ctx, click.data.id)
-                    }
-                } else handleDownloadClick(click)
-            },
-            { itemId, isChecked ->
-                if (isChecked) {
-                    downloadViewModel.addSelected(itemId)
-                } else downloadViewModel.removeSelected(itemId)
-            }
-        )
-
-        binding.downloadChildList.apply {
-            setHasFixedSize(true)
-            setItemViewCacheSize(20)
-            this.adapter = adapter
-            setLinearListLayout(
-                isHorizontal = false,
-                nextRight = FOCUS_SELF,
-                nextDown = FOCUS_SELF,
-            )
         }
     }
 

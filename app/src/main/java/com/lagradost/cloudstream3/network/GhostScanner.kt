@@ -253,36 +253,40 @@ object GhostScanner {
     }
 
     fun sortApis(apis: List<MainAPI>): List<MainAPI> {
-        return apis.sortedWith(
-            compareBy<MainAPI> { api ->
-                val health = healthCache[api.name]
-                when (health?.statusTier) {
-                    ProviderStatusTier.FAST -> 0
-                    ProviderStatusTier.MEDIUM -> 1
-                    null -> 1
-                    ProviderStatusTier.SLOW -> 2
-                    ProviderStatusTier.DEAD -> 3
-                }
-            }.thenBy { api ->
-                healthCache[api.name]?.latencyMs ?: Long.MAX_VALUE
+        val snapshots = apis.associateWith { api ->
+            val health = healthCache[api.name]
+            val tier = when (health?.statusTier) {
+                ProviderStatusTier.FAST -> 0
+                ProviderStatusTier.MEDIUM -> 1
+                null -> 1
+                ProviderStatusTier.SLOW -> 2
+                ProviderStatusTier.DEAD -> 3
             }
+            val latency = health?.latencyMs?.takeIf { it >= 0L } ?: Long.MAX_VALUE
+            tier to latency
+        }
+        return apis.sortedWith(
+            compareBy<MainAPI> { snapshots.getValue(it).first }
+                .thenBy { snapshots.getValue(it).second }
         )
     }
 
     fun sortRepos(repos: List<APIRepository>): List<APIRepository> {
-        return repos.sortedWith(
-            compareBy<APIRepository> { repo ->
-                val health = healthCache[repo.name]
-                when (health?.statusTier) {
-                    ProviderStatusTier.FAST -> 0
-                    ProviderStatusTier.MEDIUM -> 1
-                    null -> 1
-                    ProviderStatusTier.SLOW -> 2
-                    ProviderStatusTier.DEAD -> 3
-                }
-            }.thenBy { repo ->
-                healthCache[repo.name]?.latencyMs ?: Long.MAX_VALUE
+        val snapshots = repos.associateWith { repo ->
+            val health = healthCache[repo.name]
+            val tier = when (health?.statusTier) {
+                ProviderStatusTier.FAST -> 0
+                ProviderStatusTier.MEDIUM -> 1
+                null -> 1
+                ProviderStatusTier.SLOW -> 2
+                ProviderStatusTier.DEAD -> 3
             }
+            val latency = health?.latencyMs?.takeIf { it >= 0L } ?: Long.MAX_VALUE
+            tier to latency
+        }
+        return repos.sortedWith(
+            compareBy<APIRepository> { snapshots.getValue(it).first }
+                .thenBy { snapshots.getValue(it).second }
         )
     }
 
@@ -454,6 +458,17 @@ object GhostScanner {
         return false
     }
 
+    private fun readUpTo(stream: java.io.InputStream, maxBytes: Int): ByteArray {
+        val buf = ByteArray(maxBytes)
+        var offset = 0
+        while (offset < maxBytes) {
+            val read = stream.read(buf, offset, maxBytes - offset)
+            if (read == -1) break
+            offset += read
+        }
+        return if (offset == maxBytes) buf else buf.copyOf(offset)
+    }
+
     fun validateHlsStream(
         url: String,
         headers: Map<String, String>,
@@ -467,17 +482,12 @@ object GhostScanner {
             if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
                 reqBuilder.header("Referer", referer)
             }
-            val res = okClient.newCall(reqBuilder.build()).execute()
-            if (res.code !in 200..299) {
-                res.close()
-                return false
+            val bytes = okClient.newCall(reqBuilder.build()).execute().use { res ->
+                if (res.code !in 200..299) {
+                    return false
+                }
+                readUpTo(res.body.byteStream(), 16384)
             }
-            val bytes = res.body.byteStream().let { stream ->
-                val buf = ByteArray(16384)
-                val read = stream.read(buf, 0, 16384)
-                if (read > 0) buf.copyOf(read) else ByteArray(0)
-            }
-            res.close()
 
             if (bytes.isEmpty()) return false
             val text = String(bytes, Charsets.UTF_8).trim()
@@ -523,17 +533,12 @@ object GhostScanner {
                 if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
                     childReq.header("Referer", referer)
                 }
-                val childRes = okClient.newCall(childReq.build()).execute()
-                if (childRes.code !in 200..299) {
-                    childRes.close()
-                    return false
+                val childBytes = okClient.newCall(childReq.build()).execute().use { childRes ->
+                    if (childRes.code !in 200..299) {
+                        return false
+                    }
+                    readUpTo(childRes.body.byteStream(), 16384)
                 }
-                val childBytes = childRes.body.byteStream().let { stream ->
-                    val buf = ByteArray(16384)
-                    val read = stream.read(buf, 0, 16384)
-                    if (read > 0) buf.copyOf(read) else ByteArray(0)
-                }
-                childRes.close()
                 mediaPlaylistText = String(childBytes, Charsets.UTF_8).trim()
                 if (!mediaPlaylistText.contains("#EXT")) return false
             }
@@ -568,19 +573,13 @@ object GhostScanner {
             if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
                 segReq.header("Referer", referer)
             }
-            val segRes = okClient.newCall(segReq.build()).execute()
-            val segCode = segRes.code
-            if (segCode !in 200..206) {
-                segRes.close()
-                return false
+            val segBytes = okClient.newCall(segReq.build()).execute().use { segRes ->
+                val segCode = segRes.code
+                if (segCode !in 200..206) {
+                    return false
+                }
+                readUpTo(segRes.body.byteStream(), 512)
             }
-
-            val segBytes = segRes.body.byteStream().let { stream ->
-                val buf = ByteArray(512)
-                val read = stream.read(buf, 0, 512)
-                if (read > 0) buf.copyOf(read) else ByteArray(0)
-            }
-            segRes.close()
 
             if (segBytes.isEmpty()) return false
 
@@ -632,25 +631,25 @@ object GhostScanner {
                 headReqBuilder.header("Referer", referer)
             }
 
-            var response = okClient.newCall(headReqBuilder.build()).execute()
-            var code = response.code
-            var contentType = response.header("Content-Type")?.lowercase()
-            response.close()
+            var (code, contentType) = okClient.newCall(headReqBuilder.build()).execute().use { response ->
+                response.code to response.header("Content-Type")?.lowercase()
+            }
 
             val isHlsStream = isHls(url, contentType)
             val isDirectMediaStream = isDirectMedia(url, contentType)
             var isHtmlPayload = contentType?.contains("text/html") == true
             var isDead = code in DEAD_HTTP_CODES
 
-            if (!isDead && isHlsStream) {
+            if (isHlsStream && (!isDead || code == 403)) {
                 val hlsValid = validateHlsStream(url, headers, referer, okClient)
                 if (!hlsValid) {
                     isDead = true
                     code = 415
                 } else {
+                    isDead = false
                     code = 200
                 }
-            } else if (!isDead && (isDirectMediaStream || isHtmlPayload || code == 405 || code == 400 || code == 403)) {
+            } else if ((!isDead && (isDirectMediaStream || isHtmlPayload || code == 405 || code == 400)) || code == 403) {
                 val getReqBuilder = Request.Builder()
                     .url(url)
                     .get()
@@ -660,20 +659,18 @@ object GhostScanner {
                 if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
                     getReqBuilder.header("Referer", referer)
                 }
-                val getResponse = okClient.newCall(getReqBuilder.build()).execute()
-                code = getResponse.code
-                contentType = getResponse.header("Content-Type")?.lowercase()
-
-                val peekBytes = try {
-                    getResponse.body.byteStream().let { stream ->
-                        val buf = ByteArray(2048)
-                        val read = stream.read(buf, 0, 2048)
-                        if (read > 0) buf.copyOf(read) else ByteArray(0)
+                val (getCode, getContentType, peekBytes) = okClient.newCall(getReqBuilder.build()).execute().use { getResponse ->
+                    val bytes = try {
+                        readUpTo(getResponse.body.byteStream(), 2048)
+                    } catch (_: Throwable) {
+                        ByteArray(0)
                     }
-                } catch (_: Throwable) {
-                    ByteArray(0)
+                    Triple(getResponse.code, getResponse.header("Content-Type")?.lowercase(), bytes)
                 }
-                getResponse.close()
+                code = getCode
+                contentType = getContentType
+
+                isDead = false
 
                 val peekText = String(peekBytes.take(256).toByteArray(), Charsets.UTF_8).lowercase().trimStart()
                 isHtmlPayload = contentType?.contains("text/html") == true ||
@@ -731,7 +728,7 @@ object GhostScanner {
             )
         }
 
-        streamProbeCache[url] = CachedStreamProbe(probeResult, System.currentTimeMillis())
+        putProbeResult(url, probeResult)
         probeResult
     }
 
@@ -755,19 +752,21 @@ object GhostScanner {
     }
 
     fun rankExtractorLinks(links: List<ExtractorLink>): List<ExtractorLink> {
-        return links.sortedWith(
-            compareByDescending<ExtractorLink> { link ->
-                val probe = getProbeResult(link.url)
-                if (probe?.isDead == true) {
-                    -1_000_000 + probe.score
-                } else if (probe != null && probe.httpCode in 200..399) {
-                    probe.score
-                } else {
-                    calculateScore(link.quality, 500L, false, 200)
-                }
-            }.thenBy { link ->
-                getProbeResult(link.url)?.rttMs ?: Long.MAX_VALUE
+        val snapshots = links.associateWith { link ->
+            val probe = getProbeResult(link.url)
+            val primary = if (probe?.isDead == true) {
+                -1_000_000 + probe.score
+            } else if (probe != null && probe.httpCode in 200..399) {
+                probe.score
+            } else {
+                calculateScore(link.quality, 500L, false, 200)
             }
+            val rtt = probe?.rttMs?.takeIf { it >= 0L } ?: Long.MAX_VALUE
+            primary to rtt
+        }
+        return links.sortedWith(
+            compareByDescending<ExtractorLink> { snapshots.getValue(it).first }
+                .thenBy { snapshots.getValue(it).second }
         )
     }
 

@@ -215,7 +215,7 @@ class DownloadQueueService : Service() {
     }
 
     private fun updateNotification(context: Context, downloads: Int, queued: Int) {
-        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+        if (SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) return
 
@@ -297,14 +297,19 @@ class DownloadQueueService : Service() {
             DOWNLOAD_QUEUE_CHANNEL_NAME,
             DOWNLOAD_QUEUE_CHANNEL_DESCRIPTION
         )
-        if (SDK_INT >= 29) {
-            startForeground(
-                DOWNLOAD_QUEUE_NOTIFICATION_ID,
-                baseNotification.build(),
-                FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(DOWNLOAD_QUEUE_NOTIFICATION_ID, baseNotification.build())
+        try {
+            if (SDK_INT >= 29) {
+                startForeground(
+                    DOWNLOAD_QUEUE_NOTIFICATION_ID,
+                    baseNotification.build(),
+                    FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(DOWNLOAD_QUEUE_NOTIFICATION_ID, baseNotification.build())
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start foreground for DownloadQueueService", e)
+            logError(e)
         }
 
         downloadEvent += downloadEventListener
@@ -477,6 +482,7 @@ class DownloadQueueService : Service() {
         queueJob = null
         downloadEvent -= downloadEventListener
         downloadStatusEvent -= downloadStatusEventListener
+        _downloadInstances.value = emptyList()
         isRunning = false
         super.onDestroy()
     }

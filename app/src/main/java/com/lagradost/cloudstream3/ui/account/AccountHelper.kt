@@ -158,6 +158,8 @@ object AccountHelper {
 
                         currentEditAccount = currentEditAccount.copy(lockPin = pin)
                     }
+                } else {
+                    canSetPin = true
                 }
             } else {
                 if (currentEditAccount.lockPin != null) {
@@ -166,6 +168,7 @@ object AccountHelper {
                         if (pin == null || pin != currentEditAccount.lockPin) {
                             canSetPin = false
                             binding.lockProfileCheckbox.isChecked = true
+                            canSetPin = true
                         } else {
                             currentEditAccount = currentEditAccount.copy(lockPin = null)
                         }
@@ -173,8 +176,6 @@ object AccountHelper {
                 }
             }
         }
-
-        canSetPin = true
 
         binding.editProfilePhotoButtonHolder.setOnClickListener {
             val builder = AlertDialog.Builder(context, R.style.AlertDialogCustom)
@@ -256,19 +257,22 @@ object AccountHelper {
         val titleRes = if (isEditPin) R.string.enter_current_pin else R.string.enter_pin
 
         var isPinValid = false
+        var isRetrying = false
+        var callbackInvoked = false
+        fun invokeCallbackOnce(value: String?) {
+            if (!callbackInvoked) {
+                callbackInvoked = true
+                callback.invoke(value)
+            }
+        }
 
         val builder = AlertDialog.Builder(context, R.style.AlertDialogCustom)
             .setView(binding.root)
             .setTitle(titleRes)
-            .setNegativeButton(R.string.cancel) { _, _ ->
-                callback.invoke(null)
-            }
-            .setOnCancelListener {
-                callback.invoke(null)
-            }
+            .setNegativeButton(R.string.cancel) { _, _ -> }
             .setOnDismissListener {
-                if (!isPinValid) {
-                    callback.invoke(null)
+                if (!isPinValid && !isRetrying) {
+                    invokeCallbackOnce(null)
                 }
             }
 
@@ -300,6 +304,7 @@ object AccountHelper {
                 if (!isPinValid) {
                     // If the done button is pressed and there is an error,
                     // ask again, and mention the error that caused this.
+                    isRetrying = true
                     showPinInputDialog(
                         context = binding.root.context,
                         currentPin = null,
@@ -309,7 +314,7 @@ object AccountHelper {
                     )
                 } else {
                     val enteredPin = binding.pinEditText.text.toString()
-                    callback.invoke(enteredPin)
+                    invokeCallbackOnce(enteredPin)
                 }
             }
         }
@@ -330,7 +335,7 @@ object AccountHelper {
                         binding.pinEditTextError.isVisible = false
                         isPinValid = true
 
-                        callback.invoke(enteredPin)
+                        invokeCallbackOnce(enteredPin)
                         dialog.dismissSafe()
                     }
                 } else {
@@ -347,7 +352,7 @@ object AccountHelper {
         binding.pinEditText.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE && isPinValid) {
                 val enteredPin = binding.pinEditText.text.toString()
-                callback.invoke(enteredPin)
+                invokeCallbackOnce(enteredPin)
                 dialog.dismissSafe()
             }
             true

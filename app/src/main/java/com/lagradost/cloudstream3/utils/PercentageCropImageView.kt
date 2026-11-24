@@ -86,23 +86,25 @@ class PercentageCropImageView : androidx.appcompat.widget.AppCompatImageView {
             if (d != null) {
                 val dWidth = d.intrinsicWidth
                 val dHeight = d.intrinsicHeight
-                val m = Matrix()
+                if (dWidth <= 0 || dHeight <= 0) return
                 val vWidth = width - this.paddingLeft - this.paddingRight
                 val vHeight = height - this.paddingTop - this.paddingBottom
+                if (vWidth <= 0 || vHeight <= 0) return
+
+                val m = Matrix()
                 val scale: Float
                 var dx = 0f
                 var dy = 0f
                 if (dWidth * vHeight > vWidth * dHeight) {
-                    val cropXCenterOffsetPct =
-                        if (mCropXCenterOffsetPct != null) mCropXCenterOffsetPct!! else 0.5f
+                    val cropXCenterOffsetPct = mCropXCenterOffsetPct ?: 0.5f
                     scale = vHeight.toFloat() / dHeight.toFloat()
                     dx = (vWidth - dWidth * scale) * cropXCenterOffsetPct
                 } else {
-                    val cropYCenterOffsetPct =
-                        if (mCropYCenterOffsetPct != null) mCropYCenterOffsetPct!! else 0f
+                    val cropYCenterOffsetPct = mCropYCenterOffsetPct ?: 0f
                     scale = vWidth.toFloat() / dWidth.toFloat()
                     dy = (vHeight - dHeight * scale) * cropYCenterOffsetPct
                 }
+                if (scale.isNaN() || scale.isInfinite() || dx.isNaN() || dy.isNaN()) return
                 m.setScale(scale, scale)
                 m.postTranslate((dx + 0.5f).toInt().toFloat(), (dy + 0.5f).toInt().toFloat())
                 this.imageMatrix = m

@@ -25,14 +25,13 @@ class OnlyPlayer : OpenInAppAction(
         result: LinkLoadingResult,
         index: Int?
     ) {
-        /** https://github.com/Kindness-Kismet/only_player/blob/d3f55049a2913fa762d31b311146073cc2da46cb/app/src/main/java/one/only/player/navigation/CloudNavGraph.kt#L39 */
+        val link = (if (index != null) result.links.getOrNull(index) else null) ?: result.links.firstOrNull() ?: return
         intent.apply {
-            val link = result.links[index!!]
             setData(link.url.toUri())
 
             putExtra("headers", Bundle().apply {
                 for ((key, value) in link.headers) {
-                    putExtra(key, value)
+                    putString(key, value)
                 }
             })
         }

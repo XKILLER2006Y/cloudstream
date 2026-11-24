@@ -85,12 +85,13 @@ class SettingsFragment : BaseFragment<MainSettingsBinding>(
         }
 
         /**
-         * On TV you cannot properly scroll to the bottom of settings, this fixes that.
+         * Ensures that preference lists on both TV (overscan) and Phone (floating bottom navigation bar)
+         * can scroll completely past bottom obstructions.
          * */
         fun PreferenceFragmentCompat.setPaddingBottom() {
-            if (isLayout(TV or EMULATOR)) {
-                listView?.setPadding(0, 0, 0, 100.toPx)
-            }
+            listView?.clipToPadding = false
+            val padBottom = if (isLayout(TV or EMULATOR)) 100.toPx else 115.toPx
+            listView?.setPadding(0, 0, 0, padBottom)
         }
 
         fun PreferenceFragmentCompat.setToolBarScrollFlags() {

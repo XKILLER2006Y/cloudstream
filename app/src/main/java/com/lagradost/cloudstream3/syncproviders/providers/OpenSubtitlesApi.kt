@@ -41,6 +41,7 @@ class OpenSubtitlesApi : SubtitleAPI() {
         const val HOST = "https://api.opensubtitles.com/api/v1"
         const val TAG = "OPENSUBS"
         const val COOLDOWN_DURATION: Long = 1000L * 30L // CoolDown if 429 error code in ms
+        @Volatile
         var currentCoolDown: Long = 0L
         const val userAgent = "Cloudstream3 v0.2"
         val headers = mapOf("user-agent" to userAgent, "Api-Key" to API_KEY)
@@ -62,11 +63,14 @@ class OpenSubtitlesApi : SubtitleAPI() {
     }
 
     override suspend fun refreshToken(token: AuthToken): AuthToken? {
-        return login(parseJson<AuthLoginResponse>(token.payload ?: return null))
+        val payload = token.payload ?: return null
+        val loginResponse = AppUtils.tryParseJson<AuthLoginResponse>(payload) ?: return null
+        return login(loginResponse)
     }
 
     override suspend fun user(token: AuthToken?): AuthUser? {
-        val user = parseJson<AuthLoginResponse>(token?.payload ?: return null)
+        val payload = token?.payload ?: return null
+        val user = AppUtils.tryParseJson<AuthLoginResponse>(payload) ?: return null
         val username = user.username ?: return null
         return AuthUser(
             id = username.hashCode(),
@@ -109,28 +113,32 @@ class OpenSubtitlesApi : SubtitleAPI() {
         throwIfCantDoRequest()
         val langOpenSubTag = fromCodeToOpenSubtitlesTag(query.lang) ?: query.lang ?: ""
 
-        val imdbId = query.imdbId?.replace("tt", "")?.toInt() ?: 0
+        val imdbId = query.imdbId?.replace("tt", "")?.trim()?.toIntOrNull() ?: 0
         val queryText = query.query
         val epNum = query.epNumber ?: 0
         val seasonNum = query.seasonNumber ?: 0
         val yearNum = query.year ?: 0
-        val epQuery = if (epNum > 0) "&episode_number=$epNum" else ""
-        val seasonQuery = if (seasonNum > 0) "&season_number=$seasonNum" else ""
-        val yearQuery = if (yearNum > 0) "&year=$yearNum" else ""
 
-        val searchQueryUrl = when (imdbId > 0) {
-            //Use imdb_id to search if its valid
-            true -> "$HOST/subtitles?imdb_id=$imdbId&languages=${langOpenSubTag}$yearQuery$epQuery$seasonQuery"
-            false -> "$HOST/subtitles?query=${queryText}&languages=${langOpenSubTag}$yearQuery$epQuery$seasonQuery"
+        val params = buildMap {
+            if (imdbId > 0) {
+                put("imdb_id", imdbId.toString())
+            } else {
+                put("query", queryText)
+            }
+            put("languages", langOpenSubTag)
+            if (yearNum > 0) put("year", yearNum.toString())
+            if (epNum > 0) put("episode_number", epNum.toString())
+            if (seasonNum > 0) put("season_number", seasonNum.toString())
         }
 
         val req = app.get(
-            url = searchQueryUrl,
+            url = "$HOST/subtitles",
+            params = params,
             headers = mapOf(
                 Pair("Content-Type", "application/json")
             ) + headers,
         )
-        Log.i(TAG, "searchQueryUrl => ${searchQueryUrl}")
+        Log.i(TAG, "searchQueryUrl => $HOST/subtitles $params")
         Log.i(TAG, "Search Req => ${req.text}")
         if (!req.isSuccessful) {
             if (req.code == 429)
@@ -192,6 +200,7 @@ class OpenSubtitlesApi : SubtitleAPI() {
         if (auth == null) return null
         throwIfCantDoRequest()
 
+        val fileId = subtitle.data.toIntOrNull() ?: subtitle.data
         val req = app.post(
             url = "$HOST/download",
             headers = mapOf(
@@ -199,20 +208,19 @@ class OpenSubtitlesApi : SubtitleAPI() {
                     "Authorization",
                     "Bearer ${auth.token.accessToken ?: throw ErrorLoadingException("No access token active in current session")}"
                 ),
-                Pair("Content-Type", "application/json"),
                 Pair("Accept", "*/*")
             ) + headers,
-            data = mapOf(
-                Pair("file_id", subtitle.data)
+            json = mapOf(
+                Pair("file_id", fileId)
             )
         )
         Log.i(TAG, "Request result  => (${req.code}) ${req.text}")
         //Log.i(TAG, "Request headers => ${req.headers}")
         if (req.isSuccessful) {
             AppUtils.tryParseJson<ResultDownloadLink>(req.text)?.let {
-                val link = it.link ?: ""
+                val link = it.link?.takeIf { url -> url.isNotBlank() }
                 Log.i(TAG, "Request load link => $link")
-                return link
+                if (link != null) return link
             }
         } else {
             if (req.code == 429)

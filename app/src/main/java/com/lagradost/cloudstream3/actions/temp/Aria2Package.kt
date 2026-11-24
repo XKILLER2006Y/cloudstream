@@ -23,7 +23,7 @@ class Aria2Package : OpenInAppAction(
         result: LinkLoadingResult,
         index: Int?
     ) {
-        throw NotImplementedError("Aria2Android is missing getIntent, and onNewIntent, meaning it cant handle intents")
+        throw UnsupportedOperationException("Aria2Android is missing getIntent, and onNewIntent, meaning it cant handle intents")
     }
 
     override fun onResult(activity: Activity, intent: Intent?) = Unit

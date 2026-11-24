@@ -54,6 +54,10 @@ import com.lagradost.cloudstream3.utils.DataStoreHelper.getViewPos
 import com.lagradost.cloudstream3.utils.downloader.DownloadObjects
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.EnumSet
 import java.util.concurrent.CopyOnWriteArrayList
@@ -146,8 +150,9 @@ class HomeViewModel : ViewModel() {
 
     private val _resumeWatching = MutableLiveData<List<SearchResponse>>()
     private val _preview = MutableLiveData<Resource<Pair<Boolean, List<LoadResponse>>>>()
+    private val previewMutex = kotlinx.coroutines.sync.Mutex()
     private val previewResponses = CopyOnWriteArrayList<LoadResponse>()
-    private val previewResponsesAdded = mutableSetOf<String>()
+    private val previewResponsesAdded = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     val resumeWatching: LiveData<List<SearchResponse>> = _resumeWatching
     val preview: LiveData<Resource<Pair<Boolean, List<LoadResponse>>>> = _preview
@@ -213,10 +218,11 @@ class HomeViewModel : ViewModel() {
         _bookmarks.postValue(Pair(true, list))
     }
 
+    private val loadMutex = kotlinx.coroutines.sync.Mutex()
     private var onGoingLoad: Job? = null
+    @Volatile
     private var isCurrentlyLoadingName: String? = null
     private fun loadAndCancel(api: MainAPI, forceReload: Boolean = false) {
-        //println("loaded ${api.name}")
         onGoingLoad?.cancel()
         isCurrentlyLoadingName = api.name
         onGoingLoad = load(api, forceReload)
@@ -228,55 +234,55 @@ class HomeViewModel : ViewModel() {
         var hasNext: Boolean,
     )
 
-    private val expandable: MutableMap<String, ExpandableHomepageList> = mutableMapOf()
+    private val expandable: MutableMap<String, ExpandableHomepageList> = java.util.concurrent.ConcurrentHashMap()
     private val _page =
         MutableLiveData<Resource<Map<String, ExpandableHomepageList>>>()
     val page: LiveData<Resource<Map<String, ExpandableHomepageList>>> = _page
 
-    val lock: MutableSet<String> = mutableSetOf()
+    val lock: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     suspend fun expandAndReturn(name: String): ExpandableHomepageList? {
-        if (lock.contains(name)) return null
-        lock += name
+        if (!lock.add(name)) return null
+        try {
+            repo?.apply {
+                waitForHomeDelay()
 
-        repo?.apply {
-            waitForHomeDelay()
+                expandable[name]?.let { current ->
+                    debugAssert({ !current.hasNext }) {
+                        "Expand called when not needed"
+                    }
 
-            expandable[name]?.let { current ->
-                debugAssert({ !current.hasNext }) {
-                    "Expand called when not needed"
-                }
+                    val nextPage = current.currentPage + 1
+                    val next = getMainPage(nextPage, mainPage.indexOfFirst { it.name == name })
+                    if (next is Resource.Success) {
+                        next.value.filterNotNull().forEach { main ->
+                            main.items.forEach { newList ->
+                                val key = newList.name
+                                expandable[key]?.apply {
+                                    hasNext = main.hasNext
+                                    currentPage = nextPage
 
-                val nextPage = current.currentPage + 1
-                val next = getMainPage(nextPage, mainPage.indexOfFirst { it.name == name })
-                if (next is Resource.Success) {
-                    next.value.filterNotNull().forEach { main ->
-                        main.items.forEach { newList ->
-                            val key = newList.name
-                            expandable[key]?.apply {
-                                hasNext = main.hasNext
-                                currentPage = nextPage
+                                    debugWarning({ newList.list.any { outer -> this.list.list.any { it.url == outer.url } } }) {
+                                        "Expanded contained an item that was previously already in the list\n${list.name} = ${this.list.list}\n${newList.name} = ${newList.list}"
+                                    }
 
-                                debugWarning({ newList.list.any { outer -> this.list.list.any { it.url == outer.url } } }) {
-                                    "Expanded contained an item that was previously already in the list\n${list.name} = ${this.list.list}\n${newList.name} = ${newList.list}"
+                                    this.list.list = (this.list.list + newList.list).distinctBy { it.url } // just to be sure we are not adding the same shit for some reason
+                                } ?: debugWarning {
+                                    "Expanded an item not in main load named $key, current list is ${expandable.keys}"
                                 }
-
-                                this.list.list = (this.list.list + newList.list).distinctBy { it.url } // just to be sure we are not adding the same shit for some reason
-                            } ?: debugWarning {
-                                "Expanded an item not in main load named $key, current list is ${expandable.keys}"
                             }
                         }
+                    } else {
+                        current.hasNext = false
                     }
-                } else {
-                    current.hasNext = false
                 }
+                _page.postValue(Resource.Success(expandable.toMap()))
             }
-            _page.postValue(Resource.Success(expandable))
+
+            return expandable[name]
+        } finally {
+            lock.remove(name)
         }
-
-        lock -= name
-
-        return expandable[name]
     }
 
     // this is soo over engineered, but idk how I can make it clean without making the main api harder to use :pensive:
@@ -291,32 +297,37 @@ class HomeViewModel : ViewModel() {
         shuffledList: List<SearchResponse>,
         size: Int
     ): Int {
-        var count = 0
-
-        val addItems = arrayListOf<SearchResponse>()
-        for (searchResponse in shuffledList) {
-            if (!alreadyAdded.contains(searchResponse.url)) {
-                addItems.add(searchResponse)
-                previewResponsesAdded.add(searchResponse.url)
-                if (++count >= size) {
-                    break
+        val addItems = previewMutex.withLock {
+            var count = 0
+            val items = arrayListOf<SearchResponse>()
+            for (searchResponse in shuffledList) {
+                if (alreadyAdded.add(searchResponse.url)) {
+                    items.add(searchResponse)
+                    if (++count >= size) {
+                        break
+                    }
                 }
             }
+            items
         }
 
         val add = addItems.amap { searchResponse ->
             repo?.load(searchResponse.url)
         }.mapNotNull { if (it != null && it is Resource.Success) it.value else null }
-        current.addAll(add)
+        previewMutex.withLock {
+            current.addAll(add)
+        }
         return add.size
     }
 
     private var addJob: Job? = null
     fun loadMoreHomeScrollResponses() {
+        addJob?.cancel()
         addJob = viewModelScope.launchSafe {
             ioWorkSafe {
                 updatePreviewResponses(previewResponses, previewResponsesAdded, currentShuffledList, 1)
-                _preview.postValue(Resource.Success((previewResponsesAdded.size < currentShuffledList.size) to previewResponses))
+                val snapshot = previewMutex.withLock { previewResponses.toList() }
+                _preview.postValue(Resource.Success((previewResponsesAdded.size < currentShuffledList.size) to snapshot))
             }
         }
     }
@@ -330,11 +341,12 @@ class HomeViewModel : ViewModel() {
 
         _apiName.postValue(repo?.name)
         _randomItems.postValue(listOf())
-        _preview.postValue(Resource.Loading())
-        previewResponses.clear()
-        previewResponsesAdded.clear()
+        addJob?.cancelAndJoin()
+        previewMutex.withLock {
+            previewResponses.clear()
+            previewResponsesAdded.clear()
+        }
         currentShuffledList = emptyList()
-        addJob?.cancel()
 
         if (repo?.hasMainPage != true) {
             _page.postValue(Resource.Success(emptyMap()))
@@ -342,13 +354,30 @@ class HomeViewModel : ViewModel() {
             return@ioSafe
         }
 
+        _preview.postValue(Resource.Loading())
+
 
         if (forceReload || !APIRepository.hasHomePageCache(api.name, api.maxHomepageCacheTime)) {
             _page.postValue(Resource.Loading())
+            _preview.postValue(Resource.Loading())
         }
 
-        when (val data = repo?.getMainPage(1, null, forceReload)) {
+        val data = try {
+            kotlinx.coroutines.withTimeoutOrNull(15_000) {
+                repo?.getMainPage(1, null, forceReload)
+            } ?: Resource.Failure(false, "Connection timed out")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logError(e)
+            Resource.Failure(false, e.localizedMessage ?: "Failed to load homepage")
+        }
+
+        currentCoroutineContext().ensureActive()
+
+        when (data) {
             is Resource.Success -> {
+                com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(api.name, true)
                 try {
                     expandable.clear()
                     data.value.forEach { home ->
@@ -366,13 +395,14 @@ class HomeViewModel : ViewModel() {
                         }
                     }
 
-                    _page.postValue(Resource.Success(expandable))
+                    _page.postValue(Resource.Success(expandable.toMap()))
 
                     val items = data.value.mapNotNull { it?.items }.flatten()
 
-
-                    previewResponses.clear()
-                    previewResponsesAdded.clear()
+                    previewMutex.withLock {
+                        previewResponses.clear()
+                        previewResponsesAdded.clear()
+                    }
 
                     //val home = data.value
                     if (items.isNotEmpty()) {
@@ -389,7 +419,7 @@ class HomeViewModel : ViewModel() {
                             _randomItems.postValue(randomItems)
                             currentShuffledList = randomItems
 
-                            addJob?.cancel()
+                            addJob?.cancelAndJoin()
                             addJob = ioSafe {
                                 updatePreviewResponses(
                                     previewResponses,
@@ -397,8 +427,8 @@ class HomeViewModel : ViewModel() {
                                     randomItems,
                                     3
                                 )
-
-                                if (previewResponses.isEmpty()) {
+                                val snapshot = previewMutex.withLock { previewResponses.toList() }
+                                if (snapshot.isEmpty()) {
                                     _preview.postValue(
                                         Resource.Failure(
                                             false,
@@ -406,18 +436,31 @@ class HomeViewModel : ViewModel() {
                                         )
                                     )
                                 } else {
-                                    _preview.postValue(Resource.Success((previewResponsesAdded.size < currentShuffledList.size) to previewResponses))
+                                    _preview.postValue(Resource.Success((previewResponsesAdded.size < currentShuffledList.size) to snapshot))
                                 }
                             }
+                        } else {
+                            _preview.postValue(Resource.Failure(false, "No homepage responses"))
                         }
+                    } else {
+                        _preview.postValue(Resource.Failure(false, "No homepage responses"))
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     _randomItems.postValue(emptyList())
                     logError(e)
+                } finally {
+                    if (isCurrentlyLoadingName == api.name) {
+                        isCurrentlyLoadingName = null
+                    }
                 }
             }
 
             is Resource.Failure -> {
+                if (data.isNetworkError) {
+                    com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(api.name, false)
+                }
                 @Suppress("UNNECESSARY_NOT_NULL_ASSERTION")
                 _page.postValue(data!!)
                 @Suppress("UNNECESSARY_NOT_NULL_ASSERTION")
@@ -426,7 +469,9 @@ class HomeViewModel : ViewModel() {
 
             else -> Unit
         }
-        isCurrentlyLoadingName = null
+        if (isCurrentlyLoadingName == api.name) {
+            isCurrentlyLoadingName = null
+        }
     }
 
     fun click(callback: SearchClickCallback) {
@@ -467,20 +512,26 @@ class HomeViewModel : ViewModel() {
         )
     }
 
+    private val bookmarksUpdatedCallback: (Boolean) -> Unit = { bookmarksUpdated(it) }
+    private val afterPluginsLoadedCallback: (Boolean) -> Unit = { afterPluginsLoaded(it) }
+    private val afterMainPluginsLoadedCallback: (Boolean) -> Unit = { afterMainPluginsLoaded(it) }
+    private val reloadHomeCallback: (Boolean) -> Unit = { reloadHome(it) }
+    private val reloadAccountCallback: (Boolean) -> Unit = { reloadAccount(it) }
+
     init {
-        MainActivity.bookmarksUpdatedEvent += ::bookmarksUpdated
-        MainActivity.afterPluginsLoadedEvent += ::afterPluginsLoaded
-        MainActivity.mainPluginsLoadedEvent += ::afterMainPluginsLoaded
-        MainActivity.reloadHomeEvent += ::reloadHome
-        MainActivity.reloadAccountEvent += ::reloadAccount
+        MainActivity.bookmarksUpdatedEvent += bookmarksUpdatedCallback
+        MainActivity.afterPluginsLoadedEvent += afterPluginsLoadedCallback
+        MainActivity.mainPluginsLoadedEvent += afterMainPluginsLoadedCallback
+        MainActivity.reloadHomeEvent += reloadHomeCallback
+        MainActivity.reloadAccountEvent += reloadAccountCallback
     }
 
     override fun onCleared() {
-        MainActivity.bookmarksUpdatedEvent -= ::bookmarksUpdated
-        MainActivity.afterPluginsLoadedEvent -= ::afterPluginsLoaded
-        MainActivity.mainPluginsLoadedEvent -= ::afterMainPluginsLoaded
-        MainActivity.reloadHomeEvent -= ::reloadHome
-        MainActivity.reloadAccountEvent -= ::reloadAccount
+        MainActivity.bookmarksUpdatedEvent -= bookmarksUpdatedCallback
+        MainActivity.afterPluginsLoadedEvent -= afterPluginsLoadedCallback
+        MainActivity.mainPluginsLoadedEvent -= afterMainPluginsLoadedCallback
+        MainActivity.reloadHomeEvent -= reloadHomeCallback
+        MainActivity.reloadAccountEvent -= reloadAccountCallback
         super.onCleared()
     }
 
@@ -495,11 +546,16 @@ class HomeViewModel : ViewModel() {
     }
 
     fun loadStoredData() {
-        val list = EnumSet.noneOf(WatchType::class.java)
-        DataStoreHelper.homeBookmarkedList.map { WatchType.fromInternalId(it) }.let {
-            list.addAll(it)
+        val stored = DataStoreHelper.homeBookmarkedList
+        if (stored.isEmpty()) {
+            loadStoredData(null)
+        } else {
+            val list = EnumSet.noneOf(WatchType::class.java)
+            stored.map { WatchType.fromInternalId(it) }.let {
+                list.addAll(it)
+            }
+            loadStoredData(list)
         }
-        loadStoredData(list)
     }
 
     fun reloadStored() {
@@ -525,45 +581,47 @@ class HomeViewModel : ViewModel() {
             val currentPage = page.value
 
             // if we don't need to reload and we have a valid homepage or currently loading the same thing then return
-            val currentLoading = isCurrentlyLoadingName
-            if (!forceReload && ((_apiName.value == preferredApiName && currentPage is Resource.Success && currentPage.value.isNotEmpty()) || (currentLoading != null && currentLoading == preferredApiName))) {
-                return@ioSafe
-            }
-
-            if (forceReload && preferredApiName != null) {
-                APIRepository.clearCache(preferredApiName)
-            }
-
-            val api = getApiFromNameNull(preferredApiName)
-            if (preferredApiName == noneApi.name) {
-                // just set to random
-                if (fromUI) DataStoreHelper.currentHomePage = noneApi.name
-                loadAndCancel(noneApi, forceReload)
-            } else if (preferredApiName == randomApi.name) {
-                // randomize the api, if none exist like if not loaded or not installed
-                // then use nothing
-                val validAPIs = context?.filterProviderByPreferredMedia()
-                if (validAPIs.isNullOrEmpty()) {
-                    loadAndCancel(noneApi, forceReload)
-                } else {
-                    val apiRandom = validAPIs.random()
-                    loadAndCancel(apiRandom, forceReload)
-                    if (fromUI) DataStoreHelper.currentHomePage = apiRandom.name
+            loadMutex.withLock {
+                val currentLoading = isCurrentlyLoadingName
+                if (!forceReload && ((_apiName.value == preferredApiName && currentPage is Resource.Success && currentPage.value.isNotEmpty()) || (currentLoading != null && currentLoading == preferredApiName))) {
+                    return@ioSafe
                 }
-            } else if (api == null) {
-                // API is not found aka not loaded or removed, post the loading
-                // progress if waiting for plugins, otherwise nothing
-                if (PluginManager.loadedOnlinePlugins || PluginManager.isSafeMode()) {
-                    loadAndCancel(noneApi, forceReload)
-                } else {
-                    _page.postValue(Resource.Loading())
-                    if (preferredApiName != null)
-                        _apiName.postValue(preferredApiName)
+
+                if (forceReload && preferredApiName != null) {
+                    APIRepository.clearCache(preferredApiName)
                 }
-            } else {
-                // if the api is found, then set it to it and save key
-                if (fromUI) DataStoreHelper.currentHomePage = api.name
-                loadAndCancel(api, forceReload)
+
+                val api = getApiFromNameNull(preferredApiName)
+                if (preferredApiName == noneApi.name) {
+                    // just set to random
+                    if (fromUI) DataStoreHelper.currentHomePage = noneApi.name
+                    loadAndCancel(noneApi, forceReload)
+                } else if (preferredApiName == randomApi.name) {
+                    // randomize the api, if none exist like if not loaded or not installed
+                    // then use nothing
+                    val validAPIs = context?.filterProviderByPreferredMedia()
+                    if (validAPIs.isNullOrEmpty()) {
+                        loadAndCancel(noneApi, forceReload)
+                    } else {
+                        val apiRandom = validAPIs.random()
+                        loadAndCancel(apiRandom, forceReload)
+                        if (fromUI) DataStoreHelper.currentHomePage = apiRandom.name
+                    }
+                } else if (api == null) {
+                    // API is not found aka not loaded or removed, post the loading
+                    // progress if waiting for plugins, otherwise nothing
+                    if (PluginManager.loadedOnlinePlugins || PluginManager.isSafeMode()) {
+                        loadAndCancel(noneApi, forceReload)
+                    } else {
+                        _page.postValue(Resource.Loading())
+                        if (preferredApiName != null)
+                            _apiName.postValue(preferredApiName)
+                    }
+                } else {
+                    // if the api is found, then set it to it and save key
+                    if (fromUI) DataStoreHelper.currentHomePage = api.name
+                    loadAndCancel(api, forceReload)
+                }
             }
             reloadAccount()
         }

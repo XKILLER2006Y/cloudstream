@@ -6,7 +6,10 @@ interface IDisposable {
 
 object IDisposableHelper {
     fun <T : IDisposable> using(disposeObject: T, work: (T) -> Unit) {
-        work.invoke(disposeObject)
-        disposeObject.dispose()
+        try {
+            work.invoke(disposeObject)
+        } finally {
+            disposeObject.dispose()
+        }
     }
 }

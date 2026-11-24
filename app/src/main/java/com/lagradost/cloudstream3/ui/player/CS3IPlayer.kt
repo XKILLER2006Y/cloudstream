@@ -160,6 +160,11 @@ class CS3IPlayer : IPlayer {
             field = value
         }
 
+    private var currentSubtitleDecoder: CustomSubtitleDecoderFactory? = null
+    private var currentTextRenderer: TextRenderer? = null
+    private val pendingSeekListeners = mutableListOf<Player.Listener>()
+    private var errorRecoveryRetries = 0
+
     var cacheSize = 0L
     var simpleCacheSize = 0L
     var videoBufferMs = 0L
@@ -251,7 +256,7 @@ class CS3IPlayer : IPlayer {
         eventHandler = null
         if (isPlayerActive) {
             isPlayerActive = false
-            activePlayers -= 1
+            activePlayers = maxOf(0, activePlayers - 1)
             releaseCronetEngine()
         }
     }
@@ -275,6 +280,10 @@ class CS3IPlayer : IPlayer {
 
     fun initSubtitles(subView: SubtitleView?, subHolder: FrameLayout?, style: SaveCaptionStyle?) {
         subtitleHelper.initSubtitles(subView, subHolder, style)
+    }
+
+    fun applySubStyle(style: SaveCaptionStyle) {
+        subtitleHelper.setSubStyle(style)
     }
 
     override fun getPreview(fraction: Float): Bitmap? {
@@ -609,7 +618,11 @@ class CS3IPlayer : IPlayer {
 
     override fun getAspectRatio(): Rational? {
         return exoPlayer?.videoFormat?.let { format ->
-            Rational(format.width, format.height)
+            if (format.width > 0 && format.height > 0) {
+                Rational(format.width, format.height)
+            } else {
+                null
+            }
         }
     }
 
@@ -628,9 +641,13 @@ class CS3IPlayer : IPlayer {
         }
     }
 
-    private fun releasePlayer(saveTime: Boolean = true) {
+    private fun releasePlayer(
+        saveTime: Boolean = true,
+        clearSubtitleView: Boolean = false,
+        clearContext: Boolean = false
+    ) {
         Log.i(TAG, "releasePlayer")
-        eventLooperIndex += 1
+        eventLooperIndex.incrementAndGet()
         if (saveTime)
             updatedTime()
 
@@ -640,28 +657,42 @@ class CS3IPlayer : IPlayer {
         lastAudioDecoderName = null
         totalDroppedVideoFrames = 0
         lastBandwidthEstimate = null
+        errorRecoveryRetries = 0
 
-        exoPlayer?.apply {
-            playWhenReady = false
+        exoPlayer?.let { exo ->
+            LiveHelper.unregisterPlayer(exo)
+            pendingSeekListeners.forEach { listener ->
+                try {
+                    exo.removeListener(listener)
+                } catch (_: Throwable) {}
+            }
+            pendingSeekListeners.clear()
+            exo.playWhenReady = false
 
             // This may look weird, however on some TV devices the audio does not stop playing
             // so this may fix it?
             try {
-                pause()
+                exo.pause()
             } catch (t: Throwable) {
                 // No documented exception, but just to be extra safe
                 logError(t)
             }
             playerListener?.let {
-                removeListener(it)
+                exo.removeListener(it)
                 playerListener = null
             }
-            stop()
-            release()
+            exo.stop()
+            exo.release()
         }
         //simpleCache?.release()
 
         exoPlayer = null
+        if (clearContext) {
+            currentContext = null
+        }
+        if (clearSubtitleView) {
+            subtitleHelper.subtitleView = null
+        }
         event(PlayerAttachedEvent(null))
         //simpleCache = null
     }
@@ -694,7 +725,8 @@ class CS3IPlayer : IPlayer {
     override fun release() {
         AutoFrameRateHelper.resetFrameRate(CommonActivity.activity)
         imageGenerator.release()
-        releasePlayer()
+        releasePlayer(saveTime = true, clearSubtitleView = true, clearContext = true)
+        releaseCallbacks()
     }
 
     override fun setPlaybackSpeed(speed: Float) {
@@ -800,6 +832,7 @@ class CS3IPlayer : IPlayer {
             }
 
         private var simpleCache: SimpleCache? = null
+        private val cronetExecutor by lazy { Executors.newCachedThreadPool() }
 
         /// Create a small factory for small things, no cache, no cronet
         private fun createOnlineSource(
@@ -876,7 +909,7 @@ class CS3IPlayer : IPlayer {
                     OkHttpDataSource.Factory(app.baseClient).setUserAgent(userAgent)
                 } else {
                     Log.d(TAG, "Using CronetDataSource for $link")
-                    CronetDataSource.Factory(engine, Executors.newSingleThreadExecutor())
+                    CronetDataSource.Factory(engine, cronetExecutor)
                         .setUserAgent(userAgent)
                         .setConnectionTimeoutMs(CRONET_TIMEOUT_MS)
                         .setReadTimeoutMs(CRONET_TIMEOUT_MS)
@@ -954,9 +987,6 @@ class CS3IPlayer : IPlayer {
                 .build()
             return trackSelector
         }
-
-        private var currentSubtitleDecoder: CustomSubtitleDecoderFactory? = null
-        private var currentTextRenderer: TextRenderer? = null
     }
 
     private fun getCurrentTimestamp(writePosition: Long? = null): VideoSkipStamp? {
@@ -1026,15 +1056,18 @@ class CS3IPlayer : IPlayer {
                         // then resume to the current position once we are in STATE_READY again.
                         if (playbackState == Player.STATE_IDLE) {
                             val seekPosition = currentPosition
-                            exoPlayer?.addListener(object : Player.Listener {
+                            val seekListener = object : Player.Listener {
                                 private var seekApplied = false
                                 override fun onPlaybackStateChanged(playbackState: Int) {
                                     if (seekApplied || playbackState != Player.STATE_READY) return
                                     seekApplied = true
                                     exoPlayer?.seekTo(currentWindow, seekPosition)
                                     exoPlayer?.removeListener(this)
+                                    pendingSeekListeners.remove(this)
                                 }
-                            })
+                            }
+                            pendingSeekListeners.add(seekListener)
+                            exoPlayer?.addListener(seekListener)
                             prepare()
                         }
                         play()
@@ -1111,13 +1144,10 @@ class CS3IPlayer : IPlayer {
     // we want to push metadata when loading torrents, so we just set up a looper that loops until
     // the index changes, this way only 1 looper is active at a time, and modifying eventLooperIndex
     // will kill any active loopers
-    private var eventLooperIndex = 0
+    private val eventLooperIndex = java.util.concurrent.atomic.AtomicInteger(0)
     private fun torrentEventLooper(hash: String) = ioSafe {
-        eventLooperIndex += 2
-        // very shitty, but should work fine
-        // release player is called once for the new link
-        val currentIndex = eventLooperIndex + 1
-        while (eventLooperIndex <= currentIndex && eventHandler != null) {
+        val currentIndex = eventLooperIndex.incrementAndGet()
+        while (eventLooperIndex.get() == currentIndex && eventHandler != null) {
             try {
                 val status = Torrent.get(hash)
                 event(
@@ -1128,6 +1158,8 @@ class CS3IPlayer : IPlayer {
                         downloadedBytes = status.bytesRead!!,
                     )
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: NullPointerException) {
             } catch (t: Throwable) {
                 logError(t)
@@ -1341,8 +1373,8 @@ val factory =
                                 @Suppress("DEPRECATION")
                                 experimentalSetLegacyDecodingEnabled(true)
                             }.also { renderer ->
-                                currentTextRenderer = renderer
-                                currentSubtitleDecoder = decoder
+                                this@CS3IPlayer.currentTextRenderer = renderer
+                                this@CS3IPlayer.currentSubtitleDecoder = decoder
                             }
                             currentTextRenderer
                         } else
@@ -1405,8 +1437,8 @@ val factory =
                             else -> 45000
                         }
 
-                        val startBuffer = if (isAdaptive) 500 else 1000
-                        val rebufferMs = if (isLowRam) 1500 else 2000
+                        val startBuffer = if (isAdaptive) 300 else 500
+                        val rebufferMs = if (isLowRam) 1200 else 1500
 
                         DefaultLoadControl.Builder()
                             .setTargetBufferBytes(targetBytes)
@@ -1436,10 +1468,57 @@ val factory =
             if (simpleCache == null) {
                 onlineSource
             } else {
-                CacheDataSource.Factory().apply {
+                val cacheFactory = CacheDataSource.Factory().apply {
                     setCache(simpleCache!!)
                     setUpstreamDataSourceFactory(onlineSource)
                     setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                }
+                androidx.media3.datasource.DataSource.Factory {
+                    object : androidx.media3.datasource.DataSource {
+                        private val listeners = mutableListOf<androidx.media3.datasource.TransferListener>()
+                        private var cachedDs: androidx.media3.datasource.DataSource? = null
+                        private var directDs: androidx.media3.datasource.DataSource? = null
+                        private var activeDs: androidx.media3.datasource.DataSource? = null
+
+                        override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
+                            listeners += transferListener
+                            cachedDs?.addTransferListener(transferListener)
+                            directDs?.addTransferListener(transferListener)
+                        }
+
+                        override fun open(dataSpec: androidx.media3.datasource.DataSpec): Long {
+                            val path = dataSpec.uri.path?.lowercase().orEmpty()
+                            val isLiveManifest = path.endsWith(".m3u8") || path.endsWith(".mpd") ||
+                                path.endsWith(".ism") || path.endsWith(".isml")
+                            val bypassCache = dataSpec.httpMethod != androidx.media3.datasource.DataSpec.HTTP_METHOD_GET || isLiveManifest
+                            val ds = if (bypassCache) {
+                                directDs ?: onlineSource.createDataSource().also { created ->
+                                    listeners.forEach { created.addTransferListener(it) }
+                                    directDs = created
+                                }
+                            } else {
+                                cachedDs ?: cacheFactory.createDataSource().also { created ->
+                                    listeners.forEach { created.addTransferListener(it) }
+                                    cachedDs = created
+                                }
+                            }
+                            activeDs = ds
+                            return ds.open(dataSpec)
+                        }
+
+                        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                            activeDs?.read(buffer, offset, length) ?: androidx.media3.common.C.RESULT_END_OF_INPUT
+
+                        override fun getUri(): android.net.Uri? = activeDs?.uri
+
+                        override fun getResponseHeaders(): Map<String, List<String>> =
+                            activeDs?.responseHeaders ?: emptyMap()
+
+                        override fun close() {
+                            activeDs?.close()
+                            activeDs = null
+                        }
+                    }
                 }
             }
         }
@@ -1510,30 +1589,36 @@ val factory =
                 defaultMediaSourceFactory.createMediaSource(item.mediaItem)
             }
         } else {
+            val createSliceSource: (MediaItemSlice) -> MediaSource = { item ->
+                val baseSource = defaultMediaSourceFactory.createMediaSource(item.mediaItem)
+                if (item.durationUs > 0 && item.durationUs != TIME_UNSET) {
+                    try {
+                        ClippingMediaSource(baseSource, item.durationUs)
+                    } catch (e: Exception) {
+                        logError(e)
+                        baseSource
+                    }
+                } else {
+                    baseSource
+                }
+            }
             try {
                 val source = ConcatenatingMediaSource2.Builder()
                 mediaItemSlices.forEach { item ->
-                    source.add(
-                        // The duration MUST be known for it to work properly, see https://github.com/google/ExoPlayer/issues/4727
-                        ClippingMediaSource(
-                            defaultMediaSourceFactory.createMediaSource(item.mediaItem),
-                            item.durationUs
-                        )
-                    )
+                    val mediaSource = createSliceSource(item)
+                    if (item.durationUs > 0 && item.durationUs != TIME_UNSET) {
+                        source.add(mediaSource, item.durationUs)
+                    } else {
+                        source.add(mediaSource)
+                    }
                 }
                 source.build()
-            } catch (_: IllegalArgumentException) {
+            } catch (e: Exception) {
+                logError(e)
                 @Suppress("DEPRECATION")
-                val source =
-                    ConcatenatingMediaSource() // FIXME figure out why ConcatenatingMediaSource2 seems to fail with Torrents only
+                val source = ConcatenatingMediaSource()
                 mediaItemSlices.forEach { item ->
-                    source.addMediaSource(
-                        // The duration MUST be known for it to work properly, see https://github.com/google/ExoPlayer/issues/4727
-                        ClippingMediaSource(
-                            defaultMediaSourceFactory.createMediaSource(item.mediaItem),
-                            item.durationUs
-                        )
-                    )
+                    source.addMediaSource(createSliceSource(item))
                 }
                 source
             }
@@ -1611,15 +1696,18 @@ val factory =
             // This may only be reproducible on large and fairly long fragmented MP4 files with
             // multiple sidx boxes.
             if (onlineSource == null && playbackPosition > (exoPlayer?.duration ?: 0L)) {
-                exoPlayer?.addListener(object : Player.Listener {
+                val seekListener = object : Player.Listener {
                     private var seekApplied = false
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (seekApplied || playbackState != Player.STATE_READY) return
                         seekApplied = true
                         exoPlayer?.seekTo(currentWindow, playbackPosition)
                         exoPlayer?.removeListener(this)
+                        pendingSeekListeners.remove(this)
                     }
-                })
+                }
+                pendingSeekListeners.add(seekListener)
+                exoPlayer?.addListener(seekListener)
             }
 
             exoPlayer?.let { exo ->
@@ -1734,12 +1822,35 @@ val factory =
                     if (isNetworkIoError && !forceOkHttp && currentLink != null && ctx != null) {
                         Log.w(TAG, "Cronet/IO error ${error.errorCode}, falling back to OkHttpDataSource")
                         forceOkHttp = true
+                        val linkToRetry = currentLink!!
                         val resumePos = exoPlayer?.currentPosition?.takeIf { it > 0 }
-                        loadOnlinePlayer(ctx, currentLink!!, retry = true)
-                        resumePos?.let { pos ->
-                            exoPlayer?.seekTo(pos)
+                        releasePlayer(saveTime = false)
+                        if (resumePos != null) {
+                            playbackPosition = resumePos
                         }
+                        loadOnlinePlayer(ctx, linkToRetry, retry = true)
                         return
+                    }
+
+                    // Self-healing for format misclassification:
+                    // When ExoPlayer's progressive extractors fail to parse a stream (UnrecognizedInputFormatException),
+                    // the stream is usually an HLS m3u8 playlist or DASH manifest served under an opaque URL.
+                    // Automatically re-attempt with M3U8 to avoid dropping a healthy stream mirror.
+                    val isUnrecognizedFormat = error.cause is androidx.media3.exoplayer.source.UnrecognizedInputFormatException ||
+                            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                    if (isUnrecognizedFormat && currentLink != null && ctx != null) {
+                        val activeLink = currentLink!!
+                        if (activeLink.type == ExtractorLinkType.VIDEO) {
+                            Log.w(TAG, "UnrecognizedInputFormatException on VIDEO link, auto-recovering as M3U8: ${activeLink.url}")
+                            activeLink.type = ExtractorLinkType.M3U8
+                            val resumePos = exoPlayer?.currentPosition?.takeIf { it > 0 }
+                            releasePlayer(saveTime = false)
+                            if (resumePos != null) {
+                                playbackPosition = resumePos
+                            }
+                            loadOnlinePlayer(ctx, activeLink, retry = true)
+                            return
+                        }
                     }
 
                     // If the Network fails then ignore the exception if the duration is set.
@@ -1749,11 +1860,16 @@ val factory =
                         (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                          error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)
                                 && exoPlayer?.duration != TIME_UNSET -> {
-                            val currentPos = exoPlayer?.currentPosition ?: TIME_UNSET
-                            if (currentPos != TIME_UNSET && currentPos > 2000L) {
-                                exoPlayer?.seekTo(currentPos - 1500L)
+                            if (errorRecoveryRetries < 3) {
+                                errorRecoveryRetries++
+                                val currentPos = exoPlayer?.currentPosition ?: TIME_UNSET
+                                if (currentPos != TIME_UNSET && currentPos > 2000L) {
+                                    exoPlayer?.seekTo(currentPos - 1500L)
+                                }
+                                exoPlayer?.prepare()
+                            } else {
+                                event(ErrorEvent(error))
                             }
-                            exoPlayer?.prepare()
                         }
 
                         error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
@@ -1765,30 +1881,40 @@ val factory =
                         // PlaylistStuckException usually happens when the player position is ahead of the live window.
                         // Seek to the default location in that case
                         error.cause is HlsPlaylistTracker.PlaylistStuckException -> {
-                            val position = exoPlayer?.currentPosition ?: exoPlayer?.duration ?: 0
+                            if (errorRecoveryRetries < 3) {
+                                errorRecoveryRetries++
+                                val position = exoPlayer?.currentPosition ?: exoPlayer?.duration ?: 0
 
-                            // Seek to live head
-                            val aheadOfLive =
-                                LiveHelper.getLiveManager(exoPlayer)?.getTimeAheadOfLive(position)
-                                    ?: 0
+                                // Seek to live head
+                                val aheadOfLive =
+                                    LiveHelper.getLiveManager(exoPlayer)?.getTimeAheadOfLive(position)
+                                        ?: 0
 
-                            if (aheadOfLive > 100) {
-                                exoPlayer?.seekTo(position - aheadOfLive)
+                                if (aheadOfLive > 100) {
+                                    exoPlayer?.seekTo(position - aheadOfLive)
+                                } else {
+                                    exoPlayer?.seekToDefaultPosition()
+                                }
+                                exoPlayer?.prepare()
                             } else {
-                                exoPlayer?.seekToDefaultPosition()
+                                event(ErrorEvent(error))
                             }
-                            exoPlayer?.prepare()
                         }
 
                         // HDMI CEC source toggle or AVR/TV sleep state changes throw AudioTrack write/init errors (e.g. ERROR_DEAD_OBJECT).
                         // Re-prepare at current position to transparently acquire the new audio sink without full teardown.
                         error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
                                 || error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED -> {
-                            val currentPos = exoPlayer?.currentPosition ?: TIME_UNSET
-                            if (currentPos != TIME_UNSET) {
-                                exoPlayer?.seekTo(currentPos)
+                            if (errorRecoveryRetries < 3) {
+                                errorRecoveryRetries++
+                                val currentPos = exoPlayer?.currentPosition ?: TIME_UNSET
+                                if (currentPos != TIME_UNSET) {
+                                    exoPlayer?.seekTo(currentPos)
+                                }
+                                exoPlayer?.prepare()
+                            } else {
+                                event(ErrorEvent(error))
                             }
-                            exoPlayer?.prepare()
                         }
 
 
@@ -1820,18 +1946,7 @@ val factory =
                         }
 
                         Player.STATE_ENDED -> {
-                            // Only play next episode if autoplay is on (default)
-                            if (PreferenceManager.getDefaultSharedPreferences(context)
-                                    ?.getBoolean(
-                                        context.getString(R.string.autoplay_next_key),
-                                        true
-                                    ) == true
-                            ) {
-                                handleEvent(
-                                    CSPlayerEvent.NextEpisode,
-                                    source = PlayerEventSource.Player
-                                )
-                            }
+                            // Autoplay next episode is handled exclusively via VideoEndedEvent in PlayerView
                         }
 
                         Player.STATE_BUFFERING -> {
@@ -1888,6 +2003,7 @@ val factory =
         }
         Log.i(TAG, "Rendered first frame")
         hasUsedFirstRender = true
+        errorRecoveryRetries = 0
 
         setPreferredSubtitles(currentSubtitles)
         val format = exoPlayer?.videoFormat
@@ -1897,15 +2013,17 @@ val factory =
             event(ResizedEvent(width = width, height = height))
             updatedTime()
             exoPlayer?.apply {
-                requestedListeningPercentages?.forEach { percentage ->
-                    createMessage { _, _ ->
-                        updatedTime()
+                if (contentDuration > 0 && contentDuration != TIME_UNSET) {
+                    requestedListeningPercentages?.forEach { percentage ->
+                        createMessage { _, _ ->
+                            updatedTime()
+                        }
+                            .setLooper(Looper.getMainLooper())
+                            .setPosition(contentDuration * percentage / 100)
+                            //   .setPayload(customPayloadData)
+                            .setDeleteAfterDelivery(false)
+                            .send()
                     }
-                        .setLooper(Looper.getMainLooper())
-                        .setPosition(contentDuration * percentage / 100)
-                        //   .setPayload(customPayloadData)
-                        .setDeleteAfterDelivery(false)
-                        .send()
                 }
             }
         }
@@ -1913,6 +2031,7 @@ val factory =
 
     private fun loadOfflinePlayer(context: Context, data: ExtractorUri) {
         Log.i(TAG, "loadOfflinePlayer")
+        currentContext = context
         try {
             currentDownloadedFile = data
 
@@ -2022,11 +2141,40 @@ val factory =
     @MainThread
     private fun loadOnlinePlayer(context: Context, link: ExtractorLink, retry: Boolean = false) {
         Log.i(TAG, "loadOnlinePlayer $link")
+        currentContext = context
         try {
+            // Dynamic stream protocol sniffing: if marked as generic VIDEO, inspect the URL and path
+            // to promote HLS or DASH manifests properly so ExoPlayer creates the appropriate MediaSource.
+            if (link.type == ExtractorLinkType.VIDEO) {
+                val urlLower = link.url.lowercase()
+                val pathLower = try {
+                    Uri.parse(link.url).path?.lowercase() ?: ""
+                } catch (_: Throwable) {
+                    ""
+                }
+                if (urlLower.contains(".m3u8") || urlLower.contains("m3u8") ||
+                    urlLower.contains("/hls/") || urlLower.contains("getm3u8") || pathLower.contains("m3u8")
+                ) {
+                    Log.i(TAG, "Auto-promoting VIDEO link to M3U8 (HLS): ${link.url}")
+                    link.type = ExtractorLinkType.M3U8
+                } else if (urlLower.contains(".mpd") || urlLower.contains("/dash/") || pathLower.contains("mpd")) {
+                    Log.i(TAG, "Auto-promoting VIDEO link to DASH: ${link.url}")
+                    link.type = ExtractorLinkType.DASH
+                }
+            }
+
             val mime = when (link.type) {
                 ExtractorLinkType.M3U8 -> MimeTypes.APPLICATION_M3U8
                 ExtractorLinkType.DASH -> MimeTypes.APPLICATION_MPD
-                ExtractorLinkType.VIDEO -> MimeTypes.VIDEO_MP4
+                ExtractorLinkType.VIDEO -> {
+                    val urlLower = link.url.lowercase()
+                    when {
+                        urlLower.endsWith(".mkv") -> MimeTypes.VIDEO_MATROSKA
+                        urlLower.endsWith(".webm") -> MimeTypes.VIDEO_WEBM
+                        urlLower.endsWith(".mp4") -> MimeTypes.VIDEO_MP4
+                        else -> MimeTypes.VIDEO_MP4
+                    }
+                }
                 ExtractorLinkType.TORRENT, ExtractorLinkType.MAGNET -> {
                     // we check settings first, todo cleanup
                     val default = TvType.entries.toTypedArray()

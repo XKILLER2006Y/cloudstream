@@ -257,8 +257,9 @@
                     android:layout_marginStart="@dimen/result_padding"
                     android:layout_marginTop="@dimen/result_padding"
                     android:layout_marginEnd="@dimen/result_padding"
-                    android:background="@color/grayShimmer"
+                    app:cardBackgroundColor="@color/grayShimmer"
                     app:cardCornerRadius="@dimen/loading_radius"
+                    app:cardElevation="0dp"
                     tools:ignore="ContentDescription" />
 
                 <LinearLayout
@@ -297,8 +298,9 @@
                     android:layout_height="26dp"
                     android:layout_margin="@dimen/result_padding"
                     android:layout_marginBottom="@dimen/loading_margin"
-                    android:background="@color/grayShimmer"
+                    app:cardBackgroundColor="@color/grayShimmer"
                     app:cardCornerRadius="@dimen/loading_radius"
+                    app:cardElevation="0dp"
                     tools:ignore="ContentDescription" />
 
                 <androidx.cardview.widget.CardView
@@ -306,8 +308,9 @@
                     android:layout_height="26dp"
                     android:layout_margin="@dimen/result_padding"
                     android:layout_marginBottom="@dimen/loading_margin"
-                    android:background="@color/grayShimmer"
+                    app:cardBackgroundColor="@color/grayShimmer"
                     app:cardCornerRadius="@dimen/loading_radius"
+                    app:cardElevation="0dp"
                     tools:ignore="ContentDescription" />
             </LinearLayout>
         </com.facebook.shimmer.ShimmerFrameLayout>

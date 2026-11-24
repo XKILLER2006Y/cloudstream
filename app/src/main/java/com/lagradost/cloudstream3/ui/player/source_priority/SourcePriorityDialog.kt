@@ -48,7 +48,8 @@ class SourcePriorityDialog(
         }
         val minusBtn = android.widget.ImageView(ctx).apply {
             setImageResource(com.lagradost.cloudstream3.R.drawable.ic_baseline_remove_24)
-            background = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless)).getDrawable(0)
+            val ta = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless))
+            background = try { ta.getDrawable(0) } finally { ta.recycle() }
             setPadding(8, 8, 8, 8)
             isFocusable = true
             setOnClickListener {
@@ -58,7 +59,8 @@ class SourcePriorityDialog(
         }
         val plusBtn = android.widget.ImageView(ctx).apply {
             setImageResource(com.lagradost.cloudstream3.R.drawable.ic_baseline_add_24)
-            background = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless)).getDrawable(0)
+            val ta = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless))
+            background = try { ta.getDrawable(0) } finally { ta.recycle() }
             setPadding(8, 8, 8, 8)
             isFocusable = true
             setOnClickListener {

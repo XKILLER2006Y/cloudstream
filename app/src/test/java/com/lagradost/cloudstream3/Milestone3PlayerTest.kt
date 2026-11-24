@@ -83,9 +83,9 @@ class Milestone3PlayerTest {
             return if (speed % 1.0f == 0f) {
                 "${speed.toInt()}x"
             } else if ((speed * 10) % 1.0f == 0f) {
-                "%.1fx".format(speed)
+                String.format(java.util.Locale.US, "%.1fx", speed)
             } else {
-                "%.2fx".format(speed)
+                String.format(java.util.Locale.US, "%.2fx", speed)
             }
         }
 

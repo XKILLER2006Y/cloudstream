@@ -46,6 +46,7 @@ import com.lagradost.cloudstream3.ui.subtitles.SubtitlesFragment.Companion.setSu
 import com.lagradost.cloudstream3.ui.subtitles.SubtitlesFragment.Companion.subtitleStyleState
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.toJsonLiteral
+import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.SubtitleHelper.languages
 import com.lagradost.cloudstream4.compose.ActionDialog
 import com.mihon.common.preference.AndroidPreferenceStore
@@ -55,6 +56,8 @@ import com.mihon.presentation.settings.Preference
 import com.mihon.presentation.settings.SearchableSettings
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 object SubtitlesScreen : SearchableSettings {
@@ -191,19 +194,31 @@ object SubtitlesScreen : SearchableSettings {
                 if (uri == null) return@rememberLauncherForActivityResult
                 val context = CloudStreamApp.context ?: return@rememberLauncherForActivityResult
 
-                try {
-                    val localFile = File(context.filesDir, "customfont.ttf")
-                    localFile.delete()
-                    localFile.createNewFile()
-                    context.contentResolver?.openInputStream(uri)?.use { stream ->
-                        stream.copyTo(localFile.outputStream())
+                ioSafe {
+                    val tempFile = File(context.filesDir, "customfont.ttf.tmp")
+                    try {
+                        val inputStream = context.contentResolver?.openInputStream(uri)
+                            ?: return@ioSafe
+                        inputStream.use { stream ->
+                            tempFile.outputStream().use { outStream ->
+                                stream.copyTo(outStream)
+                            }
+                        }
+                        val localFile = File(context.filesDir, "customfont.ttf")
+                        if (!tempFile.renameTo(localFile)) {
+                            tempFile.copyTo(localFile, overwrite = true)
+                            tempFile.delete()
+                        }
+                        withContext(Dispatchers.Main) {
+                            store.state.value = store.state.value.copy(
+                                font = SubtitleFont.Custom,
+                                typefaceFilePath = localFile.absolutePath
+                            )
+                        }
+                    } catch (t: Throwable) {
+                        tempFile.delete()
+                        logError(t)
                     }
-                    store.state.value = store.state.value.copy(
-                        font = SubtitleFont.Custom,
-                        typefaceFilePath = localFile.absolutePath
-                    )
-                } catch (t: Throwable) {
-                    logError(t)
                 }
             }
 

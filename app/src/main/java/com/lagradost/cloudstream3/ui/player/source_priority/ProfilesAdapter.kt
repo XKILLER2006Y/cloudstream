@@ -79,17 +79,20 @@ class ProfilesAdapter(
         downloadText.isVisible = item.types.contains(QualityDataHelper.QualityProfileType.Download)
 
         fun setCurrentItem() {
+            val adapterPos = holder.bindingAdapterPosition
+            if (adapterPos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return
             val prevIndex = currentItem
             // Prevent UI bug when re-selecting the item quickly
-            if (prevIndex == position) {
+            if (prevIndex == adapterPos) {
                 return
             }
-            currentItem = position
-            clickCallback.invoke(prevIndex, position)
+            currentItem = adapterPos
+            clickCallback.invoke(prevIndex, adapterPos)
         }
 
         outline.isVisible = currentItem == position
         val drawableResId = art[position % art.size]
+        itemView.tag = drawableResId
         profileBg.loadImage(drawableResId)
 
         val drawable = ContextCompat.getDrawable(itemView.context, drawableResId)
@@ -99,6 +102,11 @@ class ProfilesAdapter(
             if (bitmap != null) {
                 // Use Palette to extract colors from the bitmap
                 Palette.from(bitmap).generate { palette ->
+                    if (holder.bindingAdapterPosition == androidx.recyclerview.widget.RecyclerView.NO_POSITION ||
+                        itemView.tag != drawableResId
+                    ) {
+                        return@generate
+                    }
                     val color = palette?.getDarkVibrantColor(
                         ContextCompat.getColor(
                             itemView.context,

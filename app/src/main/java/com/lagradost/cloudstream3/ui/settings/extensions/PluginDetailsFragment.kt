@@ -28,9 +28,10 @@ import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.toPx
 
-class PluginDetailsFragment(val data: PluginViewData) : BaseBottomSheetDialogFragment<FragmentPluginDetailsBinding>(
+class PluginDetailsFragment(var data: PluginViewData? = null) : BaseBottomSheetDialogFragment<FragmentPluginDetailsBinding>(
     BaseFragment.BindingCreator.Inflate(FragmentPluginDetailsBinding::inflate)
 ) {
+    constructor() : this(null)
 
     companion object {
         private tailrec fun findClosestBase2(target: Int, current: Int = 16, max: Int = 512): Int {
@@ -54,7 +55,12 @@ class PluginDetailsFragment(val data: PluginViewData) : BaseBottomSheetDialogFra
     }
 
     override fun onBindingCreated(binding: FragmentPluginDetailsBinding) {
-        val metadata = data.pluginWrapper.plugin
+        val currentData = data
+        if (currentData == null) {
+            dismissAllowingStateLoss()
+            return
+        }
+        val metadata = currentData.pluginWrapper.plugin
         binding.apply {
             pluginIcon.loadImage(metadata.iconUrl?.replace("%size%", "$iconSize")
                 ?.replace("%exact_size%", "$iconSizeExact")) {
@@ -73,7 +79,8 @@ class PluginDetailsFragment(val data: PluginViewData) : BaseBottomSheetDialogFra
                     ", "
                 )
             pluginStatus.text =
-                resources.getStringArray(R.array.extension_statuses)[metadata.status]
+                resources.getStringArray(R.array.extension_statuses).getOrNull(metadata.status)
+                    ?: getString(R.string.no_data)
             pluginTypes.text =
                 if (metadata.tvTypes.isNullOrEmpty()) getString(R.string.no_data) else metadata.tvTypes.joinToString(
                     ", "
@@ -93,7 +100,7 @@ class PluginDetailsFragment(val data: PluginViewData) : BaseBottomSheetDialogFra
                 upvote.alpha = .6f
             }
 
-            if (data.isDownloaded) {
+            if (currentData.isDownloaded) {
                 // On local plugins page the filepath is provided instead of url.
                 val plugin =
                     (PluginManager.urlPlugins[metadata.url] ?: PluginManager.plugins[metadata.url]) as? com.lagradost.cloudstream3.plugins.Plugin
@@ -135,7 +142,7 @@ class PluginDetailsFragment(val data: PluginViewData) : BaseBottomSheetDialogFra
     }
 
     private fun updateVoting(value: Int) {
-        val metadata = data.pluginWrapper.plugin
+        val metadata = data?.pluginWrapper?.plugin ?: return
         binding?.apply {
             pluginVotes.text = value.toString()
             if (metadata.hasVoted()) {

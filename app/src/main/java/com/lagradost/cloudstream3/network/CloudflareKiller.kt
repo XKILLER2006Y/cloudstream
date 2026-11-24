@@ -13,10 +13,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
-import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 
 
@@ -28,7 +28,7 @@ class CloudflareKiller : Interceptor {
         private val CLOUDFLARE_SERVERS = listOf("cloudflare-nginx", "cloudflare")
         fun parseCookieMap(cookie: String): Map<String, String> {
             return cookie.split(";").associate {
-                val split = it.split("=")
+                val split = it.split("=", limit = 2)
                 (split.getOrNull(0)?.trim() ?: "") to (split.getOrNull(1)?.trim() ?: "")
             }.filter { it.key.isNotBlank() && it.value.isNotBlank() }
         }
@@ -53,7 +53,8 @@ class CloudflareKiller : Interceptor {
             mapOf("user-agent" to it)
         } ?: emptyMap()
 
-        return getHeaders(userAgentHeaders, savedCookies[URI(url).host] ?: emptyMap())
+        val host = url.toHttpUrlOrNull()?.host
+        return getHeaders(userAgentHeaders, host?.let { savedCookies[it] } ?: emptyMap())
     }
 
     override fun intercept(chain: Interceptor.Chain): Response = runBlocking(Dispatchers.IO) {
@@ -62,18 +63,28 @@ class CloudflareKiller : Interceptor {
         when (val cookies = savedCookies[request.url.host]) {
             null -> {
                 val response = chain.proceed(request)
-                if(!(response.header("Server") in CLOUDFLARE_SERVERS && response.code in ERROR_CODES)) {
+                if (!(response.header("Server") in CLOUDFLARE_SERVERS && response.code in ERROR_CODES)) {
                     return@runBlocking response
                 } else {
                     response.close()
-                    bypassCloudflare(request)?.let {
+                    bypassCloudflare(chain, request)?.let {
                         Log.d(TAG, "Succeeded bypassing cloudflare: ${request.url}")
                         return@runBlocking it
                     }
                 }
             }
             else -> {
-                return@runBlocking proceed(request, cookies)
+                val response = proceed(chain, request, cookies)
+                if (response.header("Server") in CLOUDFLARE_SERVERS && response.code in ERROR_CODES) {
+                    response.close()
+                    savedCookies.remove(request.url.host, cookies)
+                    bypassCloudflare(chain, request)?.let {
+                        Log.d(TAG, "Succeeded refreshing expired cloudflare cookies: ${request.url}")
+                        return@runBlocking it
+                    }
+                } else {
+                    return@runBlocking response
+                }
             }
         }
 
@@ -100,28 +111,29 @@ class CloudflareKiller : Interceptor {
         } ?: false
     }
 
-    private suspend fun proceed(request: Request, cookies: Map<String, String>): Response {
+    private fun proceed(chain: Interceptor.Chain, request: Request, cookies: Map<String, String>): Response {
         val userAgentMap = WebViewResolver.getWebViewUserAgent()?.let {
             mapOf("user-agent" to it)
         } ?: emptyMap()
 
+        val filteredHeaders = request.headers.toMap().filterKeys { !it.equals("user-agent", ignoreCase = true) }
         val headers =
-            getHeaders(request.headers.toMap() + userAgentMap, cookies + request.cookies)
-        return app.baseClient.newCall(
+            getHeaders(filteredHeaders + userAgentMap, cookies + request.cookies)
+        return chain.proceed(
             request.newBuilder()
                 .headers(headers)
                 .build()
-        ).await()
+        )
     }
 
-    private suspend fun bypassCloudflare(request: Request): Response? {
+    private suspend fun bypassCloudflare(chain: Interceptor.Chain, request: Request): Response? {
         val host = request.url.host
-        val lock = hostLocks.getOrPut(host) { Mutex() }
+        val lock = hostLocks.computeIfAbsent(host) { Mutex() }
 
         return lock.withLock {
             // Check if another concurrent request already solved and populated savedCookies
             savedCookies[host]?.let { cookies ->
-                return@withLock proceed(request, cookies)
+                return@withLock proceed(chain, request, cookies)
             }
 
             val url = request.url.toString()
@@ -147,7 +159,7 @@ class CloudflareKiller : Interceptor {
             }
 
             val cookies = savedCookies[host] ?: return@withLock null
-            proceed(request, cookies)
+            proceed(chain, request, cookies)
         }
     }
 }

@@ -111,7 +111,10 @@ class SimklApi : SyncAPI() {
 
         fun cleanOldCache() {
             getKeys(SIMKL_CACHE_KEY)?.forEach {
-                val isOld = getKey<CacheFreshness>(it)?.validUntil?.isFresh() == false
+                val freshness = getKey<String>(it)?.let { raw ->
+                    tryParseJson<CacheFreshness>(raw)
+                } ?: getKey<CacheFreshness>(it)
+                val isOld = freshness?.validUntil?.isFresh() == false
                 if (isOld) removeKey(it)
             }
         }
@@ -435,9 +438,11 @@ class SimklApi : SyncAPI() {
                 private var removeEpisodes: Pair<List<MediaObject.Season>?, List<MediaObject.Season.Episode>?>? = null,
                 // Required for knowing if the status should be overwritten
                 private var onList: Boolean = false,
+                private var isMovie: Boolean = false,
             ) {
                 fun token(token: AuthToken) = apply { this.headers = getHeaders(token) }
                 fun apiUrl(url: String) = apply { this.url = url }
+                fun isMovie(isMovie: Boolean) = apply { this.isMovie = isMovie }
                 fun ids(ids: MediaObject.Ids) = apply { this.ids = ids }
                 fun score(score: Int?, oldScore: Int?) = apply {
                     if (score != oldScore) {
@@ -482,11 +487,12 @@ class SimklApi : SyncAPI() {
                     val time = getDateTime(APIHolder.unixTime)
                     val headers = this.headers ?: emptyMap()
                     return if (this.status == SimklListStatusType.None.value) {
+                        val historyObject = HistoryMediaObject(ids = ids)
                         app.post(
                             "$url/sync/history/remove",
                             json = HistoryRequest(
-                                shows = listOf(HistoryMediaObject(ids = ids)),
-                                movies = emptyList(),
+                                shows = if (!isMovie) listOf(historyObject) else emptyList(),
+                                movies = if (isMovie) listOf(historyObject) else emptyList(),
                             ),
                             headers = headers,
                         ).isSuccessful
@@ -495,35 +501,33 @@ class SimklApi : SyncAPI() {
                             val newStatus = SimklListStatusType.entries.firstOrNull {
                                 it.value == setStatus
                             }?.originalName ?: SimklListStatusType.Watching.originalName!!
+                            val statusMediaObject = StatusMediaObject(
+                                null,
+                                null,
+                                ids,
+                                newStatus,
+                            )
                             app.post(
                                 "${this.url}/sync/add-to-list",
                                 json = StatusRequest(
-                                    shows = listOf(
-                                        StatusMediaObject(
-                                            null,
-                                            null,
-                                            ids,
-                                            newStatus,
-                                        ),
-                                    ),
-                                    movies = emptyList(),
+                                    shows = if (!isMovie) listOf(statusMediaObject) else emptyList(),
+                                    movies = if (isMovie) listOf(statusMediaObject) else emptyList(),
                                 ),
                                 headers = headers,
                             ).isSuccessful
                         } ?: true
 
                         val episodeRemovalResponse = removeEpisodes?.let { (seasons, episodes) ->
+                            val historyMediaObject = HistoryMediaObject(
+                                ids = ids,
+                                seasons = seasons,
+                                episodes = episodes,
+                            )
                             app.post(
                                 "${this.url}/sync/history/remove",
                                 json = HistoryRequest(
-                                    shows = listOf(
-                                        HistoryMediaObject(
-                                            ids = ids,
-                                            seasons = seasons,
-                                            episodes = episodes,
-                                        ),
-                                    ),
-                                    movies = emptyList(),
+                                    shows = if (!isMovie) listOf(historyMediaObject) else emptyList(),
+                                    movies = if (isMovie) listOf(historyMediaObject) else emptyList(),
                                 ),
                                 headers = headers,
                             ).isSuccessful
@@ -535,21 +539,20 @@ class SimklApi : SyncAPI() {
                         val historyResponse =
                             // Only post if there are episodes or score to upload
                             if (addEpisodes != null || shouldRate) {
+                                val historyMediaObject = HistoryMediaObject(
+                                    null,
+                                    null,
+                                    ids,
+                                    addEpisodes?.first,
+                                    addEpisodes?.second,
+                                    realScore,
+                                    realScore?.let { time },
+                                )
                                 app.post(
                                     "${this.url}/sync/history",
                                     json = HistoryRequest(
-                                        shows = listOf(
-                                            HistoryMediaObject(
-                                                null,
-                                                null,
-                                                ids,
-                                                addEpisodes?.first,
-                                                addEpisodes?.second,
-                                                realScore,
-                                                realScore?.let { time },
-                                            ),
-                                        ),
-                                        movies = emptyList(),
+                                        shows = if (!isMovie) listOf(historyMediaObject) else emptyList(),
+                                        movies = if (isMovie) listOf(historyMediaObject) else emptyList(),
                                     ),
                                     headers = headers,
                                 ).isSuccessful
@@ -748,7 +751,7 @@ class SimklApi : SyncAPI() {
                 override fun toLibraryItem(): SyncAPI.LibraryItem {
                     return SyncAPI.LibraryItem(
                         this.movie.title,
-                        "https://simkl.com/tv/${movie.ids.simkl}",
+                        "https://simkl.com/movies/${movie.ids.simkl}",
                         movie.ids.simkl.toString(),
                         this.watchedEpisodesCount,
                         this.totalEpisodesCount,
@@ -780,7 +783,9 @@ class SimklApi : SyncAPI() {
                     return this.show.ids
                 }
 
-                override fun toLibraryItem(): SyncAPI.LibraryItem {
+                override fun toLibraryItem(): SyncAPI.LibraryItem = toLibraryItem(TvType.Anime)
+
+                fun toLibraryItem(type: TvType): SyncAPI.LibraryItem {
                     return SyncAPI.LibraryItem(
                         this.show.title,
                         "https://simkl.com/tv/${show.ids.simkl}",
@@ -790,7 +795,7 @@ class SimklApi : SyncAPI() {
                         Score.from10(this.userRating),
                         getUnixTime(lastWatchedAt) ?: 0,
                         "Simkl",
-                        TvType.Anime,
+                        type,
                         this.show.poster?.let { getPosterUrl(it) },
                         null,
                         null,
@@ -843,10 +848,10 @@ class SimklApi : SyncAPI() {
      * Useful to get episodes on demand to prevent unnecessary requests.
      */
     class SimklEpisodeConstructor(
-        private val simklId: Int?,
-        private val type: String?,
-        private val totalEpisodeCount: Int?,
-        private val hasEnded: Boolean?,
+        val simklId: Int?,
+        val type: String?,
+        val totalEpisodeCount: Int?,
+        val hasEnded: Boolean?,
     ) {
         suspend fun getEpisodes(): Array<EpisodeMetadata>? {
             return getEpisodes(simklId, type, totalEpisodeCount, hasEnded)
@@ -867,7 +872,9 @@ class SimklApi : SyncAPI() {
          */
         val oldEpisodes: Int,
         val oldStatus: String?,
-    ) : SyncAPI.AbstractSyncStatus()
+    ) : SyncAPI.AbstractSyncStatus() {
+        val isMovie: Boolean get() = episodeConstructor.type == "movie"
+    }
 
     override suspend fun status(auth: AuthData?, id: String): SyncAPI.AbstractSyncStatus? {
         if (auth == null) return null
@@ -951,6 +958,7 @@ class SimklApi : SyncAPI() {
                     }?.value
                 })
             .token(auth?.token ?: return false)
+            .isMovie(simklStatus?.isMovie == true)
             .ids(MediaObject.Ids.fromMap(parsedId))
 
         // Get episodes only when required
@@ -1036,22 +1044,29 @@ class SimklApi : SyncAPI() {
         debugPrint { "Cache times: lastCacheUpdate=$lastCacheUpdate, lastRemoval=$lastRemoval, lastRealUpdate=$lastRealUpdate" }
         val list = if (lastCacheUpdate == null || lastCacheUpdate < lastRemoval) {
             debugPrint { "Full list update in ${this.name}." }
-            setKey(SIMKL_CACHED_LIST_TIME, userId, lastRemoval)
-            getSyncListSince(auth, null)
+            val newTime = maxOf(lastRemoval, lastRealUpdate, APIHolder.unixTime)
+            getSyncListSince(auth, null)?.also { fetched ->
+                setKey(SIMKL_CACHED_LIST_TIME, userId, newTime)
+                setKey(SIMKL_CACHED_LIST, userId, fetched)
+            } ?: getSyncListCached(auth)
         } else if (lastCacheUpdate < lastRealUpdate || lastCacheUpdate < lastScoreTime) {
             debugPrint { "Partial list update in ${this.name}." }
-            setKey(SIMKL_CACHED_LIST_TIME, userId, lastCacheUpdate)
-            AllItemsResponse.merge(
-                getSyncListCached(auth),
-                getSyncListSince(auth, lastCacheUpdate),
-            )
+            val newTime = maxOf(lastRealUpdate, lastScoreTime, APIHolder.unixTime)
+            val delta = getSyncListSince(auth, lastCacheUpdate)
+            if (delta != null) {
+                val merged = AllItemsResponse.merge(getSyncListCached(auth), delta)
+                setKey(SIMKL_CACHED_LIST_TIME, userId, newTime)
+                setKey(SIMKL_CACHED_LIST, userId, merged)
+                merged
+            } else {
+                getSyncListCached(auth)
+            }
         } else {
             debugPrint { "Cached list update in ${this.name}." }
             getSyncListCached(auth)
         }
 
         debugPrint { "List sizes: movies=${list?.movies?.size}, shows=${list?.shows?.size}, anime=${list?.anime?.size}" }
-        setKey(SIMKL_CACHED_LIST, userId, list)
         return list
     }
 
@@ -1063,14 +1078,16 @@ class SimklApi : SyncAPI() {
                 it.stringRes to emptyList<SyncAPI.LibraryItem>()
             }
 
-        val syncMap = listOf(list.anime, list.movies, list.shows)
-            .flatten()
-            .groupBy { it.status }
-            .mapNotNull { (status, list) ->
-                val stringRes = status?.let {
+        val syncMap = listOf(
+            list.anime.map { it.status to it.toLibraryItem(TvType.Anime) },
+            list.movies.map { it.status to it.toLibraryItem() },
+            list.shows.map { it.status to it.toLibraryItem(TvType.TvSeries) },
+        ).flatten()
+            .groupBy({ (status, _) -> status }, { (_, item) -> item })
+            .mapNotNull { (status, libraryList) ->
+                val stringRes = status.let {
                     SimklListStatusType.fromString(it)?.stringRes
                 } ?: return@mapNotNull null
-                val libraryList = list.map { it.toLibraryItem() }
                 stringRes to libraryList
             }.toMap()
 

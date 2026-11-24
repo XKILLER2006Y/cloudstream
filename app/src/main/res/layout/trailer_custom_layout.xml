@@ -948,10 +948,6 @@
             android:layout_gravity="center_vertical"
             android:gravity="start"
             android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintLeft_toLeftOf="parent"
-            app:layout_constraintRight_toLeftOf="@+id/centerMenuView"
-            app:layout_constraintTop_toTopOf="parent"
             tools:alpha="1"
             tools:visibility="visible">
             <!--VERY hacky layout -->
@@ -1007,10 +1003,6 @@
             android:layout_gravity="center_vertical"
             android:gravity="right"
             android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintLeft_toRightOf="@+id/centerMenuView"
-            app:layout_constraintRight_toRightOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
             tools:alpha="1"
             tools:ignore="RtlHardcoded"
             tools:visibility="visible">

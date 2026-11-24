@@ -107,7 +107,7 @@ open class PieFetchButton(context: Context, attributeSet: AttributeSet) :
                 R.styleable.PieFetchButton_download_icon_init, R.drawable.netflix_download
             )
             iconError = getResourceId(
-                R.styleable.PieFetchButton_download_icon_paused, R.drawable.download_icon_error
+                R.styleable.PieFetchButton_download_icon_error, R.drawable.download_icon_error
             )
             iconComplete = getResourceId(
                 R.styleable.PieFetchButton_download_icon_complete, R.drawable.download_icon_done

@@ -1,9 +1,11 @@
 package com.lagradost.cloudstream3.ui.account
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
@@ -157,8 +159,10 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
                 )
             }
             val state by viewModel.state.collectAsState()
-            if (state.loggedInWith != null) {
-                navigateToMainActivity()
+            LaunchedEffect(state.loggedInWith) {
+                if (state.loggedInWith != null) {
+                    navigateToMainActivity()
+                }
             }
             CloudStreamThemeAppSettings {
                 AccountScreen.Content(state, viewModel::onAction)
@@ -166,11 +170,23 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
         }
     }
 
-    @SuppressLint("UnsafeIntentLaunch")
+    private fun sanitizeIntentForMainActivity(sourceIntent: Intent?): Intent {
+        val target = Intent(this, MainActivity::class.java)
+        if (sourceIntent != null) {
+            target.action = sourceIntent.action
+            target.data = sourceIntent.data
+            target.type = sourceIntent.type
+            sourceIntent.extras?.let { extras ->
+                target.putExtras(extras)
+            }
+            target.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return target
+    }
+
     private fun navigateToMainActivity() {
         hasLoggedIn = true
-        // We want to propagate any intent we get here to MainActivity since this is just an intermediary
-        openActivity(MainActivity::class.java, baseIntent = intent)
+        startActivity(sanitizeIntentForMainActivity(intent))
         finish() // Finish the account selection activity
     }
 

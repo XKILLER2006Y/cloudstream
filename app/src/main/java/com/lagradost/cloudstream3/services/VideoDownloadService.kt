@@ -1,23 +1,14 @@
 package com.lagradost.cloudstream3.services
-import android.app.Service
+
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
-import android.os.IBinder
+import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.downloader.VideoDownloadManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 
 /** Handle notification actions such as pause/resume downloads */
-class VideoDownloadService : Service() {
-
-    private val downloadScope = CoroutineScope(Dispatchers.Default)
-
-    override fun onBind(intent: Intent?): IBinder? {
-        return null
-    }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+class VideoDownloadService : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
         if (intent != null) {
             val id = intent.getIntExtra("id", -1)
             val type = intent.getStringExtra("type")
@@ -26,29 +17,18 @@ class VideoDownloadService : Service() {
                     "resume" -> VideoDownloadManager.DownloadActionType.Resume
                     "pause" -> VideoDownloadManager.DownloadActionType.Pause
                     "stop" -> VideoDownloadManager.DownloadActionType.Stop
-                    else -> {
-                        stopSelf(startId)
-                        return START_NOT_STICKY
-                    }
+                    else -> return
                 }
 
-                downloadScope.launch {
+                val pendingResult = goAsync()
+                ioSafe {
                     try {
                         VideoDownloadManager.downloadEvent.invoke(Pair(id, state))
                     } finally {
-                        stopSelf(startId)
+                        pendingResult.finish()
                     }
                 }
-                return START_NOT_STICKY
             }
         }
-
-        stopSelf(startId)
-        return START_NOT_STICKY
-    }
-
-    override fun onDestroy() {
-        downloadScope.coroutineContext.cancel()
-        super.onDestroy()
     }
 }

@@ -64,7 +64,7 @@ class RoundedBackgroundColorSpan(
 
         val isRtl = try {
             val sub = text.subSequence(start, end).toString()
-            java.text.Bidi(sub, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).isRightToLeft
+            !java.text.Bidi(sub, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight()
         } catch (_: Throwable) {
             false
         }

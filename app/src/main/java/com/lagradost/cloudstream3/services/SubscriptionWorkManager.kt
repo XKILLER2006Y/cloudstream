@@ -69,7 +69,7 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
         }
     }
 
-    private val progressNotificationBuilder =
+    private fun buildProgressNotification(max: Int, progress: Int, indeterminate: Boolean) =
         NotificationCompat.Builder(context, SUBSCRIPTION_CHANNEL_ID)
             .setAutoCancel(false)
             .setColorized(true)
@@ -79,9 +79,15 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
             .setColor(context.colorFromAttribute(R.attr.colorPrimary))
             .setContentTitle(context.getString(R.string.subscription_in_progress_notification))
             .setSmallIcon(com.google.android.gms.cast.framework.R.drawable.quantum_ic_refresh_white_24)
-            .setProgress(0, 0, true)
+            .setProgress(max, progress, indeterminate)
+            .build()
 
-    private val updateNotificationBuilder =
+    private fun buildUpdateNotification(
+        title: String?,
+        description: String,
+        pendingIntent: android.app.PendingIntent?,
+        poster: android.graphics.Bitmap?
+    ) =
         NotificationCompat.Builder(context, SUBSCRIPTION_CHANNEL_ID)
             .setColorized(true)
             .setOnlyAlertOnce(true)
@@ -89,15 +95,18 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setColor(context.colorFromAttribute(R.attr.colorPrimary))
             .setSmallIcon(R.drawable.ic_cloudstream_monochrome_big)
+            .setContentTitle(title)
+            .setContentText(description)
+            .setContentIntent(pendingIntent)
+            .setLargeIcon(poster)
+            .build()
 
     private val notificationManager: NotificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     private fun updateProgress(max: Int, progress: Int, indeterminate: Boolean) {
         notificationManager.notify(
-            SUBSCRIPTION_NOTIFICATION_ID, progressNotificationBuilder
-                .setProgress(max, progress, indeterminate)
-                .build()
+            SUBSCRIPTION_NOTIFICATION_ID, buildProgressNotification(max, progress, indeterminate)
         )
     }
 
@@ -110,18 +119,24 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
                 SUBSCRIPTION_CHANNEL_DESCRIPTION
             )
 
+            val initialProgressNotification = buildProgressNotification(0, 0, true)
             val foregroundInfo = if (SDK_INT >= 29)
                 ForegroundInfo(
                     SUBSCRIPTION_NOTIFICATION_ID,
-                    progressNotificationBuilder.build(),
+                    initialProgressNotification,
                     FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                ) else ForegroundInfo(SUBSCRIPTION_NOTIFICATION_ID, progressNotificationBuilder.build(),)
-            setForeground(foregroundInfo)
+                ) else ForegroundInfo(SUBSCRIPTION_NOTIFICATION_ID, initialProgressNotification)
+            try {
+                setForeground(foregroundInfo)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logError(e)
+            }
 
             val subscriptions = getAllSubscriptions()
 
             if (subscriptions.isEmpty()) {
-                WorkManager.getInstance(context).cancelWorkById(this.id)
                 return Result.success()
             }
 
@@ -202,17 +217,19 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
                                 }
                             }
 
-                            val updateNotification =
-                                updateNotificationBuilder.setContentTitle(updateHeader)
-                                    .setContentText(updateDescription)
-                                    .setContentIntent(pendingIntent)
-                                    .setLargeIcon(poster)
-                                    .build()
+                            val updateNotification = buildUpdateNotification(
+                                updateHeader,
+                                updateDescription,
+                                pendingIntent,
+                                poster
+                            )
 
                             notificationManager.notify(id, updateNotification)
                         }
 
                         updateProgress(max, progress.incrementAndGet(), false)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (t: Throwable) {
                         logError(t)
                     }
@@ -220,6 +237,8 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
             }
 
             return Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (t: Throwable) {
             logError(t)
             // ye, while this is not correct, but because gods know why android just crashes

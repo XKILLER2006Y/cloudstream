@@ -15,7 +15,11 @@ import com.lagradost.cloudstream3.ui.settings.Globals.EMULATOR
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.html
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
+import com.lagradost.cloudstream3.utils.UIHelper
+import androidx.core.graphics.drawable.toBitmap
+import coil3.asDrawable
 
 class HomeScrollAdapter(
     val callback: ((View, Int, LoadResponse) -> Unit)
@@ -58,7 +62,29 @@ class HomeScrollAdapter(
 
         when (binding) {
             is HomeScrollViewBinding -> {
-                binding.homeScrollPreview.loadImage(posterUrl, item.posterHeaders)
+                binding.homeScrollPreview.loadImage(posterUrl, item.posterHeaders) {
+                    listener(
+                        onSuccess = { _, result ->
+                            try {
+                                val res = binding.root.context.resources
+                                val bitmap = try {
+                                    result.image.asDrawable(res).toBitmap()
+                                } catch (_: Throwable) {
+                                    null
+                                }
+                                if (bitmap != null && posterUrl != null) {
+                                    UIHelper.createPaletteAsync(posterUrl, bitmap) { palette ->
+                                        (binding.root.context as? android.app.Activity)?.runOnUiThread {
+                                            try {
+                                                GlassHelper.applyAmbientAuroraGlow(binding.titleShadow, palette, alpha = 0.22f)
+                                            } catch (_: Throwable) {}
+                                        }
+                                    }
+                                }
+                            } catch (_: Throwable) {}
+                        }
+                    )
+                }
                 binding.homeScrollPreviewTags.apply {
                     text = item.tags?.joinToString(" • ") ?: ""
                     isGone = item.tags.isNullOrEmpty()

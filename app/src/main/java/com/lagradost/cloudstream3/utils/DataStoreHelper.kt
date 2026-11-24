@@ -71,11 +71,14 @@ class UserPreferenceDelegate<T : Any>(
     private val default: T,
 ) {
     private val klass: KClass<out T> = default::class
+    private val lock = Any()
+    @Volatile
     private var cache: T? = null
+    @Volatile
     private var cachedAccount: String? = null
     private val realKey get() = "${DataStoreHelper.currentAccount}/$key"
 
-    operator fun getValue(self: Any?, property: KProperty<*>): T {
+    operator fun getValue(self: Any?, property: KProperty<*>): T = synchronized(lock) {
         val currentAccount = DataStoreHelper.currentAccount
         if (cachedAccount != currentAccount || cache == null) {
             val loaded = getKeyClass(realKey, klass.java)
@@ -89,7 +92,7 @@ class UserPreferenceDelegate<T : Any>(
         self: Any?,
         property: KProperty<*>,
         t: T?,
-    ) {
+    ) = synchronized(lock) {
         cache = t
         cachedAccount = DataStoreHelper.currentAccount
         if (t == null) {
@@ -128,9 +131,13 @@ object DataStoreHelper {
     var searchPreferenceProviders: List<String>
         get() {
             val ret = searchPreferenceProvidersStrings
-            return ret.ifEmpty {
-                context?.filterProviderByPreferredMedia()?.map { it.name } ?: emptyList()
+            val allValid = context?.filterProviderByPreferredMedia(hasHomePageIsRequired = false)?.map { it.name } ?: emptyList()
+            if (ret.isEmpty()) return allValid
+            // If new providers were installed, include them automatically unless user isolated a single provider
+            if (ret.size > 1 && allValid.size > ret.size) {
+                return (ret + (allValid - ret.toSet())).distinct()
             }
+            return ret
         }
         set(value) {
             searchPreferenceProvidersStrings = value
@@ -644,13 +651,14 @@ object DataStoreHelper {
     }
 
     fun migrateResumeWatching() {
-        // if (getKey<Boolean>(RESULT_RESUME_WATCHING_HAS_MIGRATED, false) != true) {
-        setKey(RESULT_RESUME_WATCHING_HAS_MIGRATED, true)
-        getAllResumeStateIdsOld()?.forEach { id ->
+        val migratedKey = "$currentAccount/$RESULT_RESUME_WATCHING_HAS_MIGRATED"
+        if (getKey<Boolean>(migratedKey, false) == true) return
+        val oldIds = getAllResumeStateIdsOld() ?: return
+        oldIds.forEach { id ->
             getLastWatchedOld(id)?.let {
                 setLastWatched(
                     it.parentId,
-                    null,
+                    it.episodeId,
                     it.episode,
                     it.season,
                     it.isFromDownload,
@@ -659,7 +667,7 @@ object DataStoreHelper {
                 removeLastWatchedOld(it.parentId)
             }
         }
-        // }
+        setKey(migratedKey, true)
     }
 
     fun setLastWatched(
@@ -923,25 +931,35 @@ object DataStoreHelper {
 
     const val HIDDEN_MEDIA_FOLDER = "hidden_media_items"
 
+    private val hiddenMediaLock = Any()
+    private var hiddenMediaCacheAccount: String? = null
     private var hiddenMediaCache: MutableSet<Int>? = null
 
     fun hasAnyHiddenMedia(): Boolean {
-        return getHiddenMediaCache().isNotEmpty()
+        return synchronized(hiddenMediaLock) {
+            getHiddenMediaCacheLocked().isNotEmpty()
+        }
     }
 
-    private fun getHiddenMediaCache(): MutableSet<Int> {
-        return hiddenMediaCache ?: run {
-            val loaded = (getKeys("$currentAccount/$HIDDEN_MEDIA_FOLDER/") ?: getKeys("$HIDDEN_MEDIA_FOLDER/"))
-                ?.mapNotNull { it.substringAfterLast('/').toIntOrNull() }
-                ?.toMutableSet() ?: mutableSetOf()
-            hiddenMediaCache = loaded
-            loaded
+    private fun getHiddenMediaCacheLocked(): MutableSet<Int> {
+        val acct = currentAccount
+        val existing = hiddenMediaCache
+        if (existing != null && hiddenMediaCacheAccount == acct) {
+            return existing
         }
+        val loaded = (getKeys("$acct/$HIDDEN_MEDIA_FOLDER/") ?: getKeys("$HIDDEN_MEDIA_FOLDER/"))
+            ?.mapNotNull { it.substringAfterLast('/').toIntOrNull() }
+            ?.toMutableSet() ?: mutableSetOf()
+        hiddenMediaCache = loaded
+        hiddenMediaCacheAccount = acct
+        return loaded
     }
 
     fun isMediaHidden(id: Int?): Boolean {
         if (id == null) return false
-        return getHiddenMediaCache().contains(id)
+        return synchronized(hiddenMediaLock) {
+            getHiddenMediaCacheLocked().contains(id)
+        }
     }
 
     fun setMediaHidden(id: Int?, hidden: Boolean) {
@@ -949,22 +967,30 @@ object DataStoreHelper {
         val key = "$currentAccount/$HIDDEN_MEDIA_FOLDER/$id"
         if (hidden) {
             setKey(key, true)
-            getHiddenMediaCache().add(id)
+            synchronized(hiddenMediaLock) {
+                getHiddenMediaCacheLocked().add(id)
+            }
         } else {
             removeKey(key)
             removeKey("$HIDDEN_MEDIA_FOLDER/$id")
-            getHiddenMediaCache().remove(id)
+            synchronized(hiddenMediaLock) {
+                getHiddenMediaCacheLocked().remove(id)
+            }
         }
     }
 
     fun clearAllHiddenMedia() {
         removeKeys("$currentAccount/$HIDDEN_MEDIA_FOLDER")
         removeKeys(HIDDEN_MEDIA_FOLDER)
-        hiddenMediaCache?.clear()
+        synchronized(hiddenMediaLock) {
+            hiddenMediaCache?.clear()
+        }
     }
 
     fun getAllHiddenMediaIds(): Set<Int> {
-        return getHiddenMediaCache()
+        return synchronized(hiddenMediaLock) {
+            getHiddenMediaCacheLocked().toSet()
+        }
     }
 }
 

@@ -15,6 +15,8 @@ import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.utils.AppContextUtils.createNotificationChannel
 import com.lagradost.cloudstream3.utils.BackupUtils
 import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 const val BACKUP_CHANNEL_ID = "cloudstream3.backups"
@@ -84,15 +86,26 @@ class BackupWorkManager(val context: Context, workerParams: WorkerParameters) :
             BACKUP_CHANNEL_DESCRIPTION
         )
 
-        val foregroundInfo = if (SDK_INT >= 29)
-            ForegroundInfo(
-                BACKUP_NOTIFICATION_ID, backupNotificationBuilder.build(), FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            ) else  ForegroundInfo(BACKUP_NOTIFICATION_ID, backupNotificationBuilder.build())
-        setForeground(foregroundInfo)
+        try {
+            val foregroundInfo = if (SDK_INT >= 29)
+                ForegroundInfo(
+                    BACKUP_NOTIFICATION_ID, backupNotificationBuilder.build(), FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                ) else ForegroundInfo(BACKUP_NOTIFICATION_ID, backupNotificationBuilder.build())
+            setForeground(foregroundInfo)
+        } catch (e: Exception) {
+            android.util.Log.e("BackupWorkManager", "Failed to set foreground for BackupWorkManager", e)
+        }
 
-        val backupJob = BackupUtils.backup(context)
-        backupJob?.join()
+        val succeeded = withContext(Dispatchers.IO) {
+            BackupUtils.backupSync(context)
+        }
 
-        return Result.success()
+        return if (succeeded) {
+            Result.success()
+        } else if (runAttemptCount < 3) {
+            Result.retry()
+        } else {
+            Result.failure()
+        }
     }
 }

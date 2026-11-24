@@ -27,14 +27,20 @@ fun getImageFromDrawable(context: Context, drawableRes: Int): Image? {
 }
 
 fun drawableToBitmap(drawable: Drawable): Bitmap? {
-    return when (drawable) {
-        is BitmapDrawable -> drawable.bitmap
-        else -> {
-            val bitmap = createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight)
-            val canvas = Canvas(bitmap)
-            drawable.setBounds(0, 0, canvas.width, canvas.height)
-            drawable.draw(canvas)
-            bitmap
+    return try {
+        when (drawable) {
+            is BitmapDrawable -> drawable.bitmap
+            else -> {
+                val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 1
+                val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 1
+                val bitmap = createBitmap(width, height)
+                val canvas = Canvas(bitmap)
+                drawable.setBounds(0, 0, canvas.width, canvas.height)
+                drawable.draw(canvas)
+                bitmap
+            }
         }
+    } catch (_: Throwable) {
+        null
     }
 }

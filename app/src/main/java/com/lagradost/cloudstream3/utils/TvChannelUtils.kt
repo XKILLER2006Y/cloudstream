@@ -134,6 +134,7 @@ object TvChannelUtils {
                     context.removeProgramId(id) // Remove from persistent list
                 } else {
                     Log.w("ProgramDelete", "No program found for ID: $id")
+                    context.removeProgramId(id)
                 }
             } catch (e: Exception) {
                 Log.e("ProgramDelete", "Failed to delete program ID: $id", e)

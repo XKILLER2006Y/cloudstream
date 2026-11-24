@@ -503,10 +503,6 @@ class HomeParentItemAdapterPreview(
                 }
             }
 
-        fun onViewDetachedFromWindow() {
-            previewViewpager.unregisterOnPageChangeCallback(previewCallback)
-        }
-
         private val toggleList = listOf<Pair<Chip, WatchType>>(
             Pair(itemView.findViewById(R.id.home_type_watching_btt), WatchType.WATCHING),
             Pair(itemView.findViewById(R.id.home_type_completed_btt), WatchType.COMPLETED),
@@ -517,7 +513,18 @@ class HomeParentItemAdapterPreview(
 
         private val toggleListHolder: ChipGroup? = itemView.findViewById(R.id.home_type_holder)
 
-        fun bind() = Unit
+        fun syncPreviewState() {
+            val current = viewModel.preview.value
+            if (current != null) {
+                updatePreview(current)
+            } else if (viewModel.apiName.value == com.lagradost.cloudstream3.ui.APIRepository.noneApi.name) {
+                updatePreview(Resource.Failure(false, "No homepage"))
+            }
+        }
+
+        fun bind() {
+            syncPreviewState()
+        }
 
         init {
             previewViewpager.setPageTransformer(HomeScrollTransformer())
@@ -542,6 +549,7 @@ class HomeParentItemAdapterPreview(
             for ((chip, watch) in toggleList) {
                 chip.isChecked = false
                 chip.setOnCheckedChangeListener { _, isChecked ->
+                    if (isUpdatingChips) return@setOnCheckedChangeListener
                     if (isChecked) {
                         viewModel.loadStoredData(setOf(watch))
                     }
@@ -554,6 +562,8 @@ class HomeParentItemAdapterPreview(
 
             headProfilePicCard?.isGone = isLayout(TV or EMULATOR)
             alternateHeadProfilePicCard?.isGone = isLayout(TV or EMULATOR)
+            alternativeAccountPadding?.isVisible = false
+            resetPreviewDetails()
 
             (headProfilePic ?: alternateHeadProfilePic)?.observe(viewModel.currentAccount) { currentAccount ->
                 headProfilePic?.loadImage(currentAccount?.image)
@@ -711,13 +721,16 @@ class HomeParentItemAdapterPreview(
                 is Resource.Success -> {
                     homePreviewShimmer?.stopShimmer()
                     homePreviewShimmer?.isGone = true
-                    previewAdapter.submitList(preview.value.second)
+                    val previewList = preview.value.second
+                    previewAdapter.submitList(previewList)
                     previewAdapter.hasMoreItems = preview.value.first
 
-                    if (heroStyle == 2) {
+                    if (heroStyle == 2 || previewList.isEmpty()) {
                         previewViewpager.isVisible = false
                         previewViewpagerText.isVisible = false
                         alternativeAccountPadding?.isVisible = true
+                        fixPaddingStatusbarView(homeNonePadding)
+                        resetPreviewDetails()
                         (binding as? FragmentHomeHeadTvBinding)?.apply {
                             homePreviewInfoBtt.isVisible = false
                         }
@@ -741,13 +754,13 @@ class HomeParentItemAdapterPreview(
                         }
                         previewViewpager.isVisible = true
                         previewViewpagerText.isVisible = true
-                        alternativeAccountPadding?.isVisible = false
+                        alternativeAccountPadding?.isVisible = !previewViewpagerText.isVisible
                         (binding as? FragmentHomeHeadBinding)?.apply {
                             homePreviewTitleHolder.isVisible = true
                         }
                         // Explicitly bind the current item to ensure instant loading
                         val currentPos = previewViewpager.currentItem
-                        val item = preview.value.second.getOrNull(currentPos)
+                        val item = previewList.getOrNull(currentPos)
                         if (item != null) {
                             onSelect(item, currentPos)
                         }
@@ -756,6 +769,8 @@ class HomeParentItemAdapterPreview(
 
                 is Resource.Loading -> {
                     if (heroStyle == 2) {
+                        homePreviewShimmer?.stopShimmer()
+                        homePreviewShimmer?.isGone = true
                         previewViewpager.isVisible = false
                         previewViewpagerText.isVisible = false
                         alternativeAccountPadding?.isVisible = true
@@ -783,7 +798,9 @@ class HomeParentItemAdapterPreview(
                         previewViewpager.setCurrentItem(0, false)
                         previewViewpager.isInvisible = true
                         previewViewpagerText.isVisible = true
-                        alternativeAccountPadding?.isVisible = false
+                        homePreviewShimmer?.isVisible = true
+                        homePreviewShimmer?.startShimmer()
+                        alternativeAccountPadding?.isVisible = !previewViewpagerText.isVisible
                         resetPreviewDetails()
                     }
                 }
@@ -795,7 +812,7 @@ class HomeParentItemAdapterPreview(
                     previewViewpager.setCurrentItem(0, false)
                     previewViewpager.isVisible = false
                     previewViewpagerText.isVisible = false
-                    alternativeAccountPadding?.isVisible = true
+                    alternativeAccountPadding?.isVisible = !previewViewpagerText.isVisible
                     (binding as? FragmentHomeHeadTvBinding)?.apply {
                         homePreviewInfoBtt.isVisible = false
                     }
@@ -881,19 +898,14 @@ class HomeParentItemAdapterPreview(
             }
         }
 
-        fun onViewAttachedToWindow() {
-            previewViewpager.registerOnPageChangeCallback(previewCallback)
+        private var isRegistered = false
+        private var isUpdatingChips = false
 
+        init {
             previewViewpager.apply {
                 observe(viewModel.preview) {
                     updatePreview(it)
                 }
-                /*if (binding is FragmentHomeHeadTvBinding) {
-                    observe(viewModel.apiName) { name ->
-                        binding.homePreviewChangeApi.text = name
-                        binding.homePreviewReloadProvider.isGone = (name == noneApi.name)
-                    }
-                }*/
                 observe(viewModel.resumeWatching) {
                     updateResume(it)
                 }
@@ -901,14 +913,36 @@ class HomeParentItemAdapterPreview(
                     updateBookmarks(it)
                 }
                 observe(viewModel.availableWatchStatusTypes) { (checked, visible) ->
-                    for ((chip, watch) in toggleList) {
-                        chip.apply {
-                            isVisible = visible.contains(watch)
-                            isChecked = checked.contains(watch)
+                    isUpdatingChips = true
+                    try {
+                        for ((chip, watch) in toggleList) {
+                            chip.apply {
+                                isVisible = visible.contains(watch)
+                                isChecked = checked.contains(watch)
+                            }
                         }
+                    } finally {
+                        isUpdatingChips = false
                     }
                     toggleListHolder?.isGone = visible.isEmpty()
                 }
+            }
+        }
+
+        fun onViewAttachedToWindow() {
+            if (!isRegistered) {
+                previewViewpager.registerOnPageChangeCallback(previewCallback)
+                isRegistered = true
+            }
+            syncPreviewState()
+        }
+
+        fun onViewDetachedFromWindow() {
+            if (isRegistered) {
+                try {
+                    previewViewpager.unregisterOnPageChangeCallback(previewCallback)
+                } catch (_: Throwable) {}
+                isRegistered = false
             }
         }
     }

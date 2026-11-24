@@ -310,13 +310,15 @@ object AccountScreen {
             }
 
         var pendingDialog by remember { mutableStateOf<WaitForDialogType?>(null) }
-        pendingDialog?.let { waitType ->
+        val activePending = pendingDialog
+        if (activePending != null) {
             WaitForDialog(
-                type = waitType,
+                type = activePending,
                 onDismissRequest = { pendingDialog = null },
                 account = account,
                 onAction = onAction
             )
+            return
         }
 
         val focusRequester = remember { FocusRequester() }
@@ -326,7 +328,7 @@ object AccountScreen {
 
         val isTv = isLayout(TV)
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
             confirmButton = {
                 if (exists) {
                     WhiteButton(text = stringResource(R.string.delete)) {
@@ -564,7 +566,7 @@ object AccountScreen {
     @Composable
     fun EnterPinDialog(expected: String, onDismissRequest: (() -> Unit), onCorrect: (() -> Unit)) {
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
             onDismissRequest = onDismissRequest,
             confirmButton = {},
             dismissButton = {
@@ -577,8 +579,9 @@ object AccountScreen {
                     PinTextField(
                         value = inputText,
                         onValueChange = { newText ->
-                            if (newText.length == expected.length) {
-                                if (newText == expected) {
+                            if (newText.length >= expected.length) {
+                                val candidate = newText.take(expected.length)
+                                if (candidate == expected) {
                                     onCorrect()
                                     onDismissRequest()
                                 } else {
@@ -605,7 +608,7 @@ object AccountScreen {
     fun SetPinDialog(onDismissRequest: (() -> Unit), onSet: ((String) -> Unit)) {
         var inputText by remember { mutableStateOf("") }
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
             onDismissRequest = onDismissRequest,
             confirmButton = {
                 if (inputText.length == 4) {
@@ -651,14 +654,17 @@ object AccountScreen {
     fun SetUrlDialog(onDismissRequest: (() -> Unit), onSet: ((String) -> Unit)) {
         var inputText by remember { mutableStateOf("") }
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
             onDismissRequest = onDismissRequest,
             confirmButton = {
                 WhiteButton(
                     text = stringResource(R.string.sort_apply),
                     onClick = {
-                        onSet(inputText)
-                        onDismissRequest()
+                        val trimmed = inputText.trim()
+                        if (trimmed.isNotBlank()) {
+                            onSet(trimmed)
+                            onDismissRequest()
+                        }
                     })
             },
             dismissButton = {
@@ -686,7 +692,7 @@ object AccountScreen {
     ) {
         AlertDialog(
             properties = DialogProperties(usePlatformDefaultWidth = false),
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
             onDismissRequest = onDismissRequest,
             confirmButton = { },
             dismissButton = {

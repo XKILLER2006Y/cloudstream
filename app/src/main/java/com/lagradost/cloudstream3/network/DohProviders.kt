@@ -117,8 +117,22 @@ class ResilientDnsResolver(
         cache[hostname.lowercase()] = CachedDnsRecord(addresses, expiryMs)
     }
 
-    private fun filterAndSanitize(addresses: List<InetAddress>): List<InetAddress> {
-        val unpoisoned = addresses.filterNot(::isPoisonedAddress)
+    private fun isLocalHostname(hostname: String): Boolean {
+        return hostname == "localhost" ||
+            hostname.endsWith(".local") ||
+            hostname.endsWith(".lan") ||
+            hostname.endsWith(".internal") ||
+            hostname.startsWith("192.168.") ||
+            hostname.startsWith("10.") ||
+            hostname.startsWith("127.")
+    }
+
+    private fun filterAndSanitize(hostname: String, addresses: List<InetAddress>): List<InetAddress> {
+        val unpoisoned = if (isLocalHostname(hostname.lowercase())) {
+            addresses
+        } else {
+            addresses.filterNot(::isPoisonedAddress)
+        }
         val ipv4Only = unpoisoned.filterIsInstance<Inet4Address>()
         return if (ipv4Only.isNotEmpty()) ipv4Only else unpoisoned
     }
@@ -153,7 +167,7 @@ class ResilientDnsResolver(
         for (upstream in upstreams) {
             try {
                 val resolved = upstream.lookup(hostname)
-                val sanitized = filterAndSanitize(resolved)
+                val sanitized = filterAndSanitize(hostname, resolved)
                 if (sanitized.isNotEmpty()) {
                     cache[lowerHost] = CachedDnsRecord(sanitized, now + clampedTtlMs)
                     return sanitized
@@ -166,7 +180,7 @@ class ResilientDnsResolver(
         // 3. Terminal Fallback to System DNS
         try {
             val systemResolved = fallback.lookup(hostname)
-            val sanitized = filterAndSanitize(systemResolved)
+            val sanitized = filterAndSanitize(hostname, systemResolved)
             if (sanitized.isNotEmpty()) {
                 cache[lowerHost] = CachedDnsRecord(sanitized, now + clampedTtlMs)
                 return sanitized

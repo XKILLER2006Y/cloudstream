@@ -615,7 +615,7 @@ class GeneratorPlayer : FullScreenPlayer() {
 
                 // Only show rewind in expanded
                 setUseRewindAction(true)
-                setUseFastForwardActionInCompactView(false)
+                setUseRewindActionInCompactView(false)
 
                 // Use custom stop action
                 setUseStopAction(false)
@@ -896,11 +896,13 @@ class GeneratorPlayer : FullScreenPlayer() {
         binding.searchLoadingBar.progressTintList = color
         binding.searchLoadingBar.indeterminateTintList = color
 
-        observeNullable(viewModel.currentSubtitleYear) {
+        var yearObserver: androidx.lifecycle.Observer<Int?>? = null
+        yearObserver = androidx.lifecycle.Observer {
             // When year is changed search again
             binding.subtitlesSearch.setQuery(binding.subtitlesSearch.query, true)
             binding.yearBtt.text = it?.toString() ?: txt(R.string.none).asString(context)
         }
+        viewModel.currentSubtitleYear.observe(viewLifecycleOwner, yearObserver)
 
         binding.yearBtt.setOnClickListener {
             val none = txt(R.string.none).asString(context)
@@ -933,11 +935,15 @@ class GeneratorPlayer : FullScreenPlayer() {
         binding.subtitlesSearch.setOnQueryTextListener(object :
             androidx.appcompat.widget.SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String?): Boolean {
+                if (query == null) {
+                    binding.searchLoadingBar.hide()
+                    return true
+                }
                 binding.searchLoadingBar.show()
                 ioSafe {
                     val search =
                         SubtitleSearch(
-                            query = query ?: return@ioSafe,
+                            query = query,
                             imdbId = loadResponse?.getImdbId(),
                             tmdbId = loadResponse?.getTMDbId()?.toInt(),
                             malId = loadResponse?.getMalId()?.toInt(),
@@ -965,7 +971,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                             }
                         }
                     }
-                    val max = results.maxOfOrNull { it.size } ?: return@ioSafe
+                    val max = results.maxOfOrNull { it.size } ?: 0
 
                     // very ugly
                     val items = ArrayList<AbstractSubtitleEntities.SubtitleEntity>()
@@ -1070,6 +1076,7 @@ class GeneratorPlayer : FullScreenPlayer() {
         }
 
         dialog.setOnDismissListener {
+            viewModel.currentSubtitleYear.removeObserver(yearObserver)
             dismissCallback.invoke()
         }
 
@@ -1396,7 +1403,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                         }
 
                         providerList.setOnItemLongClickListener { _, _, position, _ ->
-                            sortedLinks.getOrNull(position)?.link?.first?.url?.let {
+                            filteredLinks.getOrNull(position)?.link?.first?.url?.let {
                                 clipboardHelper(
                                     txt(R.string.video_source),
                                     it
@@ -1446,8 +1453,9 @@ class GeneratorPlayer : FullScreenPlayer() {
 
                 val subtitlesGrouped =
                     subtitlesWithGroup.groupBy({ it.first }, { it.second }).map { (key, value) ->
-                        key to value.sortedBy { it.nameSuffix.toIntOrNull() ?: 0 }
-                    }.toMap()
+                        key to sortSubs(value)
+                    }.sortedWith(compareBy<Pair<String, List<SubtitleData>>> { it.first == unknownGroupName }.thenBy { it.first })
+                        .toMap()
                 val subtitlesGroupedList = subtitlesGrouped.entries.toList()
 
                 val subtitles = subtitlesGrouped.map { it.key.html() }
@@ -1746,7 +1754,9 @@ class GeneratorPlayer : FullScreenPlayer() {
 
                 trackDialog.setOnDismissListener {
                     dismiss()
-                    // selectTracksDialog = null
+                    if (this.selectTrackDialog === trackDialog) {
+                        this.selectTrackDialog = null
+                    }
                 }
 
                 var audioIndexStart = currentAudioTracks.indexOfFirst { track ->
@@ -2468,34 +2478,32 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     private fun getNextLink(): DisplayLink? {
-        val links = viewModel.state.sortLinks(currentQualityProfile).filter { it.shouldUseLink }
+        val state = viewModel.state
+        val errored = state.erroredLinks
+        val links = state.sortLinks(currentQualityProfile).filter { it.shouldUseLink }
         if (links.isEmpty()) return null
         val currentIndex = links.indexOfFirst {
             it.link == currentSelectedLink ||
                     (it.link.first?.url != null && it.link.first?.url == currentSelectedLink?.first?.url)
         }
-
-        // Circular search prioritizing next healthy (non-dead) mirror
-        for (offset in 1 until links.size) {
-            val candidateIdx = (if (currentIndex >= 0) currentIndex + offset else offset) % links.size
-            val candidate = links[candidateIdx]
-            val url = candidate.link.first?.url
-            if (!com.lagradost.cloudstream3.network.GhostScanner.isDead(url)) {
-                return candidate
-            }
+        val candidates = links.indices.map { offset ->
+            val idx = if (currentIndex >= 0) (currentIndex + 1 + offset) % links.size else offset
+            links[idx]
+        }.filter { candidate ->
+            candidate.link != currentSelectedLink &&
+                (candidate.link.first?.url == null || candidate.link.first?.url != currentSelectedLink?.first?.url) &&
+                !errored.contains(candidate.link)
         }
+        if (candidates.isEmpty()) return null
 
-        // Fallback to the next mirror even if unprobed or degraded
-        val fallbackIdx = (if (currentIndex >= 0) currentIndex + 1 else 0) % links.size
-        return links[fallbackIdx]
+        // Prioritize next healthy (non-dead) non-errored mirror
+        return candidates.firstOrNull { candidate ->
+            !com.lagradost.cloudstream3.network.GhostScanner.isDead(candidate.link.first?.url)
+        } ?: candidates.first()
     }
 
     override fun hasNextMirror(): Boolean {
-        val next = getNextLink() ?: return false
-        val curr = currentSelectedLink ?: return true
-        val nextUrl = next.link.first?.url ?: next.link.second?.uri?.toString()
-        val currUrl = curr.first?.url ?: curr.second?.uri?.toString()
-        return next.link != curr && (nextUrl == null || nextUrl != currUrl)
+        return getNextLink() != null
     }
 
     override fun nextMirror() {
@@ -2504,14 +2512,14 @@ class GeneratorPlayer : FullScreenPlayer() {
             noLinksFound()
             return
         }
-        if (allSorted.size == 1) {
-            showToast(R.string.player_no_alternate_mirrors)
-            return
-        }
 
         val nextLink = getNextLink()
         if (nextLink == null) {
-            noLinksFound()
+            if (allSorted.size == 1 && allSorted.first().link == currentSelectedLink) {
+                showToast(R.string.player_no_alternate_mirrors)
+            } else {
+                noLinksFound()
+            }
             return
         }
 
@@ -2521,6 +2529,8 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     override fun onDestroy() {
+        delayedStartPlayerJob?.cancel()
+        delayedStartPlayerJob = null
         cancelBingeCountdown()
         resetBufferWatchdog()
         val btn = playerBinding?.skipChapterButton
@@ -2537,6 +2547,17 @@ class GeneratorPlayer : FullScreenPlayer() {
             Torrent.deleteAllFiles()
         }
         super.onDestroy()
+    }
+
+    override fun onDestroyView() {
+        delayedStartPlayerJob?.cancel()
+        delayedStartPlayerJob = null
+        cancelBingeCountdown()
+        resetBufferWatchdog()
+        val btn = playerBinding?.skipChapterButton
+        timestampHideRunnable?.let { btn?.removeCallbacks(it) }
+        timestampHideRunnable = null
+        super.onDestroyView()
     }
 
     var maxEpisodeSet: Int? = null
@@ -3148,7 +3169,8 @@ class GeneratorPlayer : FullScreenPlayer() {
 
             if (autoSkip && isOpening) {
                 player.handleEvent(CSPlayerEvent.SkipCurrentChapter)
-                CommonActivity.showToast(activity, "⏩ Auto-Skipped ${timestamp.uiText}", Toast.LENGTH_SHORT)
+                val label = ctx?.let { timestamp.uiText.asStringNull(it) }.orEmpty()
+                CommonActivity.showToast(activity, "⏩ Auto-Skipped $label", Toast.LENGTH_SHORT)
                 displayTimeStamp(false)
                 return
             }
@@ -3406,6 +3428,7 @@ class GeneratorPlayer : FullScreenPlayer() {
         episodes: List<ResultEpisode>,
     ) {
         var lastTopIndex = -1
+        binding.playerEpisodeList.clearOnScrollListeners()
         binding.playerEpisodeList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 val layoutManager = recyclerView.layoutManager as? LinearLayoutManager ?: return
@@ -3425,6 +3448,8 @@ class GeneratorPlayer : FullScreenPlayer() {
 
     @MainThread
     fun releasePlayer() {
+        delayedStartPlayerJob?.cancel()
+        delayedStartPlayerJob = null
         player.release()
         currentSelectedSubtitles = null
         currentSelectedLink = null
@@ -3603,10 +3628,14 @@ class GeneratorPlayer : FullScreenPlayer() {
                         startPlayer()
                     } else {
                         delayedStartPlayerJob?.cancel()
+                        val expectedInstance = instance
                         delayedStartPlayerJob = viewModel.viewModelScope.launch {
                             kotlinx.coroutines.delay(1200)
-                            if (!isPlayerActive.get() && usableLinks > 0) {
-                                startPlayer()
+                            if (isAdded && viewModel.state.instance == expectedInstance && !isPlayerActive.get()) {
+                                val currentUsable = viewModel.state.sortLinks(currentQualityProfile).count { it.shouldUseLink }
+                                if (currentUsable > 0) {
+                                    startPlayer()
+                                }
                             }
                         }
                     }

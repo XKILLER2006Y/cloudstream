@@ -9,6 +9,8 @@ import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import torrServer.TorrServer
@@ -21,6 +23,7 @@ object Torrent {
     private const val TORRENT_SERVER_PATH: String = "torrent_tmp"
     private const val TIMEOUT: Long = 3
     private const val TAG: String = "Torrent"
+    private val setupMutex = Mutex()
 
     /** Cleans up both old aria2c files and newer go server, (even if the new is also self cleaning) */
     @Throws
@@ -30,6 +33,7 @@ object Torrent {
         return File(defaultDirectory).deleteRecursively()
     }
 
+    @Volatile
     private var TORRENT_SERVER_URL = "" // https://github.com/Diegopyl1209/torrentserver-aniyomi/blob/main/server.go#L23
 
     /** Returns true if the server is up */
@@ -198,18 +202,18 @@ object Torrent {
     }
 
     /** Spins up the torrent server. */
-    private suspend fun setup(dir: String): Boolean {
+    private suspend fun setup(dir: String): Boolean = setupMutex.withLock {
         go.Seq.load()
         if (echo()) {
-            return true
+            return@withLock true
         }
         val port = TorrServer.startTorrentServer(dir, 0)
         if (port < 0) {
-            return false
+            return@withLock false
         }
         TORRENT_SERVER_URL = "http://127.0.0.1:$port"
         TorrServer.addTrackers(trackers.joinToString(separator = ",\n"))
-        return echo()
+        return@withLock echo()
     }
 
     /** Transforms a torrent link into a streamable link via the server */
@@ -329,16 +333,25 @@ object Torrent {
         @JsonProperty("trackers") @SerialName("trackers") var trackers: List<String>?,
     ) {
         fun streamUrl(url: String): String {
-            val fileName =
-                this.fileStats?.first { !it.path.isNullOrBlank() }?.path
-                    ?: throw ErrorLoadingException("Null path")
+            val index = if (url.contains("index=")) {
+                url.substringAfter("index=").substringBefore("&").toIntOrNull() ?: 0
+            } else {
+                0
+            }
 
-            val index = url.substringAfter("index=").substringBefore("&").toIntOrNull() ?: 0
+            val targetFile = this.fileStats?.firstOrNull { it.id == index && !it.path.isNullOrBlank() }
+                ?: this.fileStats?.getOrNull(index)?.takeIf { !it.path.isNullOrBlank() }
+                ?: this.fileStats?.firstOrNull { !it.path.isNullOrBlank() }
+                ?: throw ErrorLoadingException("Null path")
+
+            val fileName = targetFile.path ?: throw ErrorLoadingException("Null path")
+
+            val hash = this.hash ?: throw ErrorLoadingException("Null hash")
 
             //  https://github.com/Diegopyl1209/torrentserver-aniyomi/blob/c18f58e51b6738f053261bc863177078aa9c1c98/web/api/stream.go#L18
             return "$TORRENT_SERVER_URL/stream/${
                 URLEncoder.encode(fileName, "utf-8")
-            }?link=${this.hash}&index=$index&play"
+            }?link=$hash&index=${targetFile.id ?: index}&play"
         }
     }
 

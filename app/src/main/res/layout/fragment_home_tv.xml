@@ -129,6 +129,8 @@
         android:id="@+id/home_master_recycler"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:clipChildren="false"
         android:descendantFocusability="afterDescendants"
         android:nextFocusLeft="@id/navigation_home"
         android:nextFocusUp="@id/home_bookmarked_child_recyclerview"
@@ -173,7 +175,7 @@
             android:nextFocusLeft="@id/navigation_home"
             tools:text="Hello!"
             android:nextFocusRight="@id/home_preview_settings_button"
-            android:nextFocusDown="@id/home_preview_info_btt" >
+            android:nextFocusDown="@id/home_master_recycler" >
             <requestFocus />
         </com.google.android.material.button.MaterialButton>
 
@@ -187,7 +189,7 @@
             android:focusable="true"
             android:nextFocusLeft="@id/home_change_api"
             android:nextFocusRight="@id/home_preview_reload_provider"
-            android:nextFocusDown="@id/home_preview_info_btt"
+            android:nextFocusDown="@id/home_master_recycler"
             android:padding="10dp"
             android:src="@drawable/ic_baseline_tune_24"
             android:tag="@string/tv_no_focus_tag"
@@ -205,7 +207,7 @@
             android:nextFocusLeft="@id/home_preview_settings_button"
             android:nextFocusRight="@id/home_preview_search_button"
             android:nextFocusUp="@id/home_preview_reload_provider"
-            android:nextFocusDown="@id/home_preview_info_btt"
+            android:nextFocusDown="@id/home_master_recycler"
             android:padding="10dp"
             tools:visibility="visible"
             android:src="@drawable/ic_refresh"
@@ -224,7 +226,7 @@
             android:focusable="true"
             android:nextFocusLeft="@id/home_preview_reload_provider"
             android:nextFocusRight="@id/home_switch_account"
-            android:nextFocusDown="@id/home_preview_info_btt"
+            android:nextFocusDown="@id/home_master_recycler"
             android:padding="10dp"
             android:src="@drawable/search_icon"
             android:tag="@string/tv_no_focus_tag"
@@ -241,7 +243,7 @@
             android:focusable="true"
             android:nextFocusLeft="@id/home_preview_search_button"
             android:nextFocusRight="@id/home_switch_account"
-            android:nextFocusDown="@id/home_preview_info_btt"
+            android:nextFocusDown="@id/home_master_recycler"
             android:padding="10dp"
             android:src="@drawable/ic_baseline_play_arrow_24"
             android:tag="@string/tv_no_focus_tag"
@@ -259,7 +261,7 @@
             android:focusable="true"
             android:nextFocusLeft="@id/home_preview_search_button"
             android:nextFocusRight="@id/home_switch_account"
-            android:nextFocusDown="@id/home_change_api"
+            android:nextFocusDown="@id/home_master_recycler"
 
             android:padding="10dp"
             android:src="@drawable/ic_outline_account_circle_24"
@@ -285,4 +287,17 @@
         app:icon="@drawable/ic_baseline_play_arrow_24"
         tools:ignore="ContentDescription"
         tools:visibility="visible" />
+
+    <!-- Hidden ViewBinding parity stubs for FragmentHomeBinding -->
+    <View
+        android:id="@+id/home_aurora_light_field"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/home_status_bar_scrim"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
 </FrameLayout>

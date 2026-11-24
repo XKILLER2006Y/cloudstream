@@ -58,7 +58,7 @@ class PluginsFragment : BaseFragment<FragmentPluginsBinding>(
         activity?.let {
             val providerLangs = it.getApiProviderLangSettings().toList()
             if (!providerLangs.contains(AllLanguagesName)) {
-                pluginViewModel.selectedLanguages = mutableListOf("none") + providerLangs
+                pluginViewModel.selectedLanguages = listOf("none") + providerLangs.map { lang -> lang.lowercase() }
             }
         }
 

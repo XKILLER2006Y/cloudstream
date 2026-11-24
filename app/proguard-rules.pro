@@ -21,3 +21,28 @@
 -keepclasseswithmembers class * {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keepclassmembers class * {
+    @kotlinx.serialization.Serializable <fields>;
+}
+-keep class *$$serializer {
+    public static final *$$serializer INSTANCE;
+}
+-keepclassmembers class * implements kotlinx.serialization.KSerializer {
+    <fields>;
+    <methods>;
+}
+
+# Jackson / JSON annotations
+-keepattributes *Annotation*
+-keepclassmembers class * {
+    @com.fasterxml.jackson.annotation.JsonProperty <fields>;
+    @com.fasterxml.jackson.annotation.JsonProperty <methods>;
+}
+
+# CloudStream Plugin API models & reflection access
+-keep class com.lagradost.api.** { *; }
+-keep interface com.lagradost.api.** { *; }
+
+# Rhino references desktop JDK classes unavailable on Android
+-dontwarn java.beans.**
+-dontwarn javax.script.**

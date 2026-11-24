@@ -1,4 +1,5 @@
 import com.android.build.gradle.internal.cxx.configure.gradleLocalProperties
+import org.gradle.api.tasks.Optional
 import org.jetbrains.dokka.gradle.engine.parameters.KotlinPlatform
 import org.jetbrains.dokka.gradle.engine.parameters.VisibilityModifier
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
@@ -17,10 +18,12 @@ val javaTarget = JvmTarget.fromTarget(libs.versions.jvmTarget.get())
 
 abstract class GenerateGitHashTask : DefaultTask() {
 
+    @get:Optional
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val headFile: RegularFileProperty
 
+    @get:Optional
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val headsDir: DirectoryProperty
@@ -148,13 +151,13 @@ android {
             "ANILIST_KEY",
             "\"$anilistKey\""
         )
-        val opensubtitlesKey = (System.getenv("OPENSUBTITLES_KEY") ?: localProperties["opensubtitles.key"] ?: "uyBLgFD17MgrYmA0gSXoKllMJBelOYj2").toString()
+        val opensubtitlesKey = (System.getenv("OPENSUBTITLES_KEY") ?: localProperties["opensubtitles.key"] ?: "").toString()
         buildConfigField(
             "String",
             "OPEN_SUBTITLES_KEY",
             "\"$opensubtitlesKey\""
         )
-        val tmdbKey = (System.getenv("TMDB_API_KEY") ?: localProperties["tmdb.key"] ?: "e6333b32409e02a4a6eba6fb7ff866bb").toString()
+        val tmdbKey = (System.getenv("TMDB_API_KEY") ?: localProperties["tmdb.key"] ?: "").toString()
         buildConfigField(
             "String",
             "TMDB_API_KEY",
@@ -175,7 +178,7 @@ android {
         }
         debug {
             isDebuggable = true
-            applicationIdSuffix = ".debug"
+            // applicationIdSuffix = ".debug"
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

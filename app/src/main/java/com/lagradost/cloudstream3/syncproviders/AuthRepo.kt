@@ -8,12 +8,15 @@ import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.syncproviders.AccountManager.Companion.NONE_ID
 import com.lagradost.cloudstream3.utils.txt
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** General-purpose repo */
 class PlainAuthRepo(api: AuthAPI) : AuthRepo(api)
 
 /** Safe abstraction for AuthAPI that provides both a catching interface, and automatic token management. */
 abstract class AuthRepo(open val api: AuthAPI) {
+    private val authMutex = Mutex()
     fun isValidRedirectUrl(url: String) = safe { api.isValidRedirectUrl(url) } ?: false
     val idPrefix get() = api.idPrefix
     val name get() = api.name
@@ -31,7 +34,7 @@ abstract class AuthRepo(open val api: AuthAPI) {
     }
 
     @Throws
-    protected suspend fun freshAuth(): AuthData? {
+    protected suspend fun freshAuth(): AuthData? = authMutex.withLock {
         val data = authData() ?: return null
         if (data.token.isAccessTokenExpired()) {
             val newToken = api.refreshToken(data.token) ?: return null
@@ -72,7 +75,12 @@ abstract class AuthRepo(open val api: AuthAPI) {
         val (newAccounts, oldAccounts) = currentAccounts.partition { it.user.id != from.id }
         if (newAccounts.size < currentAccounts.size) {
             AccountManager.updateAccounts(idPrefix, newAccounts.toTypedArray())
-            AccountManager.updateAccountsId(idPrefix, 0)
+            val nextId = if (accountId == from.id) {
+                newAccounts.firstOrNull()?.user?.id ?: AccountManager.NONE_ID
+            } else {
+                accountId
+            }
+            AccountManager.updateAccountsId(idPrefix, nextId)
         }
 
         for (oldAccount in oldAccounts) {

@@ -20,7 +20,8 @@ class SubtitleRepo(override val api: SubtitleAPI) : AuthRepo(api) {
         data class SavedResourceResponse(
             val unixTime: Long,
             val response: SubtitleResource,
-            val query: SubtitleEntity
+            val query: SubtitleEntity,
+            val idPrefix: String,
         )
 
         // maybe make this a generic struct? right now there is a lot of boilerplate
@@ -32,24 +33,24 @@ class SubtitleRepo(override val api: SubtitleAPI) : AuthRepo(api) {
     }
 
     @WorkerThread
-    suspend fun resource(data: SubtitleEntity): Result<SubtitleResource> = runCatching {
+    suspend fun resource(data: SubtitleEntity): Result<SubtitleResource> = runCatchingCancellable {
         val cached = resourceCache.withLock {
             var found: SubtitleResource? = null
             for (item in resourceCache) {
                 // 20 min save
-                if (item.query == data && (unixTime - item.unixTime) < 60 * 20) {
+                if (item.idPrefix == idPrefix && item.query == data && (unixTime - item.unixTime) < 60 * 20) {
                     found = item.response
                     break
                 }
             }
             found
         }
-        if (cached != null) return@runCatching cached
+        if (cached != null) return@runCatchingCancellable cached
 
         val returnValue = api.resource(freshAuth(), data)
         resourceCache.withLock {
-            val add = SavedResourceResponse(unixTime, returnValue, data)
-            if (resourceCache.size > CACHE_SIZE) {
+            val add = SavedResourceResponse(unixTime, returnValue, data, idPrefix)
+            if (resourceCache.size >= CACHE_SIZE) {
                 resourceCache[resourceCacheIndex] = add // rolling cache
                 resourceCacheIndex = (resourceCacheIndex + 1) % CACHE_SIZE
             } else {
@@ -61,7 +62,7 @@ class SubtitleRepo(override val api: SubtitleAPI) : AuthRepo(api) {
 
     @WorkerThread
     suspend fun search(query: SubtitleSearch): Result<List<SubtitleEntity>> {
-        return runCatching {
+        return runCatchingCancellable {
             val cached = searchCache.withLock {
                 var found: List<SubtitleEntity>? = null
                 for (item in searchCache) {
@@ -74,14 +75,14 @@ class SubtitleRepo(override val api: SubtitleAPI) : AuthRepo(api) {
                 found
             }
 
-            if (cached != null) return@runCatching cached
+            if (cached != null) return@runCatchingCancellable cached
             val returnValue = api.search(freshAuth(), query) ?: emptyList()
 
             // only cache valid return values
             if (returnValue.isNotEmpty()) {
                 val add = SavedSearchResponse(unixTime, returnValue, query, idPrefix)
                 searchCache.withLock {
-                    if (searchCache.size > CACHE_SIZE) {
+                    if (searchCache.size >= CACHE_SIZE) {
                         searchCache[searchCacheIndex] = add // rolling cache
                         searchCacheIndex = (searchCacheIndex + 1) % CACHE_SIZE
                     } else {

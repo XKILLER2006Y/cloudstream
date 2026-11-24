@@ -2,19 +2,26 @@ package com.lagradost.cloudstream3.ui.home
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Dialog
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AbsListView
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import android.graphics.Color
+import android.content.res.ColorStateList
+import androidx.core.content.ContextCompat
+import com.lagradost.cloudstream3.utils.GlassHelper
 import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AlertDialog
 import androidx.core.net.toUri
@@ -22,6 +29,7 @@ import androidx.core.view.doOnLayout
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.activityViewModels
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
@@ -78,6 +86,7 @@ import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.attachBackPressedCallback
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.detachBackPressedCallback
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
+import com.lagradost.cloudstream3.utils.Coroutines.main
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.EmptyEvent
 import com.lagradost.cloudstream3.utils.SubtitleHelper.getFlagFromIso
@@ -246,11 +255,14 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                     //!recyclerView.canScrollVertically(1)
                     if (!recyclerView.isRecyclerScrollable() && currentHasNext && expandCount != count) {
                         expandCount = count
-                        ioSafe {
-                            expandCallback?.invoke(name)?.let { newExpand ->
+                        main {
+                            val newExpand = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                expandCallback?.invoke(name)
+                            }
+                            newExpand?.let {
                                 (recyclerView.adapter as? SearchAdapter?)?.apply {
-                                    hasNext = newExpand.hasNext
-                                    submitList(newExpand.list.list)
+                                    hasNext = it.hasNext
+                                    submitList(it.list.list)
                                 }
                             }
                         }
@@ -363,6 +375,13 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 button?.isFocusable = true
                 if (isLayout(TV)) {
                     button?.isFocusableInTouchMode = true
+                    button?.setOnFocusChangeListener { v, hasFocus ->
+                        if (hasFocus) {
+                            v.animate().scaleX(1.08f).scaleY(1.08f).translationZ(6f).setDuration(120).start()
+                        } else {
+                            v.animate().scaleX(1.0f).scaleY(1.0f).translationZ(0f).setDuration(120).start()
+                        }
+                    }
                 }
 
                 if (nextFocusDown != null)
@@ -387,21 +406,35 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
             validAPIs.add(0, randomApi)
             validAPIs.add(0, noneApi)
-            //val builder: AlertDialog.Builder = AlertDialog.Builder(this)
-            //builder.setView(R.layout.home_select_mainpage)
-            val builder =
-                BottomSheetDialog(this)
 
-            builder.behavior.state = BottomSheetBehavior.STATE_EXPANDED
             val binding: HomeSelectMainpageBinding = HomeSelectMainpageBinding.inflate(
-                builder.layoutInflater,
+                LayoutInflater.from(this),
                 null,
                 false
             )
 
-            builder.setContentView(binding.root)
-            builder.show()
-            builder.let { dialog ->
+            val dialog: Dialog = if (isLayout(TV)) {
+                Dialog(this, R.style.DialogTvLeftDrawer).apply {
+                    setContentView(binding.root)
+                    window?.setGravity(Gravity.START or Gravity.TOP)
+                    val width = (resources.displayMetrics.widthPixels * 0.35).toInt().coerceIn(420.toPx, 480.toPx)
+                    window?.setLayout(width, ViewGroup.LayoutParams.MATCH_PARENT)
+                    window?.setBackgroundDrawableResource(R.color.primaryBlackBackground)
+                }
+            } else {
+                BottomSheetDialog(this).apply {
+                    behavior.state = BottomSheetBehavior.STATE_EXPANDED
+                    setOnShowListener {
+                        findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+                            sheet.setBackgroundResource(R.color.primaryBlackBackground)
+                        }
+                    }
+                    setContentView(binding.root)
+                }
+            }
+
+            dialog.show()
+            dialog.let {
                 val isMultiLang = getApiProviderLangSettings().let { set ->
                     set.size > 1 || set.contains(AllLanguagesName)
                 }
@@ -464,11 +497,43 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                             }
                         }
 
+                        val isCurrentSelected = position == listView?.selectedItemPosition
+                        val isCurrentChecked = listView?.isItemChecked(position) == true
+                        view.isSelected = isCurrentSelected
+                        view.isActivated = isCurrentChecked
+
+                        view.isFocusable = false
+                        view.isFocusableInTouchMode = false
+
+                        val targetScale = if (isCurrentSelected && isLayout(TV)) 1.02f else 1.0f
+                        view.scaleX = targetScale
+                        view.scaleY = targetScale
+
                         return view
                     }
                 }
+                listView?.itemsCanFocus = false
                 listView?.adapter = arrayAdapter
                 listView?.choiceMode = AbsListView.CHOICE_MODE_SINGLE
+
+                listView?.setOnItemSelectedListener(object : AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                        for (idx in 0 until (listView?.childCount ?: 0)) {
+                            val child = listView?.getChildAt(idx)
+                            val childPos = (listView?.firstVisiblePosition ?: 0) + idx
+                            val isSel = (childPos == position)
+                            child?.isSelected = isSel
+                            if (isLayout(TV)) {
+                                if (isSel) {
+                                    child?.animate()?.withLayer()?.scaleX(1.02f)?.scaleY(1.02f)?.setDuration(100)?.start()
+                                } else {
+                                    child?.animate()?.withLayer()?.scaleX(1.0f)?.scaleY(1.0f)?.setDuration(100)?.start()
+                                }
+                            }
+                        }
+                    }
+                    override fun onNothingSelected(parent: AdapterView<*>?) {}
+                })
 
                 listView?.setOnItemClickListener { _, _, i, _ ->
                     if (currentValidApis.isNotEmpty()) {
@@ -479,13 +544,15 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                     }
                 }
 
+                var searchQuery = ""
+
                 fun updateList() {
                     DataStoreHelper.homePreference = preSelectedTypes
                     val pinnedp = DataStoreHelper.pinnedProviders.toList()
                     pinnedphashset = pinnedp.toHashSet()
                     arrayAdapter.clear()
-                    val sortedApis = validAPIs
-                        .filter {
+                    val sortedApis = com.lagradost.cloudstream3.network.GhostScanner.sortApis(
+                        validAPIs.filter {
                             val isPinned = pinnedphashset.contains(it.name)
 
                             // Hide pinned NSFW when NSFW not selected. NSFW is distracting when not chosen.
@@ -497,7 +564,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                                 preSelectedTypes::contains
                             ))
                         }
-                        .sortedBy { it.name.lowercase() }
+                    )
 
                     val sortedApiMap = LinkedHashMap<String, MainAPI>().apply {
                         sortedApis.forEach { put(it.name, it) }
@@ -509,36 +576,62 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
                     val remainingApis = sortedApis.filterNot { pinnedphashset.contains(it.name) }
 
-                    currentValidApis = mutableListOf<MainAPI>().apply {
+                    val combinedApis = mutableListOf<MainAPI>().apply {
                         addAll(validAPIs.take(2))
                         addAll(pinnedApis)
                         addAll(remainingApis)
                     }
 
+                    currentValidApis = if (searchQuery.isNotBlank()) {
+                        combinedApis.filter {
+                            it.name.contains(searchQuery, ignoreCase = true) ||
+                                getDisplayName(it.name)?.contains(searchQuery, ignoreCase = true) == true
+                        }.toMutableList()
+                    } else {
+                        combinedApis
+                    }
+
                     val names = currentValidApis.map {
                         val displayName = getDisplayName(it.name)
-                        val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(it.name)
-                        val badgeStr = if (healthBadge.isNotBlank()) " $healthBadge" else ""
+                        val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(it.name)
+                        val badgeStr = if (healthBadge.isNotBlank()) "  $healthBadge" else ""
                         val base = if (isMultiLang) "${getFlagFromIso(it.lang)?.plus(" ") ?: ""}$displayName" else displayName
                         "$base$badgeStr"
                     }
                     val index = currentValidApis.map { it.name }.indexOf(currentApiName)
-                    listView?.setItemChecked(index, true)
                     arrayAdapter.addAll(names)
                     arrayAdapter.notifyDataSetChanged()
+                    if (index >= 0) {
+                        listView?.setItemChecked(index, true)
+                        if (searchQuery.isBlank()) {
+                            listView?.setSelection(index)
+                        }
+                    }
+                    if (isLayout(TV) && index >= 0) {
+                        listView?.post {
+                            listView.requestFocus()
+                        }
+                    }
+                }
+
+                binding.providerSearchInput.doOnTextChanged { text, _, _, _ ->
+                    searchQuery = text?.toString()?.trim().orEmpty()
+                    updateList()
                 }
                 // pin provider on hold
                 listView?.setOnItemLongClickListener { _, _, i, _ ->
-                    if (currentValidApis.isNotEmpty() && i > 1) {
-                        val pinnedp = DataStoreHelper.pinnedProviders.toMutableList()
+                    if (currentValidApis.isNotEmpty()) {
                         val thisapi = currentValidApis[i].name
-                        if (pinnedp.contains(thisapi)) {
-                            pinnedp.remove(thisapi)
-                        } else {
-                            pinnedp.add(thisapi)
+                        if (thisapi != noneApi.name && thisapi != randomApi.name) {
+                            val pinnedp = DataStoreHelper.pinnedProviders.toMutableList()
+                            if (pinnedp.contains(thisapi)) {
+                                pinnedp.remove(thisapi)
+                            } else {
+                                pinnedp.add(thisapi)
+                            }
+                            DataStoreHelper.pinnedProviders = pinnedp.toTypedArray()
+                            updateList()
                         }
-                        DataStoreHelper.pinnedProviders = pinnedp.toTypedArray()
-                        updateList()
                     }
                     true
                 }
@@ -553,6 +646,9 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                     updateList()
                 }
                 updateList()
+                com.lagradost.cloudstream3.utils.ProviderHealthHelper.probeViewportProviders(validAPIs.take(6)) {
+                    updateList()
+                }
             }
         }
     }
@@ -623,6 +719,12 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
         super.onDestroyView()
     }
 
+    override fun onDestroy() {
+        bottomSheetDialog?.dismissSafe(activity)
+        bottomSheetDialog = null
+        super.onDestroy()
+    }
+
     private val apiChangeClickListener = View.OnClickListener { view ->
         view.context.selectHomepage(currentApiName) { api ->
             homeViewModel.loadAndCancel(api, forceReload = false, fromUI = true)
@@ -664,6 +766,21 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
         }
     }
 
+    private fun updateFabBottomMargins(ctx: Context) {
+        val fabBottomMargin = if (!isLandscape() && GlassHelper.isLiquidGlassEnabled(ctx)) {
+            96.toPx
+        } else {
+            16.toPx
+        }
+        listOfNotNull(binding?.homeApiFab, binding?.homeRandom).forEach { fab ->
+            val lp = fab.layoutParams as? ViewGroup.MarginLayoutParams ?: return@forEach
+            if (lp.bottomMargin != fabBottomMargin) {
+                lp.bottomMargin = fabBottomMargin
+                fab.layoutParams = lp
+            }
+        }
+    }
+
     override fun fixLayout(view: View) {
         fixSystemBarsPadding(
             view,
@@ -671,6 +788,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             padBottom = true,
             padLeft = isLayout(TV or EMULATOR)
         )
+        updateFabBottomMargins(view.context)
 
         // Fix grid
         configEvent.invoke()
@@ -701,9 +819,23 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 homeViewModel, accountViewModel
             )
             homeMasterRecycler.setRecycledViewPool(ParentItemAdapter.sharedPool)
+            homeMasterRecycler.setHasFixedSize(true)
+            homeMasterRecycler.setItemViewCacheSize(6)
             homeMasterRecycler.adapter = homeMasterAdapter
 
             homeApiFab.isVisible = isLayout(PHONE)
+            val isLiquidGlass = GlassHelper.isLiquidGlassEnabled(requireContext())
+            if (isLiquidGlass) {
+                try {
+                    homeApiFab.background = ContextCompat.getDrawable(requireContext(), R.drawable.liquid_glass_fab_bg)
+                    homeRandom.background = ContextCompat.getDrawable(requireContext(), R.drawable.liquid_glass_fab_bg)
+                    homeApiFab.setTextColor(Color.WHITE)
+                    homeRandom.setTextColor(Color.WHITE)
+                    homeApiFab.iconTint = ColorStateList.valueOf(Color.parseColor("#38BDF8"))
+                    homeRandom.iconTint = ColorStateList.valueOf(Color.parseColor("#38BDF8"))
+                } catch (_: Throwable) {}
+            }
+            updateFabBottomMargins(requireContext())
 
             homePreviewReloadProvider.setOnClickListener {
                 homeViewModel.loadAndCancel(
@@ -754,38 +886,25 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             homeMasterRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     if (isLayout(PHONE)) {
-                        // Fab is only relevant to Phone
-                        if (dy > 0) { //check for scroll down
-                            homeApiFab.shrink() // hide
-                            homeRandom.shrink()
-                        } else if (dy < -5) {
-                            if (isLayout(PHONE)) {
-                                homeApiFab.extend() // show
-                                homeRandom.extend()
-                            }
+                        // Fab is only relevant to Phone: auto-hide on scroll down to keep movie browsing clean
+                        if (dy > 2) {
+                            homeApiFab.animate().translationY(200.toPx.toFloat()).alpha(0f).setDuration(200).start()
+                            homeRandom.animate().translationY(200.toPx.toFloat()).alpha(0f).setDuration(200).start()
+                        } else if (dy < -20 || !recyclerView.canScrollVertically(-1)) {
+                            homeApiFab.animate().translationY(0f).alpha(1f).setDuration(200).start()
+                            homeRandom.animate().translationY(0f).alpha(1f).setDuration(200).start()
                         }
                     } else {
                         // Header scrolling is only relevant to TV/Emulator
 
+                        val currentBinding = binding
                         val view = recyclerView.findViewHolderForAdapterPosition(0)?.itemView
-                        val scrollParent = binding.homeApiHolder
+                        val scrollParent = currentBinding.homeApiHolder
 
                         if (view == null) {
                             // The first view is not visible, so we can assume we have scrolled past it
                             scrollParent.isVisible = false
                         } else {
-                            // A bit weird, but this is a major limitation we are working around here
-                            // 1. We cant have a real parent to the recyclerview as android cant layout that without lagging
-                            // 2. We cant put the view in the recyclerview, as it should always be shown
-                            // 3. We cant mirror the view in the recyclerview as then it causes focus issues when swaping out the mirror view
-                            //
-                            // This means that if we want to have a parent view to the recyclerview we are out of luck
-                            // Instead this uses getLocationInWindow to calculate how much the view should be scrolled
-                            // as recyclerView has no scrollY (always 0)
-                            //
-                            // Then it manually "scrolls" it to the correct position
-                            //
-                            // Hopefully getLocationInWindow acts correctly on all devices
                             val rect = IntArray(2)
                             view.getLocationInWindow(rect)
                             scrollParent.isVisible = true
@@ -793,13 +912,13 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
                             // Move the TV layout real time clock out of the way too
                             // We check if we have the correct layout and if the clock is enabled
-                            if(isLayout(TV) && binding.homeClock.isVisible) {
-                                val scrollParent = binding.homeClock
+                            if(isLayout(TV) && currentBinding.homeClock.isVisible) {
+                                val clockParent = currentBinding.homeClock
 
-                                val rect = IntArray(2)
-                                view.getLocationInWindow(rect)
-                                scrollParent.isVisible = true
-                                scrollParent.translationY = rect[1].toFloat() - 60.toPx
+                                val clockRect = IntArray(2)
+                                view.getLocationInWindow(clockRect)
+                                clockParent.isVisible = true
+                                clockParent.translationY = clockRect[1].toFloat() - 60.toPx
                             }
                         }
                     }
@@ -968,7 +1087,9 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
         if (getKey<Boolean>(com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.HAS_SEEN_APP_TUTORIAL_KEY, false) != true) {
             binding.root.post {
-                com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.show(parentFragmentManager)
+                if (isAdded && view != null) {
+                    com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.show(parentFragmentManager)
+                }
             }
         }
 

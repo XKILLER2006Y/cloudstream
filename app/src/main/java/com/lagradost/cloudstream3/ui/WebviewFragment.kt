@@ -21,8 +21,9 @@ class WebviewFragment : BaseFragment<FragmentWebviewBinding>(
     override fun fixLayout(view: View) = Unit
 
     override fun onBindingCreated(binding: FragmentWebviewBinding) {
-        val url = arguments?.getString(WEBVIEW_URL) ?: "".also {
+        val url = arguments?.getString(WEBVIEW_URL) ?: run {
             findNavController().popBackStack()
+            return
         }
 
         binding.webView.webViewClient = object : WebViewClient() {
@@ -38,7 +39,8 @@ class WebviewFragment : BaseFragment<FragmentWebviewBinding>(
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                val requestUrl = request?.url.toString()
+                val requestUrl = request?.url?.toString()
+                    ?: return super.shouldOverrideUrlLoading(view, request)
                 val performedAction = MainActivity.handleAppIntentUrl(activity, requestUrl, true)
                 if (performedAction) {
                     findNavController().popBackStack()
@@ -58,6 +60,19 @@ class WebviewFragment : BaseFragment<FragmentWebviewBinding>(
 
             loadUrl(url)
         }
+    }
+
+    override fun onDestroyView() {
+        binding?.webView?.apply {
+            onPause()
+            stopLoading()
+            webViewClient = WebViewClient()
+            (parent as? android.view.ViewGroup)?.removeView(this)
+            loadUrl("about:blank")
+            removeAllViews()
+            destroy()
+        }
+        super.onDestroyView()
     }
 
     companion object {

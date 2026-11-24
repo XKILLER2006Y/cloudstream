@@ -5,7 +5,7 @@ import com.lagradost.cloudstream3.mvvm.logError
 class Event<T> {
     private val observers = mutableSetOf<(T) -> Unit>()
 
-    val size: Int get() = observers.size
+    val size: Int get() = synchronized(observers) { observers.size }
 
     operator fun plusAssign(observer: (T) -> Unit) {
         synchronized(observers) {
@@ -36,7 +36,7 @@ class Event<T> {
 class EmptyEvent {
     private val observers = mutableSetOf<Runnable>()
 
-    val size: Int get() = observers.size
+    val size: Int get() = synchronized(observers) { observers.size }
 
     operator fun plusAssign(observer: Runnable) {
         synchronized(observers) {

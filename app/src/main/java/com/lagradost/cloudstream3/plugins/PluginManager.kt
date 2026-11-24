@@ -59,8 +59,10 @@ import com.lagradost.cloudstream3.utils.downloader.DownloadFileManagement.saniti
 import com.lagradost.cloudstream3.utils.extractorApis
 import com.lagradost.cloudstream3.utils.txt
 import dalvik.system.PathClassLoader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.io.File
@@ -81,7 +83,7 @@ data class PluginData(
     @JsonProperty("url") @SerialName("url") val url: String?,
     @JsonProperty("isOnline") @SerialName("isOnline") val isOnline: Boolean,
     @JsonProperty("filePath") @SerialName("filePath") val filePath: String,
-    @JsonProperty("version") @SerialName("version") val version: Int,
+    @JsonProperty("version") @SerialName("version") val version: Int = PLUGIN_VERSION_NOT_SET,
 ) {
     @WorkerThread
     fun toSitePlugin(): SitePlugin {
@@ -215,14 +217,14 @@ object PluginManager {
 
     // Maps filepath to plugin
     val plugins: MutableMap<String, BasePlugin> =
-        LinkedHashMap<String, BasePlugin>()
+        java.util.concurrent.ConcurrentHashMap<String, BasePlugin>()
 
     // Maps urls to plugin
     val urlPlugins: MutableMap<String, BasePlugin> =
-        LinkedHashMap<String, BasePlugin>()
+        java.util.concurrent.ConcurrentHashMap<String, BasePlugin>()
 
     private val classLoaders: MutableMap<PathClassLoader, BasePlugin> =
-        HashMap<PathClassLoader, BasePlugin>()
+        java.util.concurrent.ConcurrentHashMap<PathClassLoader, BasePlugin>()
 
     var loadedLocalPlugins = false
         private set
@@ -304,7 +306,7 @@ object PluginManager {
         val urls = (getKey<Array<RepositoryData>>(REPOSITORIES_KEY)
             ?: emptyArray()) + PREBUILT_REPOSITORIES
 
-        val onlinePlugins = urls.toList().amap {
+        val onlinePlugins = urls.toList().amap(4) {
             getRepoPlugins(it) ?: emptyList()
         }.flatten().distinctBy { it.plugin.url }
 
@@ -325,7 +327,7 @@ object PluginManager {
 
         val updatedPlugins = java.util.Collections.synchronizedList(mutableListOf<String>())
 
-        outdatedPlugins.amap { pluginData ->
+        outdatedPlugins.amap(4) { pluginData ->
             if (pluginData.isDisabled) {
                 //updatedPlugins.add(activity.getString(R.string.single_plugin_disabled, pluginData.onlineData.second.name))
                 unloadPlugin(pluginData.savedData.filePath)
@@ -381,7 +383,7 @@ object PluginManager {
         val newDownloadPlugins = java.util.Collections.synchronizedList(mutableListOf<String>())
         val urls = (getKey<Array<RepositoryData>>(REPOSITORIES_KEY)
             ?: emptyArray()) + PREBUILT_REPOSITORIES
-        val onlinePlugins = urls.toList().amap {
+        val onlinePlugins = urls.toList().amap(4) {
             getRepoPlugins(it)?.toList() ?: emptyList()
         }.flatten().distinctBy { it.plugin.url }
 
@@ -441,7 +443,7 @@ object PluginManager {
         }
         //Log.i(TAG, "notDownloadedPlugins => ${notDownloadedPlugins.toJson()}")
 
-        notDownloadedPlugins.amap { pluginData ->
+        notDownloadedPlugins.amap(4) { pluginData ->
             downloadPlugin(
                 activity,
                 pluginData.onlineData.plugin.url,
@@ -534,15 +536,11 @@ object PluginManager {
         if (!dir.exists()) {
             val res = dir.mkdirs()
             if (!res) {
-                Log.w(TAG, "Failed to create local directories")
-                // We have tried to load local plugins, but exit early.
-                // This needs to be true to prevent the downloader waiting for plugins.
-                loadedLocalPlugins = true
-                return
+                Log.w(TAG, "Failed to create local directories: $LOCAL_PLUGINS_PATH")
             }
         }
 
-        val sortedPlugins = dir.listFiles()
+        val sortedPlugins = if (dir.exists()) dir.listFiles() else null
         // Always sort plugins alphabetically for reproducible results
 
         Log.d(TAG, "Files in '${LOCAL_PLUGINS_PATH}' folder: ${sortedPlugins?.size}")
@@ -558,35 +556,36 @@ object PluginManager {
         // Make sure all local plugins are fully refreshed.
         removeKey(PLUGINS_KEY_LOCAL)
 
-        sortedPlugins?.sortedBy { it.name }?.amap { file ->
+        val allCandidateFiles: List<File> = (dir.listFiles()?.toList().orEmpty() + pluginDirectory.listFiles()?.toList().orEmpty()).distinctBy { it.name }
+        Log.d(TAG, "Local plugin candidates count: ${allCandidateFiles.size}")
+
+        allCandidateFiles.sortedBy { it.name }.amap { file ->
             try {
-                val destinationFile = File(pluginDirectory, file.name)
-
-                // Only copy the file if the destination file doesn't exist or if it
-                // has been modified (check file length and modification time).
-                if (!destinationFile.exists() ||
-                    destinationFile.length() != file.length() ||
-                    destinationFile.lastModified() != file.lastModified()
-                ) {
-
-                    // Copy the file to the app-specific plugin directory
-                    file.copyTo(destinationFile, overwrite = true)
-
-                    // After copying, set the destination file's modification time
-                    // to match the source file. We do this for performance so that we
-                    // can check the modification time and not make redundant writes.
-                    destinationFile.setLastModified(file.lastModified())
+                val destinationFile = if (file.parentFile?.absolutePath == pluginDirectory.absolutePath) {
+                    file
+                } else {
+                    val dest = File(pluginDirectory, file.name)
+                    if (!dest.exists() || dest.length() != file.length()) {
+                        if (dest.exists()) {
+                            dest.setWritable(true)
+                        }
+                        file.copyTo(dest, overwrite = true)
+                    }
+                    dest
                 }
 
-                // Load the plugin after it has been copied
+                // Load the plugin after it has been prepared
                 maybeLoadPlugin(context, destinationFile)
             } catch (t: Throwable) {
-                Log.e(TAG, "Failed to copy the file")
+                Log.e(TAG, "Failed to load local plugin: ${file.name}")
                 logError(t)
             }
         }
 
         loadedLocalPlugins = true
+        APIHolder.allProviders.withLock {
+            APIHolder.setApis(APIHolder.allProviders.distinctBy { "${it.name}_${it.lang}_${it.mainUrl}" })
+        }
         afterPluginsLoadedEvent.invoke(forceReload)
     }
 
@@ -614,6 +613,7 @@ object PluginManager {
      * @return True if successful, false if not
      * */
     internal suspend fun loadPlugin(context: Context, file: File, data: PluginData): Boolean {
+        val appContext = context.applicationContext ?: context
         val fileName = file.nameWithoutExtension
         val filePath = file.absolutePath
         currentlyLoading = fileName
@@ -622,16 +622,27 @@ object PluginManager {
         return try {
             // On Android 14+ (API 34), dynamic code loading requires the file to be in
             // app-private internal storage and marked read-only to avoid SecurityException.
-            val secureFile: File = if (!file.absolutePath.startsWith(context.filesDir.absolutePath) &&
-                !file.absolutePath.startsWith(context.noBackupFilesDir.absolutePath)) {
-                val targetDir = File(context.noBackupFilesDir, "secure_plugins").apply { mkdirs() }
+            val secureFile: File = if (!file.absolutePath.startsWith(appContext.filesDir.absolutePath) &&
+                !file.absolutePath.startsWith(appContext.noBackupFilesDir.absolutePath)) {
+                val targetDir = File(appContext.noBackupFilesDir, "secure_plugins").apply { mkdirs() }
                 val destFile = File(targetDir, file.name)
                 try {
+                    if (destFile.exists()) {
+                        destFile.setWritable(true)
+                    }
                     file.copyTo(destFile, overwrite = true)
                     destFile
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed to copy plugin to secure internal storage: ${file.name}")
-                    file
+                    Log.e(TAG, "Failed to copy plugin to secure internal storage: ${file.name}", e)
+                    try {
+                        destFile.setWritable(true)
+                        destFile.delete()
+                        file.copyTo(destFile, overwrite = true)
+                        destFile
+                    } catch (e2: Exception) {
+                        Log.e(TAG, "Fallback copy to secure storage also failed: ${file.name}", e2)
+                        file
+                    }
                 }
             } else {
                 file
@@ -680,24 +691,35 @@ object PluginManager {
                 return true
             }
 
+            // Use a thread-safe check-and-insert under plugins lock to prevent duplicate instantiation
+            synchronized(plugins) {
+                if (plugins.containsKey(filePath)) {
+                    Log.i(TAG, "Plugin with name $name already exists")
+                    return true
+                }
+                plugins[filePath] = pluginInstance
+            }
+
             pluginInstance.filename = file.absolutePath
             if (manifest.requiresResources) {
                 Log.d(TAG, "Loading resources for ${data.internalName}")
                 // based on https://stackoverflow.com/questions/7483568/dynamic-resource-loading-from-other-apk
-                val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
-                val addAssetPath =
-                    AssetManager::class.java.getMethod("addAssetPath", String::class.java)
-                addAssetPath.invoke(assets, file.absolutePath)
+                try {
+                    val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
+                    val addAssetPath =
+                        AssetManager::class.java.getMethod("addAssetPath", String::class.java)
+                    addAssetPath.invoke(assets, file.absolutePath)
 
-                @Suppress("DEPRECATION")
-                (pluginInstance as? Plugin)?.resources = Resources(
-                    assets,
-                    context.resources.displayMetrics,
-                    context.resources.configuration
-                )
-            }
-            synchronized(plugins) {
-                plugins[filePath] = pluginInstance
+                    @Suppress("DEPRECATION")
+                    (pluginInstance as? Plugin)?.resources = Resources(
+                        assets,
+                        appContext.resources.displayMetrics,
+                        appContext.resources.configuration
+                    )
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Failed to dynamically load resources for ${data.internalName}", t)
+                    (pluginInstance as? Plugin)?.resources = appContext.resources
+                }
             }
             synchronized(classLoaders) {
                 classLoaders[loader] = pluginInstance
@@ -706,13 +728,16 @@ object PluginManager {
                 urlPlugins[data.url ?: filePath] = pluginInstance
             }
             if (pluginInstance is Plugin) {
-                pluginInstance.load(context)
+                pluginInstance.load(appContext)
             } else {
                 pluginInstance.load()
             }
             Log.i(TAG, "Loaded plugin ${data.internalName} successfully")
             currentlyLoading = null
             true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            currentlyLoading = null
+            throw e
         } catch (e: Throwable) {
             Log.e(TAG, "Failed to load $file: ${Log.getStackTraceString(e)}")
             showToast(
@@ -794,19 +819,19 @@ object PluginManager {
     }
 
     suspend fun downloadPlugin(
-        activity: Activity,
+        context: Context,
         pluginUrl: String,
         pluginHash: String?,
         internalName: String,
         repositoryUrl: String,
         loadPlugin: Boolean
     ): Boolean {
-        val file = getPluginPath(activity, internalName, repositoryUrl)
-        return downloadPlugin(activity, pluginUrl, pluginHash, internalName, file, loadPlugin)
+        val file = getPluginPath(context, internalName, repositoryUrl)
+        return downloadPlugin(context, pluginUrl, pluginHash, internalName, file, loadPlugin)
     }
 
     suspend fun downloadPlugin(
-        activity: Activity,
+        context: Context,
         pluginUrl: String,
         pluginHash: String?,
         internalName: String,
@@ -816,7 +841,7 @@ object PluginManager {
         try {
             Log.d(TAG, "Downloading plugin: $pluginUrl to ${file.absolutePath}")
             // The plugin file needs to be salted with the repository url hash as to allow multiple repositories with the same internal plugin names
-            val newFile = downloadPluginToFile(activity, pluginUrl, file, pluginHash) ?: return false
+            val newFile = downloadPluginToFile(context, pluginUrl, file, pluginHash) ?: return false
 
             val data = PluginData(
                 internalName,
@@ -828,18 +853,84 @@ object PluginManager {
 
             return if (loadPlugin) {
                 unloadPlugin(file.absolutePath)
-                loadPlugin(
-                    activity,
+                val loaded = loadPlugin(
+                    context,
                     newFile,
                     data
                 )
+                if (loaded) {
+                    APIHolder.allProviders.withLock {
+                        APIHolder.setApis(APIHolder.allProviders.distinctBy { it.name })
+                    }
+                }
+                loaded
             } else {
                 setPluginData(data)
                 true
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logError(e)
             return false
+        }
+    }
+
+    private val isProvisioningEssentialPlugins = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Ensures top-tier verified providers (SuperStream, 4K HDHub, UHDmovies, Ultima, ShowBox, MovieBox, etc.)
+     * are auto-provisioned in the background so users never suffer from lack of high-quality streaming providers.
+     */
+    suspend fun ensureEssentialPlugins(context: Context) = withContext(Dispatchers.IO) {
+        if (!isProvisioningEssentialPlugins.compareAndSet(false, true)) return@withContext
+        try {
+            val installedPlugins = (getPluginsOnline() + getPluginsLocal()).map { it.internalName }.toSet()
+            val essentialTargets = listOf(
+                "SuperStream",
+                "FourKHDHub",
+                "UHDmoviesProvider",
+                "Ultima",
+                "ShowBox",
+                "MovieBoxProvider",
+                "AllWish",
+                "AllMovieLandProvider",
+                "AniKoto",
+                "YTS"
+            )
+
+            val missing = essentialTargets.filter { !installedPlugins.contains(it) }
+            if (missing.isEmpty()) return@withContext
+
+            Log.i(TAG, "Ensuring essential plugins: missing=$missing")
+            val repoData = RepositoryManager.DEFAULT_REPOSITORY
+            val plugins = getRepoPlugins(repoData) ?: return@withContext
+
+            missing.amap(4) { targetName ->
+                val match = plugins.firstOrNull { it.plugin.internalName.equals(targetName, ignoreCase = true) }
+                if (match != null) {
+                    try {
+                        downloadPlugin(
+                            context = context,
+                            pluginUrl = match.plugin.url,
+                            pluginHash = match.plugin.fileHash,
+                            internalName = match.plugin.internalName,
+                            repositoryUrl = repoData.url,
+                            loadPlugin = true
+                        )
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Failed downloading essential provider $targetName: ${t.message}")
+                    }
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error in ensureEssentialPlugins: ${t.message}")
+        } finally {
+            isProvisioningEssentialPlugins.set(false)
         }
     }
 
@@ -854,6 +945,8 @@ object PluginManager {
                 return true
             }
             false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             false
         }
@@ -876,7 +969,7 @@ object PluginManager {
 
         val urls = (getKey<Array<RepositoryData>>(REPOSITORIES_KEY)
             ?: emptyArray()) + PREBUILT_REPOSITORIES
-        val onlinePlugins = urls.toList().amap {
+        val onlinePlugins = urls.toList().amap(4) {
             getRepoPlugins(it) ?: emptyList()
         }.flatten().distinctBy { it.plugin.url }
 
@@ -890,7 +983,7 @@ object PluginManager {
 
         val updatedPlugins = java.util.Collections.synchronizedList(mutableListOf<String>())
 
-        allPlugins.amap { pluginData ->
+        allPlugins.amap(4) { pluginData ->
             if (pluginData.isDisabled) {
                 Log.e(
                     "PluginManager",
@@ -899,7 +992,6 @@ object PluginManager {
                 unloadPlugin(pluginData.savedData.filePath)
             } else {
                 val existingFile = File(pluginData.savedData.filePath)
-                if (existingFile.exists()) existingFile.delete()
 
                 if (downloadPlugin(
                         activity,
@@ -989,7 +1081,8 @@ object PluginManager {
 
             val notification = builder.build()
             // notificationId is a unique int for each notification that you must define
-            if (ActivityCompat.checkSelfPermission(
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ActivityCompat.checkSelfPermission(
                     context,
                     Manifest.permission.POST_NOTIFICATIONS
                 ) == PackageManager.PERMISSION_GRANTED

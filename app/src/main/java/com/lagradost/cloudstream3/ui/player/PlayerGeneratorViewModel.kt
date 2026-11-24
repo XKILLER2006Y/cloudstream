@@ -41,6 +41,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.annotations.Contract
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 typealias VideoLink = Pair<ExtractorLink?, ExtractorUri?>
 
@@ -144,7 +145,12 @@ data class VideoState(
 
         // Parse comma-separated patterns into case-insensitive regex. Invalid = null (safe fallback).
         val regex = sourceRegex.trim().takeIf { it.isNotEmpty() }?.let { pattern ->
-            val joined = pattern.split(",").map { it.trim() }.filter { it.isNotEmpty() }.joinToString("|")
+            val joined = pattern.split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString("|")
+                .takeIf { it.isNotEmpty() }
+                ?: return@let null
             runCatching { Regex(joined, RegexOption.IGNORE_CASE) }.getOrNull()
         }
 
@@ -361,15 +367,14 @@ class PlayerGeneratorViewModel : ViewModel() {
         preloadJob = viewModelScope.launchSafe {
             try {
                 safeApiCall {
-                    var warmed = false
+                    val warmed = AtomicBoolean(false)
                     generator?.generateLinks(
                         sourceTypes = LOADTYPE_INAPP,
                         clearCache = false,
                         isCasting = false,
                         callback = { videoLink ->
                             val extractorLink = videoLink.first
-                            if (!warmed && extractorLink != null && extractorLink.url.isNotBlank()) {
-                                warmed = true
+                            if (extractorLink != null && extractorLink.url.isNotBlank() && warmed.compareAndSet(false, true)) {
                                 warmNextEpisodeStream(extractorLink)
                             }
                         },
@@ -383,7 +388,7 @@ class PlayerGeneratorViewModel : ViewModel() {
         }
     }
 
-    private fun warmNextEpisodeStream(link: ExtractorLink) {
+    private fun warmNextEpisodeStream(link: ExtractorLink) = ioSafe {
         try {
             val sanitizedHost = try { android.net.Uri.parse(link.url).host ?: link.name } catch (_: Throwable) { link.name }
             Log.d(TAG, "warmNextEpisodeStream: Warming CDN connection for ${link.name} ($sanitizedHost)")
@@ -583,6 +588,7 @@ class PlayerGeneratorViewModel : ViewModel() {
         val index = episodeIndex
 
         // Clear old data and reset the state
+        val expectedInstance = state.instance + 1
         modifyState {
             VideoState(
                 loading = Resource.Loading(),
@@ -596,7 +602,7 @@ class PlayerGeneratorViewModel : ViewModel() {
                         allMeta = gen.videos
                     )
                 },
-                instance = instance + 1
+                instance = expectedInstance
             )
         }
 
@@ -609,11 +615,13 @@ class PlayerGeneratorViewModel : ViewModel() {
                     callback = { link ->
                         if (isActive) {
                             modifyState {
-                                add(link)
+                                if (this.instance == expectedInstance) add(link) else this
                             }
                             link.first?.let { extractorLink ->
                                 com.lagradost.cloudstream3.network.GhostScanner.probeLinkAsync(extractorLink) {
-                                    clearSortedLinksCache()
+                                    if (state.instance == expectedInstance) {
+                                        clearSortedLinksCache()
+                                    }
                                 }
                             }
                         }
@@ -623,7 +631,7 @@ class PlayerGeneratorViewModel : ViewModel() {
                     subtitleCallback = { link ->
                         if (isActive && isValidSubtitle(link))
                             modifyState {
-                                add(link)
+                                if (this.instance == expectedInstance) add(link) else this
                             }
                     })
                 Unit
@@ -635,7 +643,7 @@ class PlayerGeneratorViewModel : ViewModel() {
 
             /** Only mark as success if we have not skipped loading */
             modifyState {
-                if (!isActive) {
+                if (!isActive || this.instance != expectedInstance) {
                     this
                 } else {
                     when (loading) {

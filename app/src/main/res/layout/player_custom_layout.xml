@@ -138,9 +138,7 @@
         <RelativeLayout
             android:layout_width="match_parent"
             android:layout_height="200dp"
-            android:orientation="horizontal"
-            app:layout_constraintBottom_toTopOf="@+id/player_center_menu"
-            app:layout_constraintTop_toBottomOf="@+id/topMenuRight">
+            android:layout_gravity="top|center_horizontal">
 
             <TextView
                 android:id="@+id/player_time_text"
@@ -649,8 +647,10 @@
                 android:layout_height="42dp"
                 android:layout_marginBottom="16dp"
                 android:layout_marginEnd="32dp"
-                android:background="@drawable/bg_ott_skip_capsule"
-                app:backgroundTint="@null"
+                app:cornerRadius="21dp"
+                app:strokeWidth="1.2dp"
+                app:strokeColor="#80FFFFFF"
+                app:backgroundTint="#66141D2C"
                 android:maxLines="1"
                 android:textColor="@color/white"
                 android:textSize="13sp"
@@ -820,6 +820,33 @@
                     tools:ignore="ContentDescription" />
             </LinearLayout>
 
+            <FrameLayout
+                android:id="@+id/previewFrameLayout"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/video_frame"
+                android:visibility="invisible"
+                app:layout_constraintBottom_toTopOf="@+id/bottom_player_bar"
+                app:layout_constraintDimensionRatio="16:9"
+                app:layout_constraintEnd_toEndOf="@+id/bottom_player_bar"
+                app:layout_constraintHorizontal_bias="0.0"
+                app:layout_constraintStart_toStartOf="@+id/bottom_player_bar"
+                app:layout_constraintWidth_default="percent"
+                app:layout_constraintWidth_percent="0.25"
+                tools:visibility="visible">
+
+                <ImageView
+                    android:id="@+id/previewImageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_margin="@dimen/video_frame_width"
+                    android:importantForAccessibility="no"
+                    android:scaleType="centerCrop" />
+            </FrameLayout>
+
             <LinearLayout
                 android:id="@+id/bottom_player_bar"
                 android:layout_width="match_parent"
@@ -861,33 +888,6 @@
                         app:layout_constraintBottom_toBottomOf="parent"
                         app:layout_constraintStart_toStartOf="parent"
                         tools:text="15:30" />
-
-                    <FrameLayout
-                        android:id="@+id/previewFrameLayout"
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginEnd="16dp"
-                        android:layout_marginBottom="16dp"
-                        android:background="@drawable/video_frame"
-                        android:visibility="invisible"
-                        app:layout_constraintBottom_toTopOf="@+id/exo_progress"
-                        app:layout_constraintDimensionRatio="16:9"
-                        app:layout_constraintEnd_toEndOf="parent"
-                        app:layout_constraintHorizontal_bias="0.0"
-                        app:layout_constraintStart_toStartOf="parent"
-                        app:layout_constraintWidth_default="percent"
-                        app:layout_constraintWidth_percent="0.25"
-                        tools:visibility="visible">
-
-                        <ImageView
-                            android:id="@+id/previewImageView"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:layout_margin="@dimen/video_frame_width"
-                            android:importantForAccessibility="no"
-                            android:scaleType="centerCrop" />
-                    </FrameLayout>
 
                     <com.lagradost.cloudstream3.ui.player.live.LivePreviewTimeBar
                         android:id="@id/exo_progress"
@@ -1105,10 +1105,6 @@
                 android:layout_gravity="center_vertical"
                 android:gravity="start"
                 android:visibility="gone"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintLeft_toLeftOf="parent"
-                app:layout_constraintRight_toLeftOf="@+id/centerMenuView"
-                app:layout_constraintTop_toTopOf="parent"
                 tools:alpha="1"
                 tools:visibility="visible">
 
@@ -1164,10 +1160,6 @@
                 android:layout_gravity="center_vertical"
                 android:gravity="right"
                 android:visibility="gone"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintLeft_toRightOf="@+id/centerMenuView"
-                app:layout_constraintRight_toRightOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
                 tools:alpha="1"
                 tools:ignore="RtlHardcoded"
                 tools:visibility="visible">
@@ -1217,6 +1209,31 @@
             </RelativeLayout>
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/player_episodes_button_root"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_gravity="end|center_vertical"
+            >
+            <ImageView
+                android:padding="15dp"
+                android:id="@+id/player_episodes_button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:foregroundGravity="center"
+                android:src="@drawable/ic_baseline_arrow_back_ios_24"
+                android:background="@drawable/video_tap_button_always_white"
+                app:tint="@android:color/white"
+                tools:ignore="ContentDescription" />
+            <TextView
+                android:id="@+id/player_episodes_button_text"
+                style="@style/ResultMarqueeButtonText"
+                android:layout_marginTop="5dp"
+                android:text="@string/episodes"
+                android:visibility="gone" />
+        </LinearLayout>
+
 
 
 
@@ -1254,30 +1271,6 @@
         android:foreground="@null"
         android:backgroundTint="@color/skipOpTransparent"
         tools:visibility="visible" />
-    <LinearLayout
-        android:id="@+id/player_episodes_button_root"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:layout_gravity="end|center_vertical"
-        >
-        <ImageView
-            android:padding="15dp"
-            android:id="@+id/player_episodes_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:foregroundGravity="center"
-            android:src="@drawable/ic_baseline_arrow_back_ios_24"
-            android:background="@drawable/video_tap_button_always_white"
-            app:tint="@android:color/white"
-            tools:ignore="ContentDescription" />
-        <TextView
-            android:id="@+id/player_episodes_button_text"
-            style="@style/ResultMarqueeButtonText"
-            android:layout_marginTop="5dp"
-            android:text="@string/episodes"
-            android:visibility="gone" />
-    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/player_episode_overlay"

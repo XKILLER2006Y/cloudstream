@@ -188,7 +188,23 @@ open class HomeChildItemAdapter(
         }
     }
 
+    override fun onClearView(holder: ViewHolderState<Boolean>) {
+        holder.itemView.animate().cancel()
+        holder.itemView.scaleX = 1.0f
+        holder.itemView.scaleY = 1.0f
+        holder.itemView.translationZ = 0f
+        androidx.core.view.ViewCompat.setElevation(holder.itemView, 4f)
+        super.onClearView(holder)
+    }
+
     protected fun applyBinding(holder: ViewHolderState<Boolean>, isFirstItem: Boolean) {
+        holder.itemView.animate().cancel()
+        if (!holder.itemView.hasFocus()) {
+            holder.itemView.scaleX = 1.0f
+            holder.itemView.scaleY = 1.0f
+            holder.itemView.translationZ = 0f
+            androidx.core.view.ViewCompat.setElevation(holder.itemView, 4f)
+        }
         when (val binding = holder.view) {
             is HomeResultGridBinding -> {
                 updateLayoutParms(binding.backgroundCard, setWidth, setHeight)
@@ -197,8 +213,8 @@ open class HomeChildItemAdapter(
             is HomeResultGridExpandedBinding -> {
                 updateLayoutParms(binding.backgroundCard, setWidth, setHeight)
 
-                if (isFirstItem) { // to fix tv
-                    binding.backgroundCard.nextFocusLeftId = R.id.nav_rail_view
+                if (isLayout(TV)) {
+                    binding.backgroundCard.nextFocusLeftId = if (isFirstItem) R.id.nav_rail_view else View.NO_ID
                 }
             }
         }
@@ -226,12 +242,45 @@ open class HomeChildItemAdapter(
             nextFocusDown
         )
 
-        if (position == 0 && isLayout(TV)) {
-            holder.itemView.nextFocusLeftId = R.id.navigation_search
+        if (isLayout(TV)) {
+            holder.itemView.nextFocusLeftId = if (position == 0) R.id.nav_rail_view else View.NO_ID
         }
 
-        holder.itemView.setOnFocusChangeListener { _, hasFocus ->
+        holder.itemView.setOnFocusChangeListener { view, hasFocus ->
             (holder as? HomeScrollViewHolderState)?.wasFocused = hasFocus
+            if (hasFocus) {
+                clickCallback.invoke(
+                    SearchClickCallback(
+                        SEARCH_ACTION_FOCUSED,
+                        view,
+                        position,
+                        item
+                    )
+                )
+            }
+            if (isLayout(TV)) {
+                if (hasFocus) {
+                    view.animate()
+                        .withLayer()
+                        .scaleX(1.08f)
+                        .scaleY(1.08f)
+                        .translationZ(8f)
+                        .setDuration(150)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .start()
+                    androidx.core.view.ViewCompat.setElevation(view, 16f)
+                } else {
+                    view.animate()
+                        .withLayer()
+                        .scaleX(1.0f)
+                        .scaleY(1.0f)
+                        .translationZ(0f)
+                        .setDuration(150)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .start()
+                    androidx.core.view.ViewCompat.setElevation(view, 4f)
+                }
+            }
         }
 
         holder.itemView.tag = position

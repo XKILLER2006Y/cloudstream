@@ -7,6 +7,7 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.core.view.setPadding
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
 import coil3.dispose
 import com.lagradost.cloudstream3.APIHolder.unixTimeMS
 import com.lagradost.cloudstream3.CommonActivity
@@ -186,23 +187,29 @@ class EpisodeAdapter(
                     ) {
                         when (it.action) {
                             DOWNLOAD_ACTION_DOWNLOAD -> {
-                                clickCallback.invoke(
-                                    EpisodeClickEvent(
-                                        position,
-                                        ACTION_DOWNLOAD_EPISODE,
-                                        item
+                                val pos = holder.bindingAdapterPosition
+                                if (pos != RecyclerView.NO_POSITION) {
+                                    clickCallback.invoke(
+                                        EpisodeClickEvent(
+                                            pos,
+                                            ACTION_DOWNLOAD_EPISODE,
+                                            item
+                                        )
                                     )
-                                )
+                                }
                             }
 
                             DOWNLOAD_ACTION_LONG_CLICK -> {
-                                clickCallback.invoke(
-                                    EpisodeClickEvent(
-                                        position,
-                                        ACTION_DOWNLOAD_MIRROR,
-                                        item
+                                val pos = holder.bindingAdapterPosition
+                                if (pos != RecyclerView.NO_POSITION) {
+                                    clickCallback.invoke(
+                                        EpisodeClickEvent(
+                                            pos,
+                                            ACTION_DOWNLOAD_MIRROR,
+                                            item
+                                        )
                                     )
-                                )
+                                }
                             }
 
                             else -> {
@@ -247,7 +254,9 @@ class EpisodeAdapter(
                         }
                     }
 
+                    val targetEpisodeId = item.id
                     val posterVisible = !item.poster.isNullOrBlank()
+                    episodeUpcomingIcon.tag = targetEpisodeId
                     if (posterVisible) {
                         val isUpcoming = item.airDate != null && unixTimeMS < item.airDate
                         episodePoster.loadImage(item.poster) {
@@ -256,8 +265,10 @@ class EpisodeAdapter(
                                     // If the poster has an url, but it is faulty then
                                     // we use the episodeUpcomingIcon if it is an upcoming episode
                                     main {
-                                        // Make sure it is on the main thread
-                                        episodeUpcomingIcon.isVisible = true
+                                        // Make sure it is on the main thread and still bound to this episode
+                                        if (episodeUpcomingIcon.tag == targetEpisodeId) {
+                                            episodeUpcomingIcon.isVisible = true
+                                        }
                                     }
 
                                     null // We only care about the runnable
@@ -283,17 +294,21 @@ class EpisodeAdapter(
                     episodeDescript.apply {
                         text = item.description.html()
                         isGone = text.isNullOrBlank()
+                        maxLines = 4
 
                         var isExpanded = false
                         setOnClickListener {
                             if (isLayout(TV)) {
-                                clickCallback.invoke(
-                                    EpisodeClickEvent(
-                                        position,
-                                        ACTION_SHOW_DESCRIPTION,
-                                        item
+                                val pos = holder.bindingAdapterPosition
+                                if (pos != RecyclerView.NO_POSITION) {
+                                    clickCallback.invoke(
+                                        EpisodeClickEvent(
+                                            pos,
+                                            ACTION_SHOW_DESCRIPTION,
+                                            item
+                                        )
                                     )
-                                )
+                                }
                             } else {
                                 isExpanded = !isExpanded
                                 maxLines = if (isExpanded) {
@@ -345,30 +360,39 @@ class EpisodeAdapter(
 
                     if (isLayout(EMULATOR or PHONE)) {
                         episodePoster.setOnClickListener {
-                            clickCallback.invoke(
-                                EpisodeClickEvent(
-                                    position,
-                                    ACTION_CLICK_DEFAULT,
-                                    item
+                            val pos = holder.bindingAdapterPosition
+                            if (pos != RecyclerView.NO_POSITION) {
+                                clickCallback.invoke(
+                                    EpisodeClickEvent(
+                                        pos,
+                                        ACTION_CLICK_DEFAULT,
+                                        item
+                                    )
                                 )
-                            )
+                            }
                         }
 
                         episodePoster.setOnLongClickListener {
-                            clickCallback.invoke(
-                                EpisodeClickEvent(
-                                    position,
-                                    ACTION_SHOW_TOAST,
-                                    item
+                            val pos = holder.bindingAdapterPosition
+                            if (pos != RecyclerView.NO_POSITION) {
+                                clickCallback.invoke(
+                                    EpisodeClickEvent(
+                                        pos,
+                                        ACTION_SHOW_TOAST,
+                                        item
+                                    )
                                 )
-                            )
+                            }
                             return@setOnLongClickListener true
                         }
                     }
                 }
 
                 itemView.setOnClickListener {
-                    clickCallback.invoke(EpisodeClickEvent(position, ACTION_CLICK_DEFAULT, item))
+                    val pos = holder.bindingAdapterPosition
+                    if (pos != RecyclerView.NO_POSITION) {
+                        clickCallback.invoke(EpisodeClickEvent(pos, ACTION_CLICK_DEFAULT, item))
+                    }
                 }
 
                 if (isLayout(TV)) {
@@ -378,7 +402,10 @@ class EpisodeAdapter(
                 }
 
                 itemView.setOnLongClickListener {
-                    clickCallback.invoke(EpisodeClickEvent(position, ACTION_SHOW_OPTIONS, item))
+                    val pos = holder.bindingAdapterPosition
+                    if (pos != RecyclerView.NO_POSITION) {
+                        clickCallback.invoke(EpisodeClickEvent(pos, ACTION_SHOW_OPTIONS, item))
+                    }
                     return@setOnLongClickListener true
                 }
             }
@@ -406,23 +433,29 @@ class EpisodeAdapter(
                     ) {
                         when (it.action) {
                             DOWNLOAD_ACTION_DOWNLOAD -> {
-                                clickCallback.invoke(
-                                    EpisodeClickEvent(
-                                        position,
-                                        ACTION_DOWNLOAD_EPISODE,
-                                        item
+                                val pos = holder.bindingAdapterPosition
+                                if (pos != RecyclerView.NO_POSITION) {
+                                    clickCallback.invoke(
+                                        EpisodeClickEvent(
+                                            pos,
+                                            ACTION_DOWNLOAD_EPISODE,
+                                            item
+                                        )
                                     )
-                                )
+                                }
                             }
 
                             DOWNLOAD_ACTION_LONG_CLICK -> {
-                                clickCallback.invoke(
-                                    EpisodeClickEvent(
-                                        position,
-                                        ACTION_DOWNLOAD_MIRROR,
-                                        item
+                                val pos = holder.bindingAdapterPosition
+                                if (pos != RecyclerView.NO_POSITION) {
+                                    clickCallback.invoke(
+                                        EpisodeClickEvent(
+                                            pos,
+                                            ACTION_DOWNLOAD_MIRROR,
+                                            item
+                                        )
                                     )
-                                )
+                                }
                             }
 
                             else -> {
@@ -464,13 +497,16 @@ class EpisodeAdapter(
                     }
 
                     itemView.setOnClickListener {
-                        clickCallback.invoke(
-                            EpisodeClickEvent(
-                                position,
-                                ACTION_CLICK_DEFAULT,
-                                item
+                        val pos = holder.bindingAdapterPosition
+                        if (pos != RecyclerView.NO_POSITION) {
+                            clickCallback.invoke(
+                                EpisodeClickEvent(
+                                    pos,
+                                    ACTION_CLICK_DEFAULT,
+                                    item
+                                )
                             )
-                        )
+                        }
                     }
 
                     if (isLayout(TV)) {
@@ -480,7 +516,10 @@ class EpisodeAdapter(
                     }
 
                     itemView.setOnLongClickListener {
-                        clickCallback.invoke(EpisodeClickEvent(position, ACTION_SHOW_OPTIONS, item))
+                        val pos = holder.bindingAdapterPosition
+                        if (pos != RecyclerView.NO_POSITION) {
+                            clickCallback.invoke(EpisodeClickEvent(pos, ACTION_SHOW_OPTIONS, item))
+                        }
                         return@setOnLongClickListener true
                     }
 

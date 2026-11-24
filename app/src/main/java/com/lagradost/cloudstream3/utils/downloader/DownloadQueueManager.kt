@@ -6,7 +6,7 @@ import androidx.core.content.ContextCompat
 import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeys
-import com.lagradost.cloudstream3.CloudStreamApp.Companion.removeKeys
+import com.lagradost.cloudstream3.CloudStreamApp.Companion.removeKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
 import com.lagradost.cloudstream3.MainActivity.Companion.lastError
 import com.lagradost.cloudstream3.mvvm.safe
@@ -49,6 +49,7 @@ object DownloadQueueManager {
     val queue: StateFlow<Array<DownloadQueueWrapper>> by lazy { _queue }
 
     private val hasInitializedCollector = AtomicBoolean(false)
+    private val hasRecoveredResumeQueue = AtomicBoolean(false)
     private val popLock = Any()
 
     /** Start the queue, marks all queue objects as in progress.
@@ -71,23 +72,28 @@ object DownloadQueueManager {
                 return@startQueue
             }
 
-            val resumeQueue =
-                getPreResumeIds().filterNot {
-                    VideoDownloadManager.currentDownloads.value.contains(it)
+            if (hasRecoveredResumeQueue.compareAndSet(false, true)) {
+                val activeInstanceIds = downloadInstances.value.map { it.downloadQueueWrapper.id }.toSet()
+                val preResumeIds = getPreResumeIds().filterNot { id ->
+                    VideoDownloadManager.currentDownloads.value.contains(id) || activeInstanceIds.contains(id)
                 }
-                    .mapNotNull { id ->
-                        getDownloadResumePackage(context, id)?.toWrapper()
-                            ?: getDownloadQueuePackage(context, id)
-                    }
+                val resumeQueue = preResumeIds.mapNotNull { id ->
+                    getDownloadResumePackage(context, id)?.toWrapper()
+                        ?: getDownloadQueuePackage(context, id)
+                }
 
-            val newQueue = _queue.updateAndGet { localQueue ->
-                // Add resume packages to the first part of the queue, since they may have been removed from the queue when they started
-                (resumeQueue + localQueue).distinctBy { it.id }.toTypedArray()
+                _queue.updateAndGet { localQueue ->
+                    // Add resume packages to the first part of the queue, since they may have been removed from the queue when they started
+                    (resumeQueue + localQueue).distinctBy { it.id }.toTypedArray()
+                }
+
+                // Once added to the queue they can be safely removed individually
+                preResumeIds.forEach { id ->
+                    removeKey(KEY_RESUME_IN_QUEUE, id.toString())
+                }
             }
 
-            // Once added to the queue they can be safely removed
-            removeKeys(KEY_RESUME_IN_QUEUE)
-
+            val newQueue = _queue.value
             // Make sure the download buttons display a pending status
             newQueue.forEach { obj ->
                 setQueueStatus(obj.id, VideoDownloadManager.DownloadType.IsPending)
@@ -143,14 +149,11 @@ object DownloadQueueManager {
 
     private fun reorder(downloadQueueWrapper: DownloadQueueWrapper, newPosition: Int) {
         _queue.update { localQueue ->
-            val newIndex = newPosition.coerceIn(0, localQueue.size)
             val id = downloadQueueWrapper.id
-
-            val newQueue = localQueue.filter { it.id != id }.toMutableList().apply {
-                this.add(newIndex, downloadQueueWrapper)
-            }.toTypedArray()
-
-            newQueue
+            val filtered = localQueue.filter { it.id != id }.toMutableList()
+            val newIndex = newPosition.coerceIn(0, filtered.size)
+            filtered.add(newIndex, downloadQueueWrapper)
+            filtered.toTypedArray()
         }
     }
 

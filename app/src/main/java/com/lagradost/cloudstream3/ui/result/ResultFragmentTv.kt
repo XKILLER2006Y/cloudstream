@@ -48,6 +48,7 @@ import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.getNameFull
 import com.lagradost.cloudstream3.utils.AppContextUtils.html
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.AppContextUtils.isRtl
 import com.lagradost.cloudstream3.utils.AppContextUtils.loadCache
 import com.lagradost.cloudstream3.utils.AppContextUtils.updateHasTrailers
@@ -72,9 +73,14 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
 ) {
 
     private lateinit var viewModel: ResultViewModel2
+    private val onUpdateUICallback: (Int?) -> Unit = { updateUI(it) }
 
     override fun onDestroyView() {
-        updateUIEvent -= ::updateUI
+        popupDialog?.dismissSafe(activity)
+        popupDialog = null
+        loadingDialog?.dismissSafe(activity)
+        loadingDialog = null
+        updateUIEvent -= onUpdateUICallback
         activity?.detachBackPressedCallback(this@ResultFragmentTv.toString())
         super.onDestroyView()
     }
@@ -87,7 +93,7 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
         viewModel =
             ViewModelProvider(this)[ResultViewModel2::class.java]
         viewModel.EPISODE_RANGE_SIZE = 50
-        updateUIEvent += ::updateUI
+        updateUIEvent += onUpdateUICallback
 
         return super.onCreateView(inflater, container, savedInstanceState)
     }
@@ -186,7 +192,8 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
                         it
                     ) to it
                 })
-                resultRecommendationsFilterSelection.select(apiNames.indexOf(matchAgainst))
+                val selectIdx = apiNames.indexOf(matchAgainst)
+                resultRecommendationsFilterSelection.select(if (selectIdx >= 0) selectIdx else 0)
             } ?: run {
                 resultRecommendationsFilterSelection.isVisible = false
             }
@@ -210,14 +217,16 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
         }
     }
 
+    private val reloadViewModelCallback: (Boolean) -> Unit = { reloadViewModel(it) }
+
     override fun onResume() {
         activity?.setNavigationBarColorCompat(R.attr.primaryBlackBackground)
-        afterPluginsLoadedEvent += ::reloadViewModel
+        afterPluginsLoadedEvent += reloadViewModelCallback
         super.onResume()
     }
 
     override fun onStop() {
-        afterPluginsLoadedEvent -= ::reloadViewModel
+        afterPluginsLoadedEvent -= reloadViewModelCallback
         super.onStop()
     }
 
@@ -353,6 +362,7 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
             ).forEach { (button, text) ->
 
                 button.setOnFocusChangeListener { view, hasFocus ->
+                    GlassHelper.applyTvFocusState(view, hasFocus)
                     if (!hasFocus) {
                         text.isSelected = false
                         if (view.id == R.id.result_episodes_show_button) toggleEpisodes(false)
@@ -428,8 +438,9 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
             resultRecommendationsFilterSelection.setAdapter()
 
             resultCastItems.setOnFocusChangeListener { _, hasFocus ->
-                // Always escape focus
-                if (hasFocus) binding.resultBookmarkButton.requestFocus()
+                if (hasFocus) {
+                    resultCastItems.layoutManager?.findViewByPosition(0)?.requestFocus()
+                }
             }
             //resultBack.setOnClickListener {
             //    activity?.popCurrentPage()
@@ -530,7 +541,7 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
                 focusPlayButton()
                 // Stops last button right focus if it is a movie
                 if (resume.isMovie)
-                    resultSearchButton.nextFocusRightId = R.id.result_search_Button
+                    resultSearchButton.nextFocusRightId = View.NO_ID
 
                 resultResumeSeriesText.text =
                     when {
@@ -714,31 +725,40 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
                     } else resultPlayMovieButton.requestFocus()
 
                     // Stops last button right focus
-                    resultSearchButton.nextFocusRightId = R.id.result_search_Button
+                    resultSearchButton.nextFocusRightId = View.NO_ID
                 }
             }
         }
 
         observeNullable(viewModel.selectPopup) { popup ->
             if (popup == null) {
+                popupDialog?.setOnDismissListener(null)
                 popupDialog?.dismissSafe(activity)
                 popupDialog = null
                 return@observeNullable
             }
 
+            popupDialog?.setOnDismissListener(null)
             popupDialog?.dismissSafe(activity)
 
             popupDialog = activity?.let { act ->
                 val options = popup.getOptions(act)
                 val title = popup.getTitle(act)
+                var handled = false
 
                 act.showBottomDialogInstant(
                     options, title, {
-                        popupDialog = null
-                        popup.callback(null)
+                        if (!handled) {
+                            handled = true
+                            popupDialog = null
+                            popup.callback(null)
+                        }
                     }, {
-                        popupDialog = null
-                        popup.callback(it)
+                        if (!handled) {
+                            handled = true
+                            popupDialog = null
+                            popup.callback(it)
+                        }
                     }
                 )
             }
@@ -746,11 +766,13 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
 
         observeNullable(viewModel.loadedLinks) { load ->
             if (load == null) {
+                loadingDialog?.setOnDismissListener(null)
                 loadingDialog?.dismissSafe(activity)
                 loadingDialog = null
                 return@observeNullable
             }
             if (loadingDialog?.isShowing != true) {
+                loadingDialog?.setOnDismissListener(null)
                 loadingDialog?.dismissSafe(activity)
                 loadingDialog = null
             }

@@ -15,6 +15,7 @@ import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.actions.temp.BiglyBTPackage
 import com.lagradost.cloudstream3.actions.temp.CopyClipboardAction
 import com.lagradost.cloudstream3.actions.temp.JustPlayerPackage
+import com.lagradost.cloudstream3.actions.temp.KodiPackage
 import com.lagradost.cloudstream3.actions.temp.LibreTorrentPackage
 import com.lagradost.cloudstream3.actions.temp.MpvExPackage
 import com.lagradost.cloudstream3.actions.temp.MpvKtPackage
@@ -25,6 +26,7 @@ import com.lagradost.cloudstream3.actions.temp.MpvYTDLPackage
 import com.lagradost.cloudstream3.actions.temp.MxPlayerPackage
 import com.lagradost.cloudstream3.actions.temp.MxPlayerProPackage
 import com.lagradost.cloudstream3.actions.temp.NextPlayerPackage
+import com.lagradost.cloudstream3.actions.temp.NovaPlayer
 import com.lagradost.cloudstream3.actions.temp.OnlyPlayer
 import com.lagradost.cloudstream3.actions.temp.PlayInBrowserAction
 import com.lagradost.cloudstream3.actions.temp.PlayMirrorAction
@@ -61,6 +63,8 @@ object VideoClickActionHolder {
         RexPlayerPackage(),
         NextPlayerPackage(),
         JustPlayerPackage(),
+        KodiPackage(),
+        NovaPlayer(),
         FcastAction(),
         LibreTorrentPackage(),
         BiglyBTPackage(),
@@ -126,19 +130,10 @@ abstract class VideoClickAction {
     /** Even if VideoClickAction should not run any UI code, startActivity requires it,
      * this is a wrapper for runOnUiThread in a suspended safe context that bubble up exceptions  */
     @Throws
-    suspend fun <T> uiThread(callable : Callable<T>) : T? {
-        val future = FutureTask{
-            try {
-                Result.success(callable.call())
-            } catch (t : Throwable) {
-                Result.failure(t)
-            }
+    suspend fun <T> uiThread(callable: Callable<T>): T? {
+        return withContext(Dispatchers.Main) {
+            callable.call()
         }
-        CommonActivity.activity?.runOnUiThread(future) ?: throw ErrorLoadingException("No UI Activity, this should never happened")
-        val result = withContext(Dispatchers.IO) {
-            return@withContext future.get()
-        }
-        return result.getOrThrow()
     }
 
     /** Internally uses activityResultLauncher,
@@ -203,6 +198,8 @@ abstract class VideoClickAction {
             CommonActivity.showToast(error.message, Toast.LENGTH_LONG)
         } catch (_: ActivityNotFoundException) {
             CommonActivity.showToast(R.string.app_not_found_error, Toast.LENGTH_LONG)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
         } catch (t : Throwable) {
             logError(t)
             CommonActivity.showToast(t.toString(), Toast.LENGTH_LONG)

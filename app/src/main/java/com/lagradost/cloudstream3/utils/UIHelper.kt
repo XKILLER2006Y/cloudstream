@@ -198,11 +198,14 @@ object UIHelper {
         }
 
         // Get total height of all item dividers.
-        val totalDividersHeight: Int = listView.dividerHeight *
-                (numberOfItems - 1)
+        val totalDividersHeight: Int = if (numberOfItems > 1) {
+            listView.dividerHeight * (numberOfItems - 1)
+        } else {
+            0
+        }
 
         // Set list height.
-        val params: ViewGroup.LayoutParams = listView.layoutParams
+        val params: ViewGroup.LayoutParams = listView.layoutParams ?: return
         params.height = totalItemsHeight + totalDividersHeight
         listView.layoutParams = params
         listView.requestLayout()
@@ -249,16 +252,16 @@ object UIHelper {
     ) {
         val tag = "NavComponent"
         if (this is FragmentActivity) {
-            try {
-                runOnUiThread {
+            runOnUiThread {
+                try {
                     // Navigate using navigation ID
                     val navHostFragment =
                         supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as? NavHostFragment
                     Log.i(tag, "Navigating to fragment: $navigationId")
                     navHostFragment?.navController?.navigate(navigationId, args, navOptions, navigatorExtras)
+                } catch (t: Throwable) {
+                    logError(t)
                 }
-            } catch (t: Throwable) {
-                logError(t)
             }
         }
     }
@@ -289,23 +292,26 @@ object UIHelper {
             if (fromBackPressedCallback != null) {
                 disableBackPressedCallback(fromBackPressedCallback)
             }
-            if (!supportFragmentManager.isStateSaved) {
-                // Get the top fragment from the back stack
-                Log.d("popFragment", "Destroying Fragment")
-                // If the state is not saved, it's safe to perform the back press action.
-                onBackPressedDispatcher.onBackPressed()
-            } else {
-                // If the state is saved, retry the back press action after a slight delay.
-                // This gives the FragmentManager time to complete any ongoing state-saving
-                // operations or transactions, ensuring that we do not encounter an IllegalStateException.
-                delay(100)
+            try {
                 if (!supportFragmentManager.isStateSaved) {
-                    Log.d("popFragment", "Destroying after delay")
+                    // Get the top fragment from the back stack
+                    Log.d("popFragment", "Destroying Fragment")
+                    // If the state is not saved, it's safe to perform the back press action.
                     onBackPressedDispatcher.onBackPressed()
+                } else {
+                    // If the state is saved, retry the back press action after a slight delay.
+                    // This gives the FragmentManager time to complete any ongoing state-saving
+                    // operations or transactions, ensuring that we do not encounter an IllegalStateException.
+                    delay(100)
+                    if (!supportFragmentManager.isStateSaved) {
+                        Log.d("popFragment", "Destroying after delay")
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                 }
-            }
-            if (fromBackPressedCallback != null) {
-                enableBackPressedCallback(fromBackPressedCallback)
+            } finally {
+                if (fromBackPressedCallback != null) {
+                    enableBackPressedCallback(fromBackPressedCallback)
+                }
             }
         }
     }
@@ -331,17 +337,28 @@ object UIHelper {
         return Color.argb(alpha, color.red, color.green, color.blue)
     }
 
-    var createPaletteAsyncCache: MutableMap<String, Palette> = java.util.concurrent.ConcurrentHashMap<String, Palette>()
+    val createPaletteAsyncCache = androidx.collection.LruCache<String, Palette>(100)
     fun createPaletteAsync(url: String, bitmap: Bitmap, callback: (Palette) -> Unit) {
         createPaletteAsyncCache[url]?.let { palette ->
             callback.invoke(palette)
             return
         }
-        Palette.from(bitmap).generate { paletteNull ->
-            paletteNull?.let { palette ->
-                createPaletteAsyncCache[url] = palette
-                callback(palette)
+        try {
+            val safeBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE) {
+                bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                bitmap
             }
+            if (safeBitmap == null || safeBitmap.isRecycled) return
+
+            Palette.from(safeBitmap).generate { paletteNull ->
+                paletteNull?.let { palette ->
+                    createPaletteAsyncCache.put(url, palette)
+                    callback(palette)
+                }
+            }
+        } catch (_: Throwable) {
+            // Defensive guard against hardware bitmap errors and OEM palette exceptions
         }
     }
 
@@ -588,14 +605,20 @@ object UIHelper {
     }
 
     fun Dialog?.dismissSafe(activity: Activity?) {
-        if (this?.isShowing == true && activity?.isFinishing == false) {
-            this.dismiss()
+        try {
+            if (this?.isShowing == true && activity?.isFinishing == false && activity?.isDestroyed == false) {
+                this.dismiss()
+            }
+        } catch (_: Exception) {
         }
     }
 
     fun Dialog?.dismissSafe() {
-        if (this?.isShowing == true && activity?.isFinishing != true) {
-            this.dismiss()
+        try {
+            if (this?.isShowing == true && activity?.isFinishing != true && activity?.isDestroyed != true) {
+                this.dismiss()
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -607,19 +630,20 @@ object UIHelper {
      *
      * @param tintColor (@ColorInt Int) Sets custom progress bar tint color.
      */
-    fun MaterialButton.showProgress(@ColorInt tintColor: Int = this.iconTint.defaultColor) =
+    fun MaterialButton.showProgress(@ColorInt tintColor: Int? = null) =
         // Use runOnMainThreadNative to allow process on io threads, to make the code a bit cleaner
         runOnMainThreadNative {
             // No need to set it again, as then it will reset the animation
             if(this.icon is IndeterminateDrawable<*>) {
                 return@runOnMainThreadNative
             }
+            val resolvedTint = tintColor ?: this.iconTint?.defaultColor ?: this.currentTextColor
             val spec = CircularProgressIndicatorSpec(
                 context, null, 0,
                 com.google.android.material.R.style.Widget_Material3_CircularProgressIndicator_ExtraSmall
             )
 
-            spec.indicatorColors = intArrayOf(tintColor)
+            spec.indicatorColors = intArrayOf(resolvedTint)
 
             val progressIndicatorDrawable =
                 IndeterminateDrawable.createCircularDrawable(context, spec)
@@ -632,7 +656,10 @@ object UIHelper {
 
     fun MaterialButton.hideProgress() =
         runOnMainThreadNative {
-            this.text = this.getTag(R.id.text1) as? String
+            (this.getTag(R.id.text1) as? CharSequence)?.let { savedText ->
+                this.text = savedText
+                this.setTag(R.id.text1, null)
+            }
             this.icon = null
         }
 

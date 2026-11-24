@@ -29,6 +29,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipDrawable
+import com.lagradost.cloudstream3.APIHolder.apis
 import com.lagradost.cloudstream3.APIHolder.getApiFromNameNull
 import com.lagradost.cloudstream3.AllLanguagesName
 import com.lagradost.cloudstream3.AnimeSearchResponse
@@ -86,6 +87,11 @@ import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
 import com.lagradost.cloudstream3.network.GhostScanner
 import com.lagradost.cloudstream3.utils.ProviderHealthHelper
 import com.lagradost.cloudstream3.utils.UIHelper.hideKeyboard
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
 
@@ -117,6 +123,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
     private val searchViewModel: SearchViewModel by activityViewModels()
     private var bottomSheetDialog: BottomSheetDialog? = null
+    private var currentSearchSortJob: Job? = null
 
     private val speechRecognizerLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -146,6 +153,8 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
     }
 
     override fun onDestroyView() {
+        currentSearchSortJob?.cancel()
+        currentSearchSortJob = null
         hideKeyboard()
         activity?.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
@@ -155,15 +164,23 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         super.onDestroyView()
     }
 
+    override fun onDestroy() {
+        bottomSheetDialog?.dismissSafe(activity)
+        bottomSheetDialog = null
+        super.onDestroy()
+    }
+
+    private val reloadReposCallback: (Boolean) -> Unit = { reloadRepos(it) }
+
     override fun onResume() {
         super.onResume()
         searchViewModel.clearSuggestions()
-        afterPluginsLoadedEvent += ::reloadRepos
+        afterPluginsLoadedEvent += reloadReposCallback
     }
 
     override fun onStop() {
         super.onStop()
-        afterPluginsLoadedEvent -= ::reloadRepos
+        afterPluginsLoadedEvent -= reloadReposCallback
     }
 
     internal fun focusSearchInput() {
@@ -202,19 +219,39 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             else -> R.id.search_autofit_results
         }
 
+        val hasProviderChips = binding.providerChipsScroll.isVisible && binding.providerChipsGroup.childCount > 0
+        val firstProviderChip = if (hasProviderChips) binding.providerChipsGroup.getChildAt(0) else null
+
         val chipGroup = binding.tvtypesChipsScroll.tvtypesChips
-        chipGroup.root.nextFocusDownId = targetDownId
         val pairList = HomeFragment.getPairList(chipGroup)
         val firstVisibleChip = pairList.firstOrNull { it.first?.isVisible == true }?.first
 
+        val nextDownFromTypeChips = if (hasProviderChips && firstProviderChip != null) firstProviderChip.id else targetDownId
+
+        chipGroup.root.nextFocusDownId = nextDownFromTypeChips
         for ((button, _) in pairList) {
-            button?.nextFocusDownId = targetDownId
+            button?.nextFocusDownId = nextDownFromTypeChips
             button?.nextFocusUpId = R.id.main_search
         }
         firstVisibleChip?.nextFocusLeftId = R.id.navigation_search
 
+        if (hasProviderChips) {
+            for (i in 0 until binding.providerChipsGroup.childCount) {
+                val pChip = binding.providerChipsGroup.getChildAt(i)
+                pChip.nextFocusUpId = firstVisibleChip?.id ?: R.id.tvtypes_chips_scroll
+                pChip.nextFocusDownId = targetDownId
+                if (i == 0) pChip.nextFocusLeftId = R.id.navigation_search
+            }
+        }
+
+        val targetUpId = if (hasProviderChips && firstProviderChip != null) firstProviderChip.id else if (firstVisibleChip != null) firstVisibleChip.id else R.id.main_search
+        binding.searchHistoryRecycler.nextFocusUpId = targetUpId
+        binding.searchSuggestionsRecycler.nextFocusUpId = targetUpId
+        binding.searchMasterRecycler.nextFocusUpId = targetUpId
+        binding.searchAutofitResults.nextFocusUpId = targetUpId
+
         val chipsVisible = binding.tvtypesChipsScroll.root.isVisible
-        val searchDownTarget = if (chipsVisible && firstVisibleChip != null) firstVisibleChip.id else targetDownId
+        val searchDownTarget = if (chipsVisible && firstVisibleChip != null) firstVisibleChip.id else if (hasProviderChips && firstProviderChip != null) firstProviderChip.id else targetDownId
 
         binding.mainSearch.nextFocusDownId = searchDownTarget
         binding.searchFilter.nextFocusDownId = searchDownTarget
@@ -250,7 +287,8 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
             val settings = ctx.getApiSettings()
 
-            val notFilteredBySelectedTypes = selectedApis.filter { name ->
+            val candidateApis = if (selectedApis.isEmpty()) apis.map { it.name }.toSet() else selectedApis
+            val notFilteredBySelectedTypes = candidateApis.filter { name ->
                 settings.contains(name)
             }.map { name ->
                 name to getApiFromNameNull(name)?.supportedTypes
@@ -281,7 +319,9 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
         val sortedApis = GhostScanner.sortApis(validAPIs)
         for (api in sortedApis) {
-            val chip = Chip(ctx)
+            val chip = Chip(ctx).apply {
+                id = View.generateViewId()
+            }
             val chipDrawable = ChipDrawable.createFromAttributes(
                 ctx,
                 null,
@@ -289,12 +329,24 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                 R.style.ChipFilled
             )
             chip.setChipDrawable(chipDrawable)
+            chip.tag = api.name
             val healthBadge = ProviderHealthHelper.getDetailedHealthBadge(api.name)
             chip.text = if (healthBadge.isNotBlank()) "${api.name} $healthBadge" else api.name
             chip.isCheckable = true
             chip.isFocusable = true
+            chip.isFocusableInTouchMode = isLayout(TV)
             chip.isClickable = true
             chip.isChecked = selectedApis.isEmpty() || selectedApis.contains(api.name)
+            if (isLayout(TV)) {
+                chip.setOnFocusChangeListener { v, hasFocus ->
+                    if (hasFocus) {
+                        v.animate().withLayer().scaleX(1.08f).scaleY(1.08f).translationZ(6f).setDuration(120).start()
+                        binding.providerChipsScroll.smoothScrollTo(v.left - 50, 0)
+                    } else {
+                        v.animate().withLayer().scaleX(1.0f).scaleY(1.0f).translationZ(0f).setDuration(120).start()
+                    }
+                }
+            }
 
             chip.setOnClickListener {
                 if (selectedApis.isEmpty()) {
@@ -329,13 +381,23 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
             chipGroup.addView(chip)
         }
+
+        ProviderHealthHelper.probeViewportProviders(validAPIs.take(6)) {
+            val group = binding?.providerChipsGroup ?: return@probeViewportProviders
+            for (i in 0 until group.childCount) {
+                val c = group.getChildAt(i) as? Chip ?: continue
+                val name = (c.tag as? String) ?: continue
+                val badge = ProviderHealthHelper.getDetailedHealthBadge(name)
+                c.text = if (badge.isNotBlank()) "$name $badge" else name
+            }
+        }
     }
 
     private fun updateProviderChipsState(validAPIs: List<MainAPI>) {
         val chipGroup = binding?.providerChipsGroup ?: return
         for (i in 0 until chipGroup.childCount) {
             val chip = chipGroup.getChildAt(i) as? Chip ?: continue
-            val apiName = chip.text?.toString() ?: continue
+            val apiName = (chip.tag as? String) ?: chip.text?.toString()?.split(" ")?.firstOrNull() ?: continue
             chip.isChecked = selectedApis.isEmpty() || selectedApis.contains(apiName)
         }
     }
@@ -345,7 +407,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
     private fun reloadRepos(success: Boolean = false) = main {
         searchViewModel.reloadRepos()
-        context?.filterProviderByPreferredMedia()?.let { validAPIs ->
+        context?.filterProviderByPreferredMedia(hasHomePageIsRequired = false)?.let { validAPIs ->
             bindChips(
                 binding?.tvtypesChipsScroll?.tvtypesChips,
                 selectedSearchTypes,
@@ -425,7 +487,13 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         val searchExitIcon =
             binding.mainSearch.findViewById<ImageView>(androidx.appcompat.R.id.search_close_btn)
 
-        selectedApis = DataStoreHelper.searchPreferenceProviders.toMutableSet()
+        val allValid = context?.filterProviderByPreferredMedia(hasHomePageIsRequired = false)?.map { it.name }?.toSet().orEmpty()
+        val saved = DataStoreHelper.searchPreferenceProviders.toMutableSet()
+        selectedApis = if (saved.isEmpty() || saved.containsAll(allValid)) {
+            mutableSetOf()
+        } else {
+            saved
+        }
         updateFilterBadge()
 
         binding.searchFilter.setOnClickListener { searchView ->
@@ -433,7 +501,9 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                 val validAPIs = ctx.filterProviderByPreferredMedia(hasHomePageIsRequired = false)
                 var currentValidApis = listOf<MainAPI>()
                 val currentSelectedApis = if (selectedApis.isEmpty()) validAPIs.map { it.name }
-                    .toMutableSet() else selectedApis
+                    .toMutableSet() else selectedApis.toMutableSet()
+                val pendingSearchTypes = selectedSearchTypes.toMutableList()
+                var applied = false
 
                 val builder =
                     BottomSheetDialog(ctx)
@@ -478,8 +548,6 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                     }
 
                     fun updateList(types: List<TvType>) {
-                        DataStoreHelper.searchPreferenceTags = types
-
                         arrayAdapter.clear()
                         currentValidApis = validAPIs.filter { api ->
                             api.supportedTypes.any {
@@ -507,39 +575,42 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                         selectedSearchTypes,
                         validAPIs.flatMap { api -> api.supportedTypes }.distinct()
                     ) { list ->
+                        pendingSearchTypes.clear()
+                        pendingSearchTypes.addAll(list)
                         updateList(list)
-
-                        // refresh selected chips in main chips
-                        if (selectedSearchTypes.toSet() != list.toSet()) {
-                            selectedSearchTypes.clear()
-                            selectedSearchTypes.addAll(list)
-                            updateChips(
-                                binding.tvtypesChipsScroll.tvtypesChips,
-                                selectedSearchTypes
-                            )
-
-                        }
-                    }
-
-
-                    cancelBtt?.setOnClickListener {
-                        dialog.dismissSafe()
                     }
 
                     cancelBtt?.setOnClickListener {
+                        applied = false
                         dialog.dismissSafe()
                     }
 
                     applyBtt?.setOnClickListener {
-                        //if (currentApiName != selectedApiName) {
-                        //    currentApiName?.let(callback)
-                        //}
+                        applied = true
                         dialog.dismissSafe()
                     }
 
                     dialog.setOnDismissListener {
-                        DataStoreHelper.searchPreferenceProviders = currentSelectedApis.toList()
-                        selectedApis = currentSelectedApis
+                        if (!applied) return@setOnDismissListener
+
+                        val allValidNames = validAPIs.map { it.name }.toSet()
+                        selectedApis = if (currentSelectedApis.isEmpty() || currentSelectedApis.containsAll(allValidNames)) {
+                            mutableSetOf()
+                        } else {
+                            currentSelectedApis.toMutableSet()
+                        }
+                        DataStoreHelper.searchPreferenceProviders = selectedApis.toList()
+
+                        if (selectedSearchTypes.toSet() != pendingSearchTypes.toSet()) {
+                            selectedSearchTypes.clear()
+                            selectedSearchTypes.addAll(pendingSearchTypes)
+                            DataStoreHelper.searchPreferenceTags = pendingSearchTypes.toList()
+                            updateChips(
+                                binding.tvtypesChipsScroll.tvtypesChips,
+                                selectedSearchTypes
+                            )
+                        }
+
                         updateFilterBadge()
                         ctx.filterProviderByPreferredMedia(hasHomePageIsRequired = false).let { valid ->
                             updateProviderChipsState(valid)
@@ -550,7 +621,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                             search(binding.mainSearch.query.toString())
                         }
                     }
-                    updateList(selectedSearchTypes.toList())
+                    updateList(pendingSearchTypes.toList())
                 }
             }
         }
@@ -619,14 +690,13 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                 is Resource.Success -> {
                     it.value.let { data ->
                         val list = data.list
+                        val adapter = binding.searchAutofitResults.adapter as? SearchAdapter
                         if (list.isNotEmpty()) {
                             val isHorizontal = data.isHorizontalImages
                             binding.searchAutofitResults.spanCount = view?.context?.getSpanCount(isHorizontal) ?: currentSpan
-                            (binding.searchAutofitResults.adapter as? SearchAdapter)?.apply {
-                                this.isHorizontal = isHorizontal
-                                submitList(list)
-                            }
+                            adapter?.isHorizontal = isHorizontal
                         }
+                        adapter?.submitList(list)
                     }
                     searchExitIcon?.alpha = 1f
                     binding.searchLoadingBar.alpha = 0f
@@ -645,39 +715,35 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             }
         }
 
-        val listLock = ReentrantLock()
         observe(searchViewModel.currentSearch) { list ->
-            try {
-                // https://stackoverflow.com/questions/6866238/concurrent-modification-exception-adding-to-an-arraylist
-                listLock.lock()
+            val listSnapshot = list.toList()
+            currentSearchSortJob?.cancel()
+            currentSearchSortJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Default) {
+                try {
+                    val pinnedOrder = DataStoreHelper.pinnedProviders.reversedArray()
 
-                val pinnedOrder = DataStoreHelper.pinnedProviders.reversedArray()
+                    val sortedList = listSnapshot.sortedWith(compareBy<Pair<String, ExpandableSearchList>> { (providerName, _) ->
+                        val index = pinnedOrder.indexOf(providerName)
+                        if (index == -1) Int.MAX_VALUE else index
+                    }.thenBy { (providerName, _) ->
+                        when (ProviderHealthHelper.getHealth(providerName)) {
+                            ProviderHealthHelper.HealthStatus.ONLINE -> 0
+                            ProviderHealthHelper.HealthStatus.UNKNOWN -> 1
+                            ProviderHealthHelper.HealthStatus.DEGRADED -> 2
+                            ProviderHealthHelper.HealthStatus.OFFLINE -> 3
+                        }
+                    }.thenBy { (providerName, _) ->
+                        GhostScanner.getHealth(providerName)?.latencyMs ?: Long.MAX_VALUE
+                    })
 
-                val sortedList = list.toList().sortedWith(compareBy<Pair<String, ExpandableSearchList>> { (providerName, _) ->
-                    val index = pinnedOrder.indexOf(providerName)
-                    if (index == -1) Int.MAX_VALUE else index
-                }.thenBy { (providerName, _) ->
-                    when (ProviderHealthHelper.getHealth(providerName)) {
-                        ProviderHealthHelper.HealthStatus.ONLINE -> 0
-                        ProviderHealthHelper.HealthStatus.UNKNOWN -> 1
-                        ProviderHealthHelper.HealthStatus.DEGRADED -> 2
-                        ProviderHealthHelper.HealthStatus.OFFLINE -> 3
-                    }
-                }.thenBy { (providerName, _) ->
-                    GhostScanner.getHealth(providerName)?.latencyMs ?: Long.MAX_VALUE
-                })
-
-                (binding.searchMasterRecycler.adapter as? ParentItemAdapter)?.apply {
+                    val currentContext = context
                     val newItems = sortedList.map { (providerName, providerData) ->
                         val dataList = providerData.list
                         val dataListFiltered =
-                            context?.filterSearchResultByFilmQuality(dataList) ?: dataList
-
-                        val healthBadge = ProviderHealthHelper.getDetailedHealthBadge(providerName)
-                        val displayName = if (healthBadge.isNotBlank()) "$providerName  $healthBadge" else providerName
+                            currentContext?.filterSearchResultByFilmQuality(dataList) ?: dataList
 
                         val homePageList = HomePageList(
-                            displayName,
+                            providerName,
                             dataListFiltered,
                             isHorizontalImages = providerData.isHorizontalImages
                         )
@@ -689,50 +755,55 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                         )
                     }
 
-                    submitList(newItems)
-                    
-                    val firstNonEmptyIndex = newItems.indexOfFirst { it.list.list.isNotEmpty() }
-                    if (firstNonEmptyIndex != -1 && pinnedOrder.isNotEmpty() && !hasGuidedFocusToResults) {
-                        val currentFocus = activity?.currentFocus
-                        val isBrowsingResults = isChildOf(currentFocus, binding.searchMasterRecycler)
+                    withContext(Dispatchers.Main) {
+                        if (!isAdded || _binding == null) return@withContext
+                        (binding.searchMasterRecycler.adapter as? ParentItemAdapter)?.apply {
+                            submitList(newItems)
 
-                        if (!isBrowsingResults) {
-                            hasGuidedFocusToResults = true
-                            val masterRecycler = binding.searchMasterRecycler
+                            val firstNonEmptyIndex = newItems.indexOfFirst { it.list.list.isNotEmpty() }
+                            if (firstNonEmptyIndex != -1 && pinnedOrder.isNotEmpty() && !hasGuidedFocusToResults) {
+                                val currentFocus = activity?.currentFocus
+                                val isBrowsingResults = isChildOf(currentFocus, binding.searchMasterRecycler)
 
-                            masterRecycler.post {
-                                try {
-                                    masterRecycler.scrollToPosition(firstNonEmptyIndex)
+                                if (!isBrowsingResults) {
+                                    hasGuidedFocusToResults = true
+                                    val masterRecycler = binding.searchMasterRecycler
 
                                     masterRecycler.post {
-                                        val parentVH = masterRecycler.findViewHolderForAdapterPosition(firstNonEmptyIndex)
-                                        val parentView = parentVH?.itemView
-                                            ?: masterRecycler.layoutManager?.findViewByPosition(firstNonEmptyIndex)
+                                        try {
+                                            masterRecycler.scrollToPosition(firstNonEmptyIndex)
 
-                                        val childRecycler = parentView
-                                            ?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.home_child_recyclerview)
+                                            masterRecycler.post {
+                                                val parentVH = masterRecycler.findViewHolderForAdapterPosition(firstNonEmptyIndex)
+                                                val parentView = parentVH?.itemView
+                                                    ?: masterRecycler.layoutManager?.findViewByPosition(firstNonEmptyIndex)
 
-                                        childRecycler?.post {
-                                            val firstChild =
-                                                childRecycler.layoutManager?.findViewByPosition(0)
-                                                    ?: childRecycler.findViewHolderForAdapterPosition(0)?.itemView
+                                                val childRecycler = parentView
+                                                    ?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.home_child_recyclerview)
 
-                                            firstChild?.let { view ->
-                                                view.isFocusableInTouchMode = true
-                                                view.requestFocus()
+                                                childRecycler?.post {
+                                                    val firstChild =
+                                                        childRecycler.layoutManager?.findViewByPosition(0)
+                                                            ?: childRecycler.findViewHolderForAdapterPosition(0)?.itemView
+
+                                                    firstChild?.let { view ->
+                                                        view.isFocusableInTouchMode = true
+                                                        view.requestFocus()
+                                                    }
+                                                }
                                             }
+                                        } catch (_: Throwable) {
                                         }
                                     }
-                                } catch (_: Throwable) {
                                 }
                             }
                         }
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logError(e)
                 }
-            } catch (e: Exception) {
-                logError(e)
-            } finally {
-                listLock.unlock()
             }
         }
 
@@ -877,11 +948,14 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         }
 
         observe(searchViewModel.currentHistory) { list ->
-            (binding.searchHistoryRecycler.adapter as? SearchHistoryAdaptor?)?.submitList(list)
+            (binding.searchHistoryRecycler.adapter as? SearchHistoryAdaptor?)?.submitList(list) {
+                updateFocusTargets()
+            }
              // Scroll to top to show newest items (list is sorted by newest first)
             if (list.isNotEmpty()) {
                 binding.searchHistoryRecycler.scrollToPosition(0)
             }
+            updateFocusTargets()
         }
 
         // Observe search suggestions

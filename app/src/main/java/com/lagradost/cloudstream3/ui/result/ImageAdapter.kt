@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.ui.result
 
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import com.lagradost.cloudstream3.databinding.ResultMiniImageBinding
 import com.lagradost.cloudstream3.ui.BaseDiffCallback
@@ -46,12 +47,8 @@ class ImageAdapter(
 
         binding.root.apply {
             loadImage(item)
-            if (nextFocusDown != null) {
-                this.nextFocusDownId = nextFocusDown
-            }
-            if (nextFocusUp != null) {
-                this.nextFocusUpId = nextFocusUp
-            }
+            this.nextFocusDownId = nextFocusDown ?: View.NO_ID
+            this.nextFocusUpId = nextFocusUp ?: View.NO_ID
             if (clickCallback != null) {
                 if (isLayout(TV)) {
                     isClickable = true
@@ -65,6 +62,15 @@ class ImageAdapter(
                 setOnLongClickListener {
                     clickCallback.invoke(IMAGE_LONG_CLICK)
                     return@setOnLongClickListener true
+                }
+            } else {
+                setOnClickListener(null)
+                setOnLongClickListener(null)
+                isClickable = false
+                isLongClickable = false
+                if (isLayout(TV)) {
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                 }
             }
         }

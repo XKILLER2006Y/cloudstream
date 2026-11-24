@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Resources
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.util.DisplayMetrics
 import android.util.TypedValue
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableStateOf
 import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.CaptionStyleCompat
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.google.android.gms.cast.TextTrackStyle.EDGE_TYPE_DEPRESSED
 import com.google.android.gms.cast.TextTrackStyle.EDGE_TYPE_DROP_SHADOW
@@ -64,19 +66,32 @@ class ChromecastSubtitlesFragment : BaseFragment<ChromecastSubtitleSettingsBindi
     companion object {
         val applyStyleEvent = Event<SaveChromeCaptionStyle>()
 
-        //fun Context.fromSaveToStyle(data: SaveChromeCaptionStyle): CaptionStyleCompat {
-        //    return CaptionStyleCompat(
-        //        data.foregroundColor,
-        //        data.backgroundColor,
-        //        data.windowColor,
-        //        data.edgeType,
-        //        data.edgeColor,
-        //        if (typeface == null) Typeface.SANS_SERIF else ResourcesCompat.getFont(
-        //            this,
-        //            typeface
-        //        )
-        //    )
-        //}
+        @OptIn(UnstableApi::class)
+        fun fromSaveToStyle(data: SaveChromeCaptionStyle): CaptionStyleCompat {
+            val edgeType = when (data.edgeType) {
+                EDGE_TYPE_NONE -> CaptionStyleCompat.EDGE_TYPE_NONE
+                EDGE_TYPE_OUTLINE -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+                EDGE_TYPE_DROP_SHADOW -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+                EDGE_TYPE_RAISED -> CaptionStyleCompat.EDGE_TYPE_RAISED
+                EDGE_TYPE_DEPRESSED -> CaptionStyleCompat.EDGE_TYPE_DEPRESSED
+                else -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+            }
+            val typeface = when (data.fontFamily) {
+                "Droid Sans" -> Typeface.SANS_SERIF
+                "Droid Sans Mono", "Cutive Mono" -> Typeface.MONOSPACE
+                "Droid Serif Regular" -> Typeface.SERIF
+                null -> Typeface.DEFAULT
+                else -> Typeface.create(data.fontFamily, Typeface.NORMAL)
+            }
+            return CaptionStyleCompat(
+                data.foregroundColor,
+                data.backgroundColor,
+                data.windowColor,
+                edgeType,
+                data.edgeColor,
+                typeface
+            )
+        }
 
         fun push(activity: Activity?, hide: Boolean = true) {
             activity.navigate(R.id.global_to_navigation_chrome_subtitles, Bundle().apply {
@@ -153,17 +168,20 @@ class ChromecastSubtitlesFragment : BaseFragment<ChromecastSubtitleSettingsBindi
         updateState()
     }
 
+    @OptIn(UnstableApi::class)
     private fun updateState() {
-        //subtitle_text?.setStyle(fromSaveToStyle(state))
+        val currentBinding = binding ?: return
+        currentBinding.subtitleText.setStyle(fromSaveToStyle(state))
+        setSubtitleCues(currentBinding)
     }
 
     private lateinit var state: SaveChromeCaptionStyle
     private var hide: Boolean = true
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onDestroyView() {
         onColorSelectedEvent -= ::onColorSelected
         onDialogDismissedEvent -= ::onDialogDismissed
+        super.onDestroyView()
     }
 
     override fun fixLayout(view: View) {
@@ -292,13 +310,13 @@ class ChromecastSubtitlesFragment : BaseFragment<ChromecastSubtitleSettingsBindi
                 dismissCallback
             ) { index ->
                 state = state.copy(fontScale = fontSizes.map { it.first }[index])
-                //textView.context.updateState() // font size not changed
+                updateState()
             }
         }
 
         binding.subsFontSize.setOnLongClickListener { _ ->
             state = state.copy(fontScale = defaultChromeCastSubtitleState.fontScale)
-            //textView.context.updateState() // font size not changed
+            updateState()
             showToast(R.string.subs_default_reset_toast, Toast.LENGTH_SHORT)
             return@setOnLongClickListener true
         }
@@ -356,7 +374,7 @@ class ChromecastSubtitlesFragment : BaseFragment<ChromecastSubtitleSettingsBindi
                 listOf(
                     Cue.Builder()
                         .setTextSize(
-                            getPixels(TypedValue.COMPLEX_UNIT_SP, 25.0f).toFloat(),
+                            getPixels(TypedValue.COMPLEX_UNIT_SP, 25.0f * state.fontScale).toFloat(),
                             Cue.TEXT_SIZE_TYPE_ABSOLUTE
                         )
                         .setText(context.getString(R.string.subtitles_example_text))

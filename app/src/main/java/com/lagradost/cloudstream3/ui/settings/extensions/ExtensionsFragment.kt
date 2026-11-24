@@ -59,14 +59,18 @@ class ExtensionsFragment : BaseFragment<FragmentExtensionsBinding>(
         this.layoutParams = param
     }
 
+    private val repoListener: (Boolean) -> Unit = { success ->
+        reloadRepositories(success)
+    }
+
     override fun onResume() {
         super.onResume()
-        afterRepositoryLoadedEvent += ::reloadRepositories
+        afterRepositoryLoadedEvent += repoListener
     }
 
     override fun onStop() {
         super.onStop()
-        afterRepositoryLoadedEvent -= ::reloadRepositories
+        afterRepositoryLoadedEvent -= repoListener
     }
 
     private fun reloadRepositories(success: Boolean = true) {
@@ -217,7 +221,7 @@ class ExtensionsFragment : BaseFragment<FragmentExtensionsBinding>(
             searchItem?.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
                 override fun onMenuItemActionCollapse(p0: MenuItem): Boolean {
                     binding.pluginRecyclerView.isVisible = false
-                    binding.repoRecyclerView.isVisible = true
+                    binding.repoRecyclerView.isVisible = !extensionViewModel.repositories.value.isNullOrEmpty()
                     return true
 
                 }
@@ -231,7 +235,9 @@ class ExtensionsFragment : BaseFragment<FragmentExtensionsBinding>(
 
             // Don't go back if active query
             setNavigationOnClickListener {
-                if (searchView?.isIconified == false) {
+                if (searchItem?.isActionViewExpanded == true) {
+                    searchItem.collapseActionView()
+                } else if (searchView?.isIconified == false) {
                     searchView.isIconified = true
                 } else {
                     dispatchBackPressed()
@@ -261,9 +267,10 @@ class ExtensionsFragment : BaseFragment<FragmentExtensionsBinding>(
 
             val dialog = builder.create()
             dialog.show()
-            (activity?.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip?.getItemAt(
-                0
-            )?.text?.toString()?.let { copiedText ->
+            (activity?.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.text?.toString()?.let { copiedText ->
                 if (copiedText.contains(RepoAdapter.SHAREABLE_REPO_SEPARATOR)) {
                     // text is of format <repository name> : <repository url>
                     val (name, url) = copiedText.split(

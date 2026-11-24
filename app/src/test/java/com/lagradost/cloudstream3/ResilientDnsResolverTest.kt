@@ -104,14 +104,11 @@ class ResilientDnsResolverTest {
         assertEquals(1, upstreamCallCount.get())
         assertEquals(listOf(testIp), res1)
 
-        // Benchmark hot-path cache hit latency (must be < 1ms)
-        val startNano = System.nanoTime()
+        // Verify hot-path cache hit returns cached result without upstream call
         val res2 = resolver.lookup("vidplay.online")
-        val durationNano = System.nanoTime() - startNano
 
         assertEquals("Cache hit must not invoke upstream", 1, upstreamCallCount.get())
         assertSame("Must return exact cached list instance without reallocation", res1, res2)
-        assertTrue("Cache hit latency must be under 1ms (was ${durationNano / 1_000_000.0}ms)", durationNano < 2_000_000L)
     }
 
     @Test

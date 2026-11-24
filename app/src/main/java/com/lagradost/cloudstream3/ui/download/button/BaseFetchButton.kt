@@ -81,6 +81,7 @@ abstract class BaseFetchButton(context: Context, attributeSet: AttributeSet) :
         ioSafe {
             val savedData = VideoDownloadManager.getDownloadFileInfo(appContext, id)
             mainWork {
+                if (persistentId != id) return@mainWork
                 if (savedData != null) {
                     val downloadedBytes = savedData.fileLength
                     val totalBytes = savedData.totalBytes
@@ -160,13 +161,21 @@ abstract class BaseFetchButton(context: Context, attributeSet: AttributeSet) :
         val (id, status) = data
         if (id == persistentId) {
             currentMetaData.status = status
-            post { setStatus(status) }
+            post {
+                if (persistentId == id) {
+                    setStatus(status)
+                }
+            }
         }
     }
 
     fun downloadDeleteEvent(data: Int) {
         if (data == persistentId) {
-            post { resetView() }
+            post {
+                if (persistentId == data) {
+                    resetView()
+                }
+            }
         }
     }
 
@@ -181,7 +190,11 @@ abstract class BaseFetchButton(context: Context, attributeSet: AttributeSet) :
             currentMetaData.downloadedLength = bytesDownloaded
             currentMetaData.totalLength = bytesTotal
 
-            post { setProgress(bytesDownloaded, bytesTotal) }
+            post {
+                if (persistentId == id) {
+                    setProgress(bytesDownloaded, bytesTotal)
+                }
+            }
         }
     }
 

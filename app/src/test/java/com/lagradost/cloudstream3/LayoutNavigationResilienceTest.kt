@@ -53,7 +53,7 @@ class LayoutNavigationResilienceTest {
     @Test
     fun fragment_downloads_xml_has_correct_margins_and_no_occlusion() {
         val file = findLayoutFile("fragment_downloads.xml")
-        if (!file.exists()) return
+        assertTrue("Layout file not found: ${file.path}", file.exists())
         val content = file.readText()
 
         // Verify download_queue_button has layout_marginBottom="@dimen/bottom_bar_dock_margin"
@@ -76,7 +76,7 @@ class LayoutNavigationResilienceTest {
     @Test
     fun fragment_library_xml_has_no_orphaned_tab_layout() {
         val file = findLayoutFile("fragment_library.xml")
-        if (!file.exists()) return
+        assertTrue("Layout file not found: ${file.path}", file.exists())
         val content = file.readText()
 
         // Verify library_tab_layout is completely removed from fragment_library.xml
@@ -95,7 +95,7 @@ class LayoutNavigationResilienceTest {
         val files = listOf("result_episode.xml", "result_episode_large.xml")
         for (filename in files) {
             val file = findLayoutFile(filename)
-            if (!file.exists()) continue
+            assertTrue("Layout file not found: ${file.path}", file.exists())
             val content = file.readText()
 
             assertFalse(
@@ -124,7 +124,7 @@ class LayoutNavigationResilienceTest {
         val files = listOf("fragment_setup_layout.xml", "fragment_setup_extensions.xml")
         for (filename in files) {
             val file = findLayoutFile(filename)
-            if (!file.exists()) continue
+            assertTrue("Layout file not found: ${file.path}", file.exists())
             val content = file.readText()
 
             val prevIndex = content.indexOf("android:id=\"@+id/prev_btt\"")
@@ -147,7 +147,8 @@ class LayoutNavigationResilienceTest {
     fun dead_focus_references_are_completely_absent() {
         // 5.1 fragment_result.xml must not reference dead result_bookmark_Button, result_download_movie, or result_back
         val resultFile = findLayoutFile("fragment_result.xml")
-        if (resultFile.exists()) {
+        assertTrue("Layout file not found: ${resultFile.path}", resultFile.exists())
+        run {
             val content = resultFile.readText()
             val activeContent = content.replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
             assertFalse(
@@ -170,7 +171,8 @@ class LayoutNavigationResilienceTest {
 
         // 5.2 main_settings.xml settings_credits must have nextFocusDown
         val settingsFile = findLayoutFile("main_settings.xml")
-        if (settingsFile.exists()) {
+        assertTrue("Layout file not found: ${settingsFile.path}", settingsFile.exists())
+        run {
             val content = settingsFile.readText()
             assertTrue(
                 "settings_credits must specify nextFocusDown to settings_extensions",
@@ -180,7 +182,8 @@ class LayoutNavigationResilienceTest {
 
         // 5.3 fragment_home.xml home_switch_account must not point to dead home_search, reload/search must point down to home_master_recycler
         val homeFile = findLayoutFile("fragment_home.xml")
-        if (homeFile.exists()) {
+        assertTrue("Layout file not found: ${homeFile.path}", homeFile.exists())
+        run {
             val content = homeFile.readText()
             assertFalse(
                 "fragment_home.xml must not reference non-existent home_search",
@@ -202,7 +205,8 @@ class LayoutNavigationResilienceTest {
 
         // 5.4 fragment_library.xml main_search must not point to dead search_filter
         val libraryFile = findLayoutFile("fragment_library.xml")
-        if (libraryFile.exists()) {
+        assertTrue("Layout file not found: ${libraryFile.path}", libraryFile.exists())
+        run {
             val content = libraryFile.readText()
             assertFalse(
                 "fragment_library.xml must not reference non-existent search_filter",

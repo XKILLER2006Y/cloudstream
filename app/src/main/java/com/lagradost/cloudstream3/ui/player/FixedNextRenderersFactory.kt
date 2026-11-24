@@ -139,14 +139,15 @@ open class FixedNextRenderersFactoryWithoutVideo(
 
         if (extensionRendererMode == EXTENSION_RENDERER_MODE_OFF) return
 
-        var extensionRendererIndex = out.size
-        if (extensionRendererMode == EXTENSION_RENDERER_MODE_PREFER) {
-            extensionRendererIndex--
+        val targetIndex = if (extensionRendererMode == EXTENSION_RENDERER_MODE_PREFER) {
+            maxOf(0, out.size - 1)
+        } else {
+            out.size
         }
 
         try {
             val renderer = FfmpegAudioRenderer(eventHandler, eventListener, audioSink)
-            out.add(extensionRendererIndex++, renderer)
+            out.add(targetIndex, renderer)
             Log.i(TAG, "Loaded FfmpegAudioRenderer.")
         } catch (e: Exception) {
             // The extension is present, but instantiation failed.

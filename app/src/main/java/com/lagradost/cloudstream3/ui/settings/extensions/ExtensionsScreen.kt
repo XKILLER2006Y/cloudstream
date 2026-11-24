@@ -107,6 +107,7 @@ import com.lagradost.cloudstream3.CloudStreamApp.Companion.openBrowser
 import com.lagradost.cloudstream3.CommonActivity.activity
 import com.lagradost.cloudstream3.CommonActivity.showToast
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.lagradost.cloudstream3.PROVIDER_STATUS_DOWN
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.TvType
@@ -451,9 +452,13 @@ object ExtensionsScreen : Screen {
             WhiteIconButton(onClick = {
                 scope.launch(Dispatchers.IO) {
                     val apis = APIHolder.allProviders.withLock { APIHolder.allProviders.toList() }
-                    showToast(activity, "⚡ Ghost Scanning provider latency...", Toast.LENGTH_SHORT)
+                    withContext(Dispatchers.Main) {
+                        showToast(activity, "⚡ Ghost Scanning provider latency...", Toast.LENGTH_SHORT)
+                    }
                     GhostScanner.scanAll(apis)
-                    showToast(activity, "✓ Ghost Scan Complete!", Toast.LENGTH_SHORT)
+                    withContext(Dispatchers.Main) {
+                        showToast(activity, "✓ Ghost Scan Complete!", Toast.LENGTH_SHORT)
+                    }
                 }
             }) {
                 Icon(
@@ -627,7 +632,7 @@ object ExtensionsScreen : Screen {
          * The highlight is never in the viewmodel as it is a view issue.
          * */
         var highLight by highLightState
-        LaunchedEffect(highLight) {
+        LaunchedEffect(highLight, lazyState) {
             if (highLight == null) return@LaunchedEffect
             val list = if (state.searchPlugins) {
                 state.plugins.sorted
@@ -636,7 +641,7 @@ object ExtensionsScreen : Screen {
             }
             val index = list.indexOfFirst { uuid -> uuid == highLight }
             if (index != -1) {
-                lazyRepoState.animateScrollToItem(
+                lazyState.animateScrollToItem(
                     /** We have some extra items here */
                     index + 2
                 )
@@ -1393,10 +1398,10 @@ object ExtensionsScreen : Screen {
                 when (val status = plugin.status) {
                     is PluginStatus.Downloading -> {
                         val total = status.total
-                        if (total != null) {
+                        if (total != null && total > 0L) {
                             CircularProgressIndicator(
                                 progress = {
-                                    status.progress.toFloat() / total.toFloat()
+                                    (status.progress.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                                 },
                                 modifier = Modifier
                                     .size(IconButtonDefaults.smallContainerSize())
@@ -2015,6 +2020,7 @@ object ExtensionsScreen : Screen {
                                         text = stringResource(R.string.delete_repository),
                                         modifier = modifier
                                     ) {
+                                        errorDialog = false
                                         deleteDialog = true
                                     }
                                 },

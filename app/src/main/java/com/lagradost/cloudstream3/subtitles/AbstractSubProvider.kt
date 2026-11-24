@@ -21,10 +21,11 @@ class SubtitleResource {
         val file = File.createTempFile("temp-subtitle", ".tmp").apply {
             deleteFileOnExit(this)
         }
-        val sink = file.sink().buffer()
-        sink.writeAll(source)
-        sink.close()
-        source.close()
+        source.use { src ->
+            file.sink().buffer().use { sink ->
+                sink.writeAll(src)
+            }
+        }
 
         return file
     }
@@ -36,13 +37,15 @@ class SubtitleResource {
             var zipEntry = zipInputStream.nextEntry
 
             while (zipEntry != null) {
-                val tempFile = File.createTempFile("unzipped-subtitle", ".tmp").apply {
-                    deleteFileOnExit(this)
-                }
-                entries.add(zipEntry.name to tempFile)
+                if (!zipEntry.isDirectory) {
+                    val tempFile = File.createTempFile("unzipped-subtitle", ".tmp").apply {
+                        deleteFileOnExit(this)
+                    }
+                    entries.add(zipEntry.name to tempFile)
 
-                tempFile.sink().buffer().use { buffer ->
-                    buffer.writeAll(zipInputStream.source())
+                    tempFile.sink().buffer().use { buffer ->
+                        buffer.writeAll(zipInputStream.source())
+                    }
                 }
 
                 zipEntry = zipInputStream.nextEntry
@@ -81,8 +84,12 @@ class SubtitleResource {
         url: String,
         nameGenerator: (String, File) -> String? = { _, _ -> null }
     ) {
-        val source = app.get(url).okhttpResponse.body.source()
-        val zip = downloadFile(source)
+        val zip = app.get(url).okhttpResponse.use { okResponse ->
+            if (!okResponse.isSuccessful) {
+                throw IllegalStateException("Failed to download subtitle zip from $url: HTTP ${okResponse.code}")
+            }
+            downloadFile(okResponse.body.source())
+        }
         val realFiles = unzip(zip)
         zip.deleteRecursively()
         realFiles.forEach { (name, subtitleFile) ->

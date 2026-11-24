@@ -30,7 +30,7 @@ object VotingApi {
     suspend fun SitePlugin.vote(): Int = vote(url)
     fun SitePlugin.canVote(): Boolean = canVote(this.url)
 
-    private val votesCache = mutableMapOf<String, Int>()
+    private val votesCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     private suspend fun readVote(pluginUrl: String): Int {
         val id = transformUrl(pluginUrl)
@@ -56,7 +56,9 @@ object VotingApi {
         getKey<Boolean>("cs3-votes/${transformUrl(pluginUrl)}") ?: false
 
     fun canVote(pluginUrl: String): Boolean =
-        PluginManager.urlPlugins.contains(pluginUrl)
+        synchronized(PluginManager.urlPlugins) {
+            PluginManager.urlPlugins.contains(pluginUrl)
+        }
 
     private val voteLock = Mutex()
 
@@ -86,7 +88,9 @@ object VotingApi {
 
             if (writeVote(pluginUrl)) {
                 setKey("cs3-votes/${transformUrl(pluginUrl)}", true)
-                votesCache[pluginUrl] = votesCache[pluginUrl]?.plus(1) ?: 1
+                votesCache[pluginUrl]?.let { cachedVotes ->
+                    votesCache[pluginUrl] = cachedVotes + 1
+                }
             }
 
             return getVotes(pluginUrl)

@@ -26,8 +26,8 @@ open class ConsistentLiveData<T>(initValue : T? = null) : LiveData<T>(initValue)
     public override fun postValue(value : T?) {
         synchronized(lock) {
             internalValue = value
+            super.postValue(value)
         }
-        super.postValue(value)
     }
 
     @MainThread

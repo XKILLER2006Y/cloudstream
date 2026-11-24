@@ -11,6 +11,7 @@ import com.lagradost.cloudstream3.ui.player.SubtitleData
 import com.lagradost.cloudstream3.ui.player.VideoGenerator
 import com.lagradost.cloudstream3.ui.result.LinkLoadingResult
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
+import com.lagradost.cloudstream3.utils.Coroutines.main
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.UIHelper.navigate
@@ -35,7 +36,7 @@ class PlayMirrorAction : VideoClickAction() {
     ) {
         //Implemented a generator to handle the single
         val activity = context as? Activity ?: return
-        val link = index?.let { result.links[it] }
+        val link = index?.let { result.links.getOrNull(it) }
         val generatorMirror = object : VideoGenerator<ResultEpisode>(listOf(video)) {
             override val hasCache: Boolean = false
             override val canSkipLoading: Boolean = false
@@ -49,17 +50,21 @@ class PlayMirrorAction : VideoClickAction() {
                 offset: Int,
                 isCasting: Boolean
             ): Boolean {
-                index?.let { callback(link to null) }
+                if (link != null) {
+                    callback(link to null)
+                }
                 result.subs.forEach { subtitle -> subtitleCallback(subtitle) }
                 return true
             }
         }
 
-        activity.navigate(
-            R.id.global_to_navigation_player,
-            GeneratorPlayer.newInstance(
-                generatorMirror, 0, result.syncData
+        main {
+            activity.navigate(
+                R.id.global_to_navigation_player,
+                GeneratorPlayer.newInstance(
+                    generatorMirror, 0, result.syncData
+                )
             )
-        )
+        }
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.Layout
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.text.Cue
@@ -296,16 +297,29 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
     ) {
         val currentStyle = style
         val customOutput = Consumer<CuesWithTiming> { cue ->
+            val safeDuration = if (cue.durationUs < 0 && cue.durationUs != C.TIME_UNSET) 0L else cue.durationUs
+            val styledCues = if (currentStyle.upperCase && realDecoder !is SsaParser) {
+                cue.cues.map { item ->
+                    val cueText = item.text?.toString()?.uppercase()
+                    if (cueText != null) item.buildUpon().setText(cueText).build() else item
+                }
+            } else {
+                cue.cues
+            }
             val newCue =
-                CuesWithTiming(cue.cues, cue.startTimeUs, cue.durationUs)
+                CuesWithTiming(styledCues, cue.startTimeUs, safeDuration)
 
             // Do not apply the offset to the currentSubtitleCues as those are then used for sync subs
-            currentSubtitleCues.add(
-                SubtitleCue(
-                    newCue.startTimeUs / 1000,
-                    newCue.durationUs / 1000,
-                    newCue.cues.map { it.text.toString() })
-            )
+            val textList = newCue.cues.mapNotNull { it.text?.toString() }
+            if (textList.isNotEmpty()) {
+                currentSubtitleCues.add(
+                    SubtitleCue(
+                        newCue.startTimeUs / 1000,
+                        if (newCue.durationUs == C.TIME_UNSET) 0L else newCue.durationUs / 1000,
+                        textList
+                    )
+                )
+            }
 
             // offset timing for the final
             val updatedCues =
@@ -326,6 +340,32 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
                 val safeLength = length.coerceIn(0, data.size - safeOffset)
                 data.copyOfRange(safeOffset, safeOffset + safeLength)
             }
+
+            val isBinary = fallbackFormat?.sampleMimeType in listOf(
+                MimeTypes.APPLICATION_PGS,
+                MimeTypes.APPLICATION_DVBSUBS,
+                MimeTypes.APPLICATION_MP4VTT,
+                MimeTypes.APPLICATION_TX3G
+            )
+
+            if (isBinary) {
+                realDecoder = realDecoder ?: when (fallbackFormat?.sampleMimeType) {
+                    MimeTypes.APPLICATION_PGS -> PgsParser()
+                    MimeTypes.APPLICATION_DVBSUBS -> DvbParser(fallbackFormat.initializationData)
+                    MimeTypes.APPLICATION_MP4VTT -> Mp4WebvttParser()
+                    MimeTypes.APPLICATION_TX3G -> Tx3gParser(fallbackFormat.initializationData)
+                    else -> null
+                }
+                realDecoder?.parse(
+                    slicedData,
+                    0,
+                    slicedData.size,
+                    outputOptions,
+                    customOutput
+                )
+                return
+            }
+
             val inputString = getStr(slicedData).first
             Log.i(TAG, "Subtitle preview: ${inputString.take(30)}")
             if (inputString.isNotBlank()) {
@@ -341,9 +381,6 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
                             bloatRegex.forEach { rgx ->
                                 str = str.replace(rgx, "\n")
                             }
-                        if (currentStyle.upperCase) {
-                            str = str.uppercase()
-                        }
                     }
                 }
                 val array = str.toByteArray()
@@ -367,6 +404,7 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
 
     override fun reset() {
         currentSubtitleCues.clear()
+        realDecoder?.reset()
         super.reset()
     }
 }

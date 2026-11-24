@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.preference.PreferenceManager
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.USER_AGENT
+import com.lagradost.cloudstream3.mvvm.launchSafe
 import com.lagradost.cloudstream3.mvvm.safe
+import com.lagradost.cloudstream3.utils.Coroutines
 import com.lagradost.nicehttp.Requests
 import com.lagradost.nicehttp.ignoreAllSSLErrors
 import okhttp3.Cache
@@ -50,7 +52,14 @@ private fun getOrCreateCache(context: Context): Cache {
 }
 
 private val sharedConnectionPool by lazy {
-    okhttp3.ConnectionPool(maxIdleConnections = 32, keepAliveDuration = 5, timeUnit = java.util.concurrent.TimeUnit.MINUTES)
+    okhttp3.ConnectionPool(maxIdleConnections = 64, keepAliveDuration = 5, timeUnit = java.util.concurrent.TimeUnit.MINUTES)
+}
+
+private val sharedDispatcher by lazy {
+    okhttp3.Dispatcher().apply {
+        maxRequests = 128
+        maxRequestsPerHost = 32
+    }
 }
 
 /** Only use ignoreSSL if you know what you are doing*/
@@ -60,13 +69,15 @@ fun buildDefaultClient(context: Context, ignoreSSL: Boolean = false): OkHttpClie
     val settingsManager = PreferenceManager.getDefaultSharedPreferences(context)
     val dns = settingsManager.getInt(context.getString(R.string.dns_key), 2) // Default to Cloudflare DoH (2)
     val baseClient = OkHttpClient.Builder()
+        .dispatcher(sharedDispatcher)
         .followRedirects(true)
         .followSslRedirects(true)
         .connectionPool(sharedConnectionPool)
         .cache(getOrCreateCache(context))
-        .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
         .apply {
             if (ignoreSSL) {
                 ignoreAllSSLErrors()
@@ -91,6 +102,26 @@ fun buildDefaultClient(context: Context, ignoreSSL: Boolean = false): OkHttpClie
     return baseClient
 }
 
+fun warmUpNetworkStack() {
+    Coroutines.workerScope.launchSafe {
+        val hosts = listOf(
+            "cloudflare-dns.com",
+            "dns.google",
+            "image.tmdb.org",
+            "raw.githubusercontent.com"
+        )
+        hosts.forEach { host ->
+            try {
+                sharedDispatcher.executorService.execute {
+                    try {
+                        java.net.InetAddress.getAllByName(host)
+                    } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {}
+        }
+    }
+}
+
 private val DEFAULT_HEADERS = mapOf("user-agent" to USER_AGENT)
 
 /**
@@ -106,6 +137,14 @@ fun getHeaders(
             "Cookie" to cookie.entries.joinToString(" ") {
                 "${it.key}=${it.value};"
             }) else mapOf()
-    val tempHeaders = (DEFAULT_HEADERS + headers + cookieMap)
+    val filteredHeaders =
+        if (cookieMap.isNotEmpty()) {
+            headers.filterKeys { !it.equals("cookie", ignoreCase = true) }
+        } else {
+            headers
+        }
+    val lowerKeys = (filteredHeaders.keys + cookieMap.keys).map { it.lowercase() }.toSet()
+    val filteredDefault = DEFAULT_HEADERS.filterKeys { it.lowercase() !in lowerKeys }
+    val tempHeaders = (filteredDefault + filteredHeaders + cookieMap)
     return tempHeaders.toHeaders()
 }

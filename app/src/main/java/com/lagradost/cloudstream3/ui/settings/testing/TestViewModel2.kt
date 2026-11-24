@@ -26,7 +26,10 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
@@ -133,17 +136,21 @@ sealed class TestAction {
 class TestViewModel2 : ViewModel(), StateContainer<TestState> by DefaultStateContainer(TestState()),
     ActionHandler<TestAction> {
     private val dispatcher = MultiActiveQuery<Uuid>(Dispatchers.IO)
+    private var runAllJob: kotlinx.coroutines.Job? = null
 
     override fun onAction(action: TestAction) {
         when (action) {
             TestAction.Cancel -> {
+                runAllJob?.cancel()
+                runAllJob = null
                 viewModelScope.launch {
                     dispatcher.cancelAll()
                 }
             }
 
             TestAction.Start -> {
-                viewModelScope.launch {
+                runAllJob?.cancel()
+                runAllJob = viewModelScope.launch {
                     runAll()
                 }
             }
@@ -189,7 +196,8 @@ class TestViewModel2 : ViewModel(), StateContainer<TestState> by DefaultStateCon
                             .associateBy { api -> inverseMap[api] ?: Uuid.random() }
                             .toPersistentMap()
 
-                    /** By default, they are idle, but we also keep the old data */
+                    /** By default, they are idle, but we also keep the old data for active APIs */
+                    val retainedData = items.data.filterKeys { it in newInternalApis }
                     val newData = (newInternalApis.mapValues { entry ->
                         // val pluginInstance = (entry.value.sourcePlugin?.let { PluginManager.plugins[it] } as? Plugin)?.filename
                         // There is no way to get the icon without a get request...
@@ -199,12 +207,7 @@ class TestViewModel2 : ViewModel(), StateContainer<TestState> by DefaultStateCon
                             plugin = null, // The readable plugin name is wonky af to get
                             uuid = entry.key,
                         )
-                    } + items.data).toPersistentMap()
-
-                    val map = LogLevel.entries.associateWith { 0 }.toMutableMap()
-                    for (entry in newData) {
-                        map[entry.value.highestLogLevel] = map[entry.value.highestLogLevel]!! + 1
-                    }
+                    } + retainedData).toPersistentMap()
 
                     copy(
                         internalApis = newInternalApis,
@@ -233,7 +236,17 @@ class TestViewModel2 : ViewModel(), StateContainer<TestState> by DefaultStateCon
         val apis = state.value.items.sorted
 
         for (api in apis) {
+            currentCoroutineContext().ensureActive()
             runSingleTest(api)
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        runAllJob?.cancel()
+        runAllJob = null
+        CoroutineScope(Dispatchers.IO).launch {
+            dispatcher.cancelAll()
         }
     }
 

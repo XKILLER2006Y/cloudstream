@@ -58,6 +58,7 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.Session
 import com.google.android.gms.cast.framework.SessionManager
 import com.google.android.gms.cast.framework.SessionManagerListener
+import com.lagradost.cloudstream3.ui.widget.LiquidGlassNavBar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.navigationrail.NavigationRailView
@@ -341,6 +342,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                                     activity
                                 )
                             }
+                            return true
                         }
                     } else if (safeURI(str)?.scheme == APP_STRING_REPO) {
                         val url = str.replaceFirst(APP_STRING_REPO, "https")
@@ -361,6 +363,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                             R.id.navigation_search
                         activity?.findViewById<NavigationRailView>(R.id.nav_rail_view)?.selectedItemId =
                             R.id.navigation_search
+                        return true
                     } else if (safeURI(str)?.scheme == APP_STRING_PLAYER) {
                         val uri = str.toUri()
                         val name = uri.getQueryParameter("name")
@@ -382,6 +385,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                                 ), 0
                             )
                         )
+                        return true
                     } else if (safeURI(str)?.scheme == APP_STRING_RESUME_WATCHING) {
                         val id =
                             str.substringAfter("$APP_STRING_RESUME_WATCHING://").toIntOrNull()
@@ -395,6 +399,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                                 START_ACTION_RESUME_LATEST
                             )
                         }
+                        return true
                     } else if (str.startsWith(APP_STRING_SHARE)) {
                         try {
                             val data = str.substringAfter("$APP_STRING_SHARE:")
@@ -522,19 +527,6 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             R.id.navigation_library,
             R.id.navigation_downloads,
             R.id.navigation_settings,
-            R.id.navigation_download_child,
-            R.id.navigation_download_queue,
-            R.id.navigation_subtitles,
-            R.id.navigation_chrome_subtitles,
-            R.id.navigation_settings_player,
-            R.id.navigation_settings_updates,
-            R.id.navigation_settings_ui,
-            R.id.navigation_settings_account,
-            R.id.navigation_settings_providers,
-            R.id.navigation_settings_general,
-            R.id.navigation_settings_extensions,
-            R.id.navigation_settings_plugins,
-            R.id.navigation_test_providers,
         ).contains(destination.id)
 
 
@@ -574,6 +566,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         binding?.apply {
             navRailView.isVisible = isNavVisible && isLandscape()
             navView.isVisible = isNavVisible && !isLandscape()
+            liquidGlassDock.isVisible = isNavVisible && !isLandscape()
             navHostFragment.apply {
                 val marginPx = resources.getDimensionPixelSize(R.dimen.nav_rail_view_width)
                 layoutParams =
@@ -659,7 +652,6 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
     override fun onResume() {
         super.onResume()
         enforceHighRefreshRate()
-        afterPluginsLoadedEvent += onAllPluginsLoadedCallback
         setActivityInstance(this)
         try {
             if (isCastApiAvailable()) {
@@ -673,7 +665,6 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
     override fun onPause() {
         super.onPause()
         restoreDefaultRefreshRate()
-        afterPluginsLoadedEvent -= onAllPluginsLoadedCallback
 
         // Start any delayed updates
         if (ApkInstaller.delayedInstaller?.startInstallation() == true) {
@@ -733,15 +724,20 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
     }
 
     override fun onDestroy() {
-        filesToDelete.forEach { path ->
-            val result = File(path).deleteRecursively()
-            if (result) {
-                Log.d(TAG, "Deleted temporary file: $path")
-            } else {
-                Log.d(TAG, "Failed to delete temporary file: $path")
+        val pathsToDelete = filesToDelete
+        filesToDelete = setOf()
+        if (pathsToDelete.isNotEmpty()) {
+            ioSafe {
+                pathsToDelete.forEach { path ->
+                    val result = File(path).deleteRecursively()
+                    if (result) {
+                        Log.d(TAG, "Deleted temporary file: $path")
+                    } else {
+                        Log.d(TAG, "Failed to delete temporary file: $path")
+                    }
+                }
             }
         }
-        filesToDelete = setOf()
         val broadcastIntent = Intent()
         broadcastIntent.action = "restart_service"
         broadcastIntent.setClass(this, VideoDownloadRestartReceiver::class.java)
@@ -749,6 +745,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         afterPluginsLoadedEvent -= onAllPluginsLoadedCallback
         detachBackPressedCallback("MainActivityDefault")
         hidePreviewPopupDialog()
+        TvFocus.destroy()
         binding = null
         activityResultLauncher = null
         super.onDestroy()
@@ -836,7 +833,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         return try {
             navController.navigate(destinationId, null, builder.build())
             navController.currentDestination?.matchDestination(destinationId) == true
-        } catch (e: IllegalArgumentException) {
+        } catch (e: Exception) {
             Log.e("NavigationError", "Failed to navigate: ${e.message}")
             false
         }
@@ -851,17 +848,30 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     try {
                         getKey<Array<SettingsGeneral.CustomSite>>(USER_PROVIDER_API)?.let { list ->
                             list.forEach { custom ->
-                                allProviders.firstOrNull {
+                                val parentProvider = allProviders.firstOrNull {
                                     it::class.simpleName == custom.parentClassName
-                                }?.let {
+                                } ?: return@forEach
+
+                                val trimmedUrl = custom.url.trimEnd('/')
+                                val alreadyExists = allProviders.any { existing ->
+                                    existing::class == parentProvider::class &&
+                                        existing.name == custom.name &&
+                                        existing.lang == custom.lang &&
+                                        existing.mainUrl == trimmedUrl
+                                }
+                                if (alreadyExists) return@forEach
+
+                                try {
                                     allProviders.add(
-                                        it::class.createInstance().apply {
+                                        parentProvider::class.createInstance().apply {
                                             name = custom.name
                                             lang = custom.lang
-                                            mainUrl = custom.url.trimEnd('/')
+                                            mainUrl = trimmedUrl
                                             canBeOverridden = false
                                         }
                                     )
+                                } catch (e: Exception) {
+                                    logError(e)
                                 }
                             }
                         }
@@ -895,8 +905,10 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
     private var bottomPreviewPopup: Dialog? = null
     private var bottomPreviewBinding: BottomResultviewPreviewBinding? = null
-    private fun showPreviewPopupDialog(): BottomResultviewPreviewBinding {
+    private fun showPreviewPopupDialog(): BottomResultviewPreviewBinding? {
+        if (isFinishing || isDestroyed) return null
         val ret = (bottomPreviewBinding ?: run {
+            if (isFinishing || isDestroyed) return null
 
             val builder: Dialog
             val layout: Int
@@ -1006,6 +1018,17 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         }
 
         private var animator: ValueAnimator? = null
+
+        fun destroy() {
+            animator?.cancel()
+            animator = null
+            lastFocus.get()?.apply {
+                removeOnLayoutChangeListener(layoutListener)
+                removeOnAttachStateChangeListener(attachListener)
+            }
+            lastFocus = WeakReference(null)
+            focusOutline = WeakReference(null)
+        }
 
         /** if this is enabled it will keep the focus unmoving
          *  during listview move */
@@ -1214,6 +1237,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         app.initClient(this, ignoreSSL = false)
         @OptIn(UnsafeSSL::class)
         insecureApp.initClient(this, ignoreSSL = true)
+        com.lagradost.cloudstream3.network.warmUpNetworkStack()
 
         val settingsManager = PreferenceManager.getDefaultSharedPreferences(this)
 
@@ -1319,25 +1343,51 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         binding?.apply {
             val isLiquidGlass = settingsManager.getBoolean("ios_liquid_glass_ui_key", true)
             if (isLiquidGlass && isLayout(PHONE)) {
-                navView.background = ContextCompat.getDrawable(this@MainActivity, R.drawable.ios_liquid_glass_floating_dock)
-                navView.elevation = 16.toPx.toFloat()
-                ViewCompat.setOnApplyWindowInsetsListener(navView) { view, insets ->
-                    val navBarInset = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-                    val marginH = 24.toPx
-                    val marginB = 14.toPx + navBarInset
-                    (view.layoutParams as? ViewGroup.MarginLayoutParams)?.apply {
-                        setMargins(marginH, 0, marginH, marginB)
-                        height = 62.toPx
-                        view.layoutParams = this
-                    }
+                try {
+                    navView.background = null
+                    navView.elevation = 0f
+                    navView.itemRippleColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#2038BDF8"))
+                    navView.itemActiveIndicatorColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#3338BDF8"))
+                } catch (_: Throwable) {}
+                ViewCompat.setOnApplyWindowInsetsListener(liquidGlassDock) { view, insets ->
+                    try {
+                        val navBarInset = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                        val marginH = 24.toPx
+                        val marginB = 14.toPx + navBarInset
+                        val targetHeight = 62.toPx
+                        (view.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                            if (lp.leftMargin != marginH || lp.rightMargin != marginH || lp.bottomMargin != marginB || lp.height != targetHeight) {
+                                lp.leftMargin = marginH
+                                lp.rightMargin = marginH
+                                lp.bottomMargin = marginB
+                                lp.topMargin = 0
+                                lp.height = targetHeight
+                                view.layoutParams = lp
+                            }
+                        }
+                    } catch (_: Throwable) {}
                     insets
                 }
-                (navHostFragment.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.apply {
-                    bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                    bottomToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
-                    navHostFragment.layoutParams = this
-                }
+                try {
+                    (navHostFragment.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.apply {
+                        bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                        bottomToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
+                        navHostFragment.layoutParams = this
+                    }
+                } catch (_: Throwable) {}
             } else {
+                (liquidGlassDock.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    if (lp.height != ViewGroup.LayoutParams.WRAP_CONTENT ||
+                        lp.leftMargin != 0 || lp.rightMargin != 0 || lp.bottomMargin != 0 || lp.topMargin != 0
+                    ) {
+                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                        lp.leftMargin = 0
+                        lp.rightMargin = 0
+                        lp.bottomMargin = 0
+                        lp.topMargin = 0
+                        liquidGlassDock.layoutParams = lp
+                    }
+                }
                 (navHostFragment.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.apply {
                     bottomToTop = R.id.cast_mini_controller_holder
                     bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
@@ -1382,10 +1432,6 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         if (isLayout(PHONE) && isAuthEnabled(this) && noAccounts) {
             if (deviceHasPasswordPinLock(this)) {
                 startBiometricAuthentication(this, R.string.biometric_authentication_title, false)
-
-                promptInfo?.let { prompt ->
-                    biometricPrompt?.authenticate(prompt)
-                }
 
                 // hide background while authenticating, Sorry moms & dads 🙏
                 binding?.navHostFragment?.isInvisible = true
@@ -1456,6 +1502,10 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                         this@MainActivity,
                         false
                     )
+                }
+
+                ioSafe {
+                    PluginManager.ensureEssentialPlugins(this@MainActivity)
                 }
 
 // Add your channel creation here
@@ -1585,7 +1635,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                 }
 
                 is Resource.Loading -> {
-                    showPreviewPopupDialog().apply {
+                    showPreviewPopupDialog()?.apply {
                         resultviewPreviewLoading.isVisible = true
                         resultviewPreviewResult.isVisible = false
                         resultviewPreviewLoadingShimmer.startShimmer()
@@ -1594,7 +1644,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
                 is Resource.Success -> {
                     val d = resource.value
-                    showPreviewPopupDialog().apply {
+                    showPreviewPopupDialog()?.apply {
                         resultviewPreviewLoading.isVisible = false
                         resultviewPreviewResult.isVisible = true
                         resultviewPreviewLoadingShimmer.stopShimmer()
@@ -1814,10 +1864,26 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
         val isLiquidGlassNav = settingsManager.getBoolean("ios_liquid_glass_ui_key", true)
         binding?.navView?.apply {
-            val activeColor = if (isLiquidGlassNav) ColorStateList.valueOf(android.graphics.Color.parseColor("#38FFFFFF")) else rippleColor
-            val itemRipple = if (isLiquidGlassNav) ColorStateList.valueOf(android.graphics.Color.parseColor("#26FFFFFF")) else rippleColor
-            itemRippleColor = itemRipple
-            itemActiveIndicatorColor = activeColor
+            val activeColor = if (isLiquidGlassNav) ColorStateList.valueOf(android.graphics.Color.parseColor("#3338BDF8")) else rippleColor
+            val itemRipple = if (isLiquidGlassNav) ColorStateList.valueOf(android.graphics.Color.parseColor("#2038BDF8")) else rippleColor
+            try {
+                itemRippleColor = itemRipple
+                itemActiveIndicatorColor = activeColor
+                if (isLiquidGlassNav) {
+                    itemIconTintList = ColorStateList(
+                        arrayOf(
+                            intArrayOf(android.R.attr.state_checked),
+                            intArrayOf(android.R.attr.state_selected),
+                            intArrayOf(-android.R.attr.state_checked)
+                        ),
+                        intArrayOf(
+                            android.graphics.Color.parseColor("#38BDF8"),
+                            android.graphics.Color.parseColor("#38BDF8"),
+                            android.graphics.Color.parseColor("#E6FFFFFF")
+                        )
+                    )
+                }
+            } catch (_: Throwable) {}
             setupWithNavController(navController)
             setOnItemSelectedListener { item ->
                 onNavDestinationSelected(
@@ -2110,7 +2176,13 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         try {
             // this ensures that no unnecessary space is taken
             loadCache()
-            File(filesDir, "exoplayer").deleteRecursively() // old cache
+            ioSafe {
+                try {
+                    File(filesDir, "exoplayer").deleteRecursively() // old cache
+                } catch (e: Exception) {
+                    logError(e)
+                }
+            }
             deleteFileOnExit(File(cacheDir, "exoplayer"))   // current cache
         } catch (e: Exception) {
             logError(e)
@@ -2171,6 +2243,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
         // Start the download queue
         DownloadQueueManager.init(this)
+        afterPluginsLoadedEvent += onAllPluginsLoadedCallback
     }
 
     /** Biometric stuff **/

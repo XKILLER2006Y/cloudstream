@@ -6,7 +6,6 @@ import android.util.AttributeSet
 import android.view.ViewGroup
 import androidx.core.content.withStyledAttributes
 import androidx.core.view.isVisible
-import androidx.core.view.marginEnd
 import com.lagradost.cloudstream3.R
 import kotlin.math.max
 
@@ -26,11 +25,13 @@ class FlowLayout : ViewGroup {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val widthMode = MeasureSpec.getMode(widthMeasureSpec)
         val realWidth = MeasureSpec.getSize(widthMeasureSpec)
         var currentHeight = 0
         var currentWidth = 0
         var currentChildHookPointx = 0
         var currentChildHookPointy = 0
+        var rowMaxHeight = 0
         val childCount = this.childCount
         for (i in 0 until childCount) {
             val child = getChildAt(i)
@@ -42,15 +43,20 @@ class FlowLayout : ViewGroup {
             val childHeight = child.measuredHeight
 
             //check if child can be placed in the current row, else go to next line
-            if (currentChildHookPointx + childWidth - child.marginEnd - child.paddingEnd > realWidth) {
+            if (widthMode != MeasureSpec.UNSPECIFIED &&
+                currentChildHookPointx > 0 &&
+                currentChildHookPointx + childWidth > realWidth
+            ) {
                 //new line
                 currentWidth = max(currentWidth, currentChildHookPointx)
 
                 //reset for new line
                 currentChildHookPointx = 0
-                currentChildHookPointy += childHeight + itemSpacing
+                currentChildHookPointy += rowMaxHeight + itemSpacing
+                rowMaxHeight = 0
             }
 
+            rowMaxHeight = max(rowMaxHeight, childHeight)
             currentHeight = max(currentHeight, currentChildHookPointy + childHeight)
             val nextChildHookPointx =
                 currentChildHookPointx + childWidth + if (childWidth == 0) 0 else itemSpacing

@@ -44,6 +44,7 @@ class EasterEggMonkeFragment : BaseFragment<FragmentEasterEggMonkeBinding>(
     )
 
     private val activeMonkeys = mutableListOf<ImageView>()
+    private val removingMonkeys = mutableSetOf<ImageView>()
     private var spawningJob: Job? = null
 
     override fun fixLayout(view: View) = Unit
@@ -96,6 +97,10 @@ class EasterEggMonkeFragment : BaseFragment<FragmentEasterEggMonkeBinding>(
     }
 
     private fun startFloatingAnimation(monkey: ImageView, binding: FragmentEasterEggMonkeBinding) {
+        (monkey.tag as? Animator)?.apply {
+            removeAllListeners()
+            cancel()
+        }
         val floatUpAnimator = ObjectAnimator.ofFloat(
             monkey, View.TRANSLATION_Y, monkey.y, -monkey.height.toFloat()
         ).apply {
@@ -105,8 +110,9 @@ class EasterEggMonkeFragment : BaseFragment<FragmentEasterEggMonkeBinding>(
 
         floatUpAnimator.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
-                binding.frame.removeView(monkey)
+                this@EasterEggMonkeFragment.binding?.frame?.removeView(monkey)
                 activeMonkeys.remove(monkey)
+                removingMonkeys.remove(monkey)
             }
         })
 
@@ -156,22 +162,39 @@ class EasterEggMonkeFragment : BaseFragment<FragmentEasterEggMonkeBinding>(
     }
 
     private fun removeMonkey(monkey: ImageView, binding: FragmentEasterEggMonkeBinding) {
+        if (!removingMonkeys.add(monkey)) return
+        (monkey.tag as? Animator)?.apply {
+            removeAllListeners()
+            cancel()
+        }
         // Fade out and remove the monkey
-        ObjectAnimator.ofFloat(monkey, View.ALPHA, 1f, 0f).apply {
+        val fadeAnimator = ObjectAnimator.ofFloat(monkey, View.ALPHA, 1f, 0f).apply {
             duration = 300
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    binding.frame.removeView(monkey)
+                    this@EasterEggMonkeFragment.binding?.frame?.removeView(monkey)
                     activeMonkeys.remove(monkey)
+                    removingMonkeys.remove(monkey)
                 }
             })
             start()
         }
+        monkey.tag = fadeAnimator
     }
 
     override fun onDestroyView() {
-        super.onDestroyView()
-        activity?.showSystemUI()
         spawningJob?.cancel()
+        activeMonkeys.toList().forEach { monkey ->
+            (monkey.tag as? Animator)?.apply {
+                removeAllListeners()
+                cancel()
+            }
+            monkey.animate().cancel()
+        }
+        activeMonkeys.clear()
+        removingMonkeys.clear()
+        binding?.frame?.removeAllViews()
+        activity?.showSystemUI()
+        super.onDestroyView()
     }
 }

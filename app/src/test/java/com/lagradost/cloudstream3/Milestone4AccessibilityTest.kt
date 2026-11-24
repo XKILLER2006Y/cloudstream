@@ -17,6 +17,14 @@ class Milestone4AccessibilityTest {
         return if (target.exists()) target else File(root, "app/$relativeResPath")
     }
 
+    private fun extractStyleBlock(xml: String, styleName: String): String {
+        val start = xml.indexOf("""<style name="$styleName"""")
+        assertTrue("Style '$styleName' must exist in styles.xml", start >= 0)
+        val end = xml.indexOf("</style>", start)
+        assertTrue("Style '$styleName' must be closed", end > start)
+        return xml.substring(start, end)
+    }
+
     @Test
     fun test_button_touch_targets_meet_material_standard() {
         val stylesFile = getResourceFile("src/main/res/values/styles.xml")
@@ -24,16 +32,19 @@ class Milestone4AccessibilityTest {
         val text = stylesFile.readText()
 
         // NiceButton must have minHeight 48dp and minWidth 48dp
-        assertTrue("NiceButton must specify layout_height 48dp", text.contains("""<item name="android:layout_height">48dp</item>"""))
-        assertTrue("NiceButton must specify minHeight 48dp", text.contains("""<item name="android:minHeight">48dp</item>"""))
-        assertTrue("NiceButton must specify minWidth 48dp", text.contains("""<item name="android:minWidth">48dp</item>"""))
+        val niceButton = extractStyleBlock(text, "NiceButton")
+        assertTrue("NiceButton must specify layout_height 48dp", niceButton.contains("""<item name="android:layout_height">48dp</item>"""))
+        assertTrue("NiceButton must specify minHeight 48dp", niceButton.contains("""<item name="android:minHeight">48dp</item>"""))
+        assertTrue("NiceButton must specify minWidth 48dp", niceButton.contains("""<item name="android:minWidth">48dp</item>"""))
 
         // RegularButtonTV must specify layout_height 48dp and minHeight 48dp
-        assertTrue("RegularButtonTV must specify layout_height 48dp", text.contains("""<item name="android:layout_height">48dp</item>"""))
-        assertTrue("RegularButtonTV must specify minHeight 48dp", text.contains("""<item name="android:minHeight">48dp</item>"""))
+        val regularButtonTv = extractStyleBlock(text, "RegularButtonTV")
+        assertTrue("RegularButtonTV must specify layout_height 48dp", regularButtonTv.contains("""<item name="android:layout_height">48dp</item>"""))
+        assertTrue("RegularButtonTV must specify minHeight 48dp", regularButtonTv.contains("""<item name="android:minHeight">48dp</item>"""))
 
-        // RatingButton must specify minWidth 48dp
-        assertTrue("RatingButton must specify minWidth 48dp", text.contains("""<item name="android:minWidth">48dp</item>"""))
+        // RatingButton must specify compact minWidth 0dp (non-interactive badge)
+        val ratingButton = extractStyleBlock(text, "RatingButton")
+        assertTrue("RatingButton must specify minWidth 0dp", ratingButton.contains("""<item name="android:minWidth">0dp</item>"""))
     }
 
     @Test
@@ -43,8 +54,19 @@ class Milestone4AccessibilityTest {
         val libText = libraryFile.readText()
 
         // provider_selector
-        assertTrue("provider_selector must be 48dp width", libText.contains("""android:id="@+id/provider_selector"""" + "\n" + """                android:layout_width="48dp"""") || libText.contains("""android:id="@+id/provider_selector"""") && libText.contains("""android:layout_width="48dp""""))
-        assertTrue("provider_selector must have extensions description", libText.contains("""android:contentDescription="@string/extensions""""))
+        val providerSelectorTag = Regex(
+            """<ImageView\b[^>]*android:id="@\+id/provider_selector"[^>]*/>""",
+            RegexOption.DOT_MATCHES_ALL
+        ).find(libText)?.value
+        assertTrue("provider_selector ImageView must exist", providerSelectorTag != null)
+        assertTrue(
+            "provider_selector must be 48dp width",
+            providerSelectorTag!!.contains("""android:layout_width="48dp"""")
+        )
+        assertTrue(
+            "provider_selector must have extensions description",
+            providerSelectorTag.contains("""android:contentDescription="@string/extensions"""")
+        )
 
         // library_sort
         assertTrue("library_sort must have sort description", libText.contains("""android:contentDescription="@string/sort""""))
@@ -118,8 +140,19 @@ class Milestone4AccessibilityTest {
     @Test
     fun test_contrast_and_string_resource_hygiene() {
         val dwnXml = getResourceFile("src/main/res/layout/fragment_downloads.xml").readText()
-        assertFalse("Download delete appbar must not hardcode white textColor",
-            dwnXml.contains("""android:id="@+id/btnDelete"""" + "\n" + """                android:layout_width="wrap_content"""" + "\n" + """                android:layout_height="wrap_content"""" + "\n" + """                android:background="?attr/selectableItemBackground"""" + "\n" + """                android:text="@string/delete"""" + "\n" + """                android:textColor="?attr/white""""))
+        val btnDeleteTag = Regex(
+            """<Button\b[^>]*android:id="@\+id/btnDelete"[^>]*/>""",
+            RegexOption.DOT_MATCHES_ALL
+        ).find(dwnXml)?.value
+        assertTrue("Download delete Button must exist", btnDeleteTag != null)
+        assertFalse(
+            "Download delete appbar must not hardcode white textColor",
+            btnDeleteTag!!.contains("""android:textColor="?attr/white"""")
+        )
+        assertTrue(
+            "Download delete appbar must use themed textColor",
+            btnDeleteTag.contains("""android:textColor="?attr/textColor"""")
+        )
 
         val headTvXml = getResourceFile("src/main/res/layout/fragment_home_head_tv.xml").readText()
         assertFalse("Home TV watermark must not use developer debug string 'LogoURL'",

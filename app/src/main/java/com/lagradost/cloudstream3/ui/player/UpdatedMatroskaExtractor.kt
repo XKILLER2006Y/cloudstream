@@ -282,7 +282,14 @@ class UpdatedMatroskaExtractor private constructor(
         // Cues elements will be ignored by the parsing logic.
         if (!sentSeekMap) {
             perTrackCues.clear()
+            visitedSeekHeads.clear()
+            cuesContentPosition = C.INDEX_UNSET.toLong()
         }
+        seekForCues = false
+        seekForSeekContent = false
+        seekPositionAfterBuildingCues = C.INDEX_UNSET.toLong()
+        seekPositionAfterSeekingForHead = C.INDEX_UNSET.toLong()
+        pendingSeekHeads.clear()
         for (i in 0..<tracks.size()) {
             tracks.valueAt(i).reset()
         }
@@ -303,6 +310,7 @@ class UpdatedMatroskaExtractor private constructor(
             }
         }
         if (!continueReading) {
+            sendPendingTrackFormatsAndEndTracks()
             for (i in 0..<tracks.size()) {
                 val track = tracks.valueAt(i)
                 track.assertOutputInitialized()
@@ -458,6 +466,7 @@ class UpdatedMatroskaExtractor private constructor(
                         // this as unseekable.
                         extractorOutput!!.seekMap(SeekMap.Unseekable(durationUs))
                         sentSeekMap = true
+                        sendPendingTrackFormatsAndEndTracks()
                     }
                 }
             }
@@ -576,7 +585,7 @@ class UpdatedMatroskaExtractor private constructor(
                 }
                 var i = 0
                 while (i < blockSampleCount) {
-                    val sampleTimeUs = blockTimeUs + (i * track.defaultSampleDurationNs) / 1000
+                    val sampleTimeUs = blockTimeUs + (i.toLong() * track.defaultSampleDurationNs) / 1000
                     var sampleFlags = blockFlags
                     if (i == 0 && !blockHasReferenceBlock) {
                         // If the ReferenceBlock element was not found in this block, then the first frame is a
@@ -1152,7 +1161,7 @@ class UpdatedMatroskaExtractor private constructor(
                                 false
                             )
                         val sampleTimeUs =
-                            blockTimeUs + (blockSampleIndex * track.defaultSampleDurationNs) / 1000
+                            blockTimeUs + (blockSampleIndex.toLong() * track.defaultSampleDurationNs) / 1000
                         commitSampleToOutput(
                             track,
                             sampleTimeUs,
@@ -1711,6 +1720,18 @@ class UpdatedMatroskaExtractor private constructor(
         checkNotNull<ExtractorOutput?>(
             extractorOutput
         )
+    }
+
+    private fun sendPendingTrackFormatsAndEndTracks() {
+        if (!pendingEndTracks) return
+        for (i in 0 until tracks.size()) {
+            val track: Track = tracks.valueAt(i)
+            track.assertOutputInitialized()
+            if (!track.waitingForDtsAnalysis && track.format != null) {
+                track.output!!.format(track.format!!)
+            }
+        }
+        maybeEndTracks()
     }
 
     private fun maybeEndTracks() {

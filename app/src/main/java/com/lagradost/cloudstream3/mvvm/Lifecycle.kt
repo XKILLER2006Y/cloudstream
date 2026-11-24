@@ -9,6 +9,10 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.viewbinding.ViewBinding
 import com.lagradost.cloudstream3.ui.BaseFragment
+import java.util.WeakHashMap
+
+private val viewObservers =
+    WeakHashMap<View, MutableMap<LiveData<*>, Pair<View.OnAttachStateChangeListener, () -> Unit>>>()
 
 /** NOTE: Only one observer at a time per value */
 fun <T> ComponentActivity.observe(liveData: LiveData<T>, action: (T) -> Unit) {
@@ -56,8 +60,15 @@ fun <T> View.observe(liveData: LiveData<T>, action: (T) -> Unit) {
 
 /** NOTE: Attaches an observer scoped to view attachment lifecycle without purging other observers */
 fun <T> View.observeNullable(liveData: LiveData<T>, action: (T?) -> Unit) {
+    synchronized(viewObservers) {
+        viewObservers[this]?.remove(liveData)?.let { (oldListener, cleanup) ->
+            removeOnAttachStateChangeListener(oldListener)
+            cleanup()
+        }
+    }
+
     val observer = Observer<T> { action(it) }
-    addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+    val listener = object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
             val owner = v.findViewTreeLifecycleOwner()
             if (owner != null) {
@@ -68,7 +79,12 @@ fun <T> View.observeNullable(liveData: LiveData<T>, action: (T?) -> Unit) {
         override fun onViewDetachedFromWindow(v: View) {
             liveData.removeObserver(observer)
         }
-    })
+    }
+    synchronized(viewObservers) {
+        viewObservers.getOrPut(this) { mutableMapOf() }[liveData] =
+            listener to { liveData.removeObserver(observer) }
+    }
+    addOnAttachStateChangeListener(listener)
 
     if (isAttachedToWindow) {
         val owner = findViewTreeLifecycleOwner()

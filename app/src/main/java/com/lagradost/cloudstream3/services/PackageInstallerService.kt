@@ -19,13 +19,21 @@ import com.lagradost.cloudstream3.utils.ApkInstaller
 import com.lagradost.cloudstream3.utils.AppContextUtils.createNotificationChannel
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
 class PackageInstallerService : Service() {
     private var installer: ApkInstaller? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var downloadJob: Job? = null
 
     private val baseNotification by lazy {
         val intent = Intent(this, MainActivity::class.java)
@@ -80,27 +88,47 @@ class PackageInstallerService : Service() {
                     ApkInstaller.InstallProgressStatus.Downloading
                 )
 
-                val body = app.get(url).body
-                val inputStream = body.byteStream()
-                installer = ApkInstaller(this)
-                val totalSize = body.contentLength()
-                var currentSize = 0
-
-                installer?.installApk(this, inputStream, totalSize, {
-                    currentSize += it
-                    // Prevent div 0
-                    if (totalSize == 0L) return@installApk
-
-                    val percentage = currentSize / totalSize.toFloat()
-                    updateNotificationProgress(
-                        percentage,
-                        ApkInstaller.InstallProgressStatus.Downloading
-                    )
-                }) { status ->
-                    updateNotificationProgress(0f, status)
+                val response = app.get(url)
+                if (!response.isSuccessful) {
+                    val code = response.code
+                    response.okhttpResponse.close()
+                    Log.e("PackageInstallerService", "Failed to download update: HTTP $code")
+                    updateNotificationProgress(0f, ApkInstaller.InstallProgressStatus.Failed)
+                    return false
                 }
+                val body = response.body
+                var installSucceeded = false
+                body.use { responseBody ->
+                    responseBody.byteStream().use { inputStream ->
+                        installer = ApkInstaller(this)
+                        val totalSize = responseBody.contentLength()
+                        var currentSize = 0L
+                        var lastNotifyTime = 0L
+
+                        installer?.installApk(this, inputStream, totalSize, {
+                            currentSize += it
+                            // Prevent div 0 or negative progress when contentLength is -1
+                            if (totalSize <= 0L) return@installApk
+
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - lastNotifyTime >= 250L || currentSize >= totalSize) {
+                                lastNotifyTime = now
+                                val percentage = (currentSize / totalSize.toFloat()).coerceIn(0f, 1f)
+                                updateNotificationProgress(
+                                    percentage,
+                                    ApkInstaller.InstallProgressStatus.Downloading
+                                )
+                            }
+                        }) { status ->
+                            if (status == ApkInstaller.InstallProgressStatus.Installing) {
+                                installSucceeded = true
+                            }
+                            updateNotificationProgress(0f, status)
+                        }
+                    }
+                }
+                return installSucceeded
             }
-            return true
         } catch (e: Exception) {
             logError(e)
             updateNotificationProgress(0f, ApkInstaller.InstallProgressStatus.Failed)
@@ -119,13 +147,20 @@ class PackageInstallerService : Service() {
             ApkInstaller.InstallProgressStatus.Failed -> R.string.update_notification_failed
         }
 
-        val newNotification = baseNotification
+        val newNotification = NotificationCompat.Builder(this, UPDATE_CHANNEL_ID)
+            .setAutoCancel(state == ApkInstaller.InstallProgressStatus.Failed)
+            .setColorized(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setColor(this.colorFromAttribute(R.attr.colorPrimary))
             .setContentTitle(getString(text))
+            .setContentIntent(
+                PendingIntentCompat.getActivity(this, 0, Intent(this, MainActivity::class.java), 0, false)
+            )
+            .setSmallIcon(if (state == ApkInstaller.InstallProgressStatus.Failed) R.drawable.rderror else R.drawable.rdload)
             .apply {
-                if (state == ApkInstaller.InstallProgressStatus.Failed) {
-                    setSmallIcon(R.drawable.rderror)
-                    setAutoCancel(true)
-                } else {
+                if (state != ApkInstaller.InstallProgressStatus.Failed) {
                     setProgress(
                         10000, (10000 * percentage).roundToInt(),
                         state != ApkInstaller.InstallProgressStatus.Downloading
@@ -144,28 +179,36 @@ class PackageInstallerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val url = intent?.getStringExtra(EXTRA_URL) ?: return START_NOT_STICKY
-        ioSafe {
+        val url = intent?.getStringExtra(EXTRA_URL)
+        if (url.isNullOrBlank()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        downloadJob?.cancel()
+        val job = serviceScope.launch {
             downloadUpdate(url)
             // Close the service after the update is done
             // If no sleep then the install prompt may not appear and the notification
             // will disappear instantly
             delay(10_000)
-            this@PackageInstallerService.stopSelf()
+            stopSelfResult(startId)
         }
+        downloadJob = job
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        downloadJob?.cancel()
+        serviceScope.cancel()
         installer?.unregisterInstallActionReceiver()
         installer = null
-        this.stopSelf()
         super.onDestroy()
     }
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onTimeout(reason: Int) {
+        downloadJob?.cancel()
         stopSelf()
         Log.e("PackageInstallerService", "Service stopped due to timeout: $reason")
     }
@@ -176,7 +219,7 @@ class PackageInstallerService : Service() {
         const val UPDATE_CHANNEL_ID = "cloudstream3.updates"
         const val UPDATE_CHANNEL_NAME = "App Updates"
         const val UPDATE_CHANNEL_DESCRIPTION = "App updates notification channel"
-        const val UPDATE_NOTIFICATION_ID = -68454136 // Random unique
+        const val UPDATE_NOTIFICATION_ID = 68454136 // Random unique
 
         fun getIntent(
             context: Context,

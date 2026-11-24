@@ -43,6 +43,7 @@ object Globals {
      * Valid flags are: PHONE, TV, EMULATOR
      * */
     fun isLayout(flags: Int): Boolean {
+        if (layoutId == INVALID) return false
         return (layoutId and flags) != 0
     }
 }

@@ -11,8 +11,10 @@
     android:layout_marginBottom="4dp"
     android:paddingStart="8dp"
     android:paddingEnd="6dp"
-    android:background="@drawable/search_history_item_glass"
+    android:background="@drawable/search_history_item_selector"
     android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:nextFocusLeft="@id/navigation_search"
     android:nextFocusRight="@id/home_history_remove"
     android:orientation="horizontal">
 
@@ -21,7 +23,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:padding="12dp"
-        android:textColor="?attr/textColor"
+        android:textColor="@color/search_history_text_color"
         android:textSize="15sp"
         android:fontFamily="@font/google_sans"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -35,14 +37,15 @@
         android:layout_width="36dp"
         android:layout_height="36dp"
         android:layout_gravity="center_vertical|end"
-        android:background="?selectableItemBackgroundBorderless"
+        android:background="@drawable/search_history_remove_selector"
         android:focusable="true"
+        android:focusableInTouchMode="true"
         android:nextFocusLeft="@id/home_history_tab"
         android:padding="8dp"
         android:src="@drawable/ic_baseline_close_24"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:tint="#80FFFFFF"
+        app:tint="#D0D7DE"
         tools:ignore="ContentDescription" />
 </androidx.constraintlayout.widget.ConstraintLayout>

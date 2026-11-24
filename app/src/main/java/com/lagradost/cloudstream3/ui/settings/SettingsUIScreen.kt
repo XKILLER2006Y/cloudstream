@@ -22,6 +22,7 @@ import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.SearchQuality
 import com.lagradost.cloudstream3.mvvm.safe
+import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.ui.clear
 import com.lagradost.cloudstream3.ui.home.HomeChildItemAdapter
 import com.lagradost.cloudstream3.ui.home.ParentItemAdapter
@@ -41,6 +42,8 @@ import com.mihon.presentation.settings.SearchableSettings
 import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object SettingsUIScreen : SearchableSettings {
     @Composable
@@ -91,8 +94,10 @@ object SettingsUIScreen : SearchableSettings {
                         subtitle = stringResource(R.string.ios_liquid_glass_des),
                         onValueChanged = { newValue ->
                             settings.ui.iosLiquidGlass.set(newValue)
-                            safe {
-                                activity?.recreate()
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                safe {
+                                    activity?.recreate()
+                                }
                             }
                             return@SwitchPreference false
                         }
@@ -115,8 +120,10 @@ object SettingsUIScreen : SearchableSettings {
                         },
                         onValueChanged = { newValue ->
                             settings.ui.primaryColor.set(newValue) // We need to set before we recreate
-                            safe {
-                                activity?.recreate()
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                safe {
+                                    activity?.recreate()
+                                }
                             }
                             return@ListPreference false
                         }),
@@ -140,8 +147,10 @@ object SettingsUIScreen : SearchableSettings {
                         },
                         onValueChanged = { newValue ->
                             settings.ui.theme.set(newValue) // We need to set before we recreate
-                            safe {
-                                activity?.recreate()
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                safe {
+                                    activity?.recreate()
+                                }
                             }
                             return@ListPreference false
                         }),
@@ -154,9 +163,11 @@ object SettingsUIScreen : SearchableSettings {
                         ).toMap().toPersistentMap(),
                         onValueChanged = { newValue ->
                             settings.ui.layout.set(newValue) // We need to set before we recreate
-                            safe {
-                                activity?.updateTv()
-                                activity?.recreate()
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                safe {
+                                    activity?.updateTv()
+                                    activity?.recreate()
+                                }
                             }
                             return@ListPreference false
                         }),
@@ -170,8 +181,10 @@ object SettingsUIScreen : SearchableSettings {
                         ).toMap().toPersistentMap(),
                         onValueChanged = { newValue ->
                             settings.ui.heroCarouselStyle.set(newValue)
-                            safe {
-                                activity?.recreate()
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                safe {
+                                    activity?.recreate()
+                                }
                             }
                             return@ListPreference false
                         }),
@@ -191,9 +204,11 @@ object SettingsUIScreen : SearchableSettings {
                         onValueChanged = { newValue ->
                             settings.ui.overscanDp.set(newValue)
                             val padding = newValue.toPx
-                            (activity as? MainActivity)?.binding?.homeRoot?.setPadding(
-                                padding, padding, padding, padding
-                            )
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                (activity as? MainActivity)?.binding?.homeRoot?.setPadding(
+                                    padding, padding, padding, padding
+                                )
+                            }
                             return@SliderPreference false
                         }),
 
@@ -288,10 +303,12 @@ object SettingsUIScreen : SearchableSettings {
                         icon = painterResource(R.drawable.ic_baseline_check_24),
                         onValueChanged = { newValue ->
                             settings.ui.dimCompletedMedia.set(newValue)
-                            SearchResultBuilder.updateCache(activity)
-                            HomeChildItemAdapter.sharedPool.clear()
-                            ParentItemAdapter.sharedPool.clear()
-                            SearchAdapter.sharedPool.clear()
+                            withContext(Dispatchers.Main) {
+                                SearchResultBuilder.updateCache(activity)
+                                HomeChildItemAdapter.sharedPool.clear()
+                                ParentItemAdapter.sharedPool.clear()
+                                SearchAdapter.sharedPool.clear()
+                            }
                             return@SwitchPreference false
                         }
                     ),
@@ -314,12 +331,30 @@ object SettingsUIScreen : SearchableSettings {
                             DubStatus.None.name to stringResource(R.string.none),
                             DubStatus.Dubbed.name to stringResource(R.string.app_dubbed_text),
                             DubStatus.Subbed.name to stringResource(R.string.app_subbed_text),
-                        )),
+                        ),
+                        onValueChanged = { newValue ->
+                            settings.provider.displayDubSub.set(newValue)
+                            val validNames = DubStatus.entries.map { it.name }.toHashSet()
+                            APIRepository.dubStatusActive =
+                                newValue.filter { validNames.contains(it) }
+                                    .map { DubStatus.valueOf(it) }
+                                    .toHashSet()
+                            return@MultiSelectListPreference false
+                        }),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = settings.ui.bottomTitle,
                         title = stringResource(R.string.bottom_title_settings),
                         subtitle = stringResource(R.string.bottom_title_settings_des),
-                        icon = painterResource(R.drawable.title_24px)
+                        icon = painterResource(R.drawable.title_24px),
+                        onValueChanged = { newValue ->
+                            settings.ui.bottomTitle.set(newValue)
+                            withContext(Dispatchers.Main) {
+                                HomeChildItemAdapter.sharedPool.clear()
+                                ParentItemAdapter.sharedPool.clear()
+                                SearchAdapter.sharedPool.clear()
+                            }
+                            return@SwitchPreference false
+                        }
                     ),
                     Preference.PreferenceItem.SliderPreference(
                         preference = settings.ui.posterSize,
@@ -328,11 +363,13 @@ object SettingsUIScreen : SearchableSettings {
                         valueRange = 0..15,
                         icon = painterResource(R.drawable.baseline_grid_view_24),
                         onValueChanged = { newValue ->
-                            HomeChildItemAdapter.sharedPool.clear()
-                            ParentItemAdapter.sharedPool.clear()
-                            SearchAdapter.sharedPool.clear()
-                            activity?.let { HomeChildItemAdapter.updatePosterSize(it, newValue) }
                             settings.ui.posterSize.set(newValue)
+                            withContext(Dispatchers.Main) {
+                                HomeChildItemAdapter.sharedPool.clear()
+                                ParentItemAdapter.sharedPool.clear()
+                                SearchAdapter.sharedPool.clear()
+                                activity?.let { HomeChildItemAdapter.updatePosterSize(it, newValue) }
+                            }
                             return@SliderPreference false
                         }),
                 ),
