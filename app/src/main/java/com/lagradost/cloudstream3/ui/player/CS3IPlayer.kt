@@ -779,17 +779,30 @@ class CS3IPlayer : IPlayer {
             }
         }
 
-        private fun releaseCronetEngineInstantly(id: Int) {
+        private fun releaseCronetEngineInstantly(id: Int, retriesRemaining: Int = 2) {
             // We should release if and only if this was the last call, and
             // there is no active players
             if (activePlayers == 0 && id == cronetReleasedId) {
                 try {
                     cronetEngine?.shutdown()
+                    Log.d(TAG, "CronetEngine shutdown")
+                    cronetEngine = null
+                } catch (t: IllegalStateException) {
+                    if (retriesRemaining > 0) {
+                        val posted = Handler(Looper.getMainLooper()).postDelayed({
+                            releaseCronetEngineInstantly(id, retriesRemaining - 1)
+                        }, 5_000)
+                        if (!posted) {
+                            Log.d(TAG, "CronetEngine shutdown skipped: ${t.message}")
+                            cronetEngine = null
+                        }
+                    } else {
+                        Log.d(TAG, "CronetEngine shutdown deferred until GC: ${t.message}")
+                        cronetEngine = null
+                    }
                 } catch (t: Throwable) {
                     logError(t)
-                } finally {
                     Log.d(TAG, "CronetEngine shutdown")
-                    // Even if it fails to shutdown, the GC should take care of it
                     cronetEngine = null
                 }
             }
@@ -978,7 +991,9 @@ class CS3IPlayer : IPlayer {
         }
 
         private fun getMediaItem(mimeType: String, url: String): MediaItem {
-            return getMediaItemBuilder(mimeType).setUri(url).build()
+            return getMediaItemBuilder(mimeType)
+                .setUri(SmartStreamCompatibility.sanitizeStreamUrl(url))
+                .build()
         }
 
         private fun getTrackSelector(context: Context, maxVideoHeight: Int?): TrackSelector {

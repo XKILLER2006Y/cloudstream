@@ -2271,7 +2271,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                     showToast("Switched to $resolvedApiName: ${resolvedMovieTitle ?: movieName}", Toast.LENGTH_SHORT)
                     isPlayerActive.set(false)
                     viewModel.attachGenerator(resolvedGenerator, targetIndex)
-                    viewModel.loadLinks()
+                    viewModel.loadLinks(preserveSubtitles = true)
                 } else {
                     showToast("No verified source found for \"$movieName\"", Toast.LENGTH_SHORT)
                     terminateNoLinks()

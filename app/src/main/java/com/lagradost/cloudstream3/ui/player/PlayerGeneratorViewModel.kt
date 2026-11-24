@@ -172,8 +172,9 @@ data class VideoState(
                 val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(firstLink?.url)
                 val isAdaptive = firstLink?.isM3u8 == true || firstLink?.isDash == true
                 val adaptiveBonus = if (isAdaptive) 500 else 0
+                val compatAdj = SmartStreamCompatibility.adjustmentForDevice(firstLink?.name, firstLink?.url)
                 val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(firstLink?.quality, 500L, false, 200)
-                val base = if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore + adaptiveBonus
+                val base = if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore + adaptiveBonus + compatAdj
                 base + if (isMatch) regexPriority * 1000 else 0
             }
         } else {
@@ -182,8 +183,9 @@ data class VideoState(
                 val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(firstLink?.url)
                 val isAdaptive = firstLink?.isM3u8 == true || firstLink?.isDash == true
                 val adaptiveBonus = if (isAdaptive) 500 else 0
+                val compatAdj = SmartStreamCompatibility.adjustmentForDevice(firstLink?.name, firstLink?.url)
                 val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(firstLink?.quality, 500L, false, 200)
-                if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore + adaptiveBonus
+                if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore + adaptiveBonus + compatAdj
             }
         }
 
@@ -582,16 +584,20 @@ class PlayerGeneratorViewModel : ViewModel() {
         }
     }
 
-    fun loadLinks(sourceTypes: Set<ExtractorLinkType> = LOADTYPE_INAPP) {
+    fun loadLinks(
+        sourceTypes: Set<ExtractorLinkType> = LOADTYPE_INAPP,
+        preserveSubtitles: Boolean = false,
+    ) {
         Log.i(TAG, "loadLinks with generator=$generator and index=$episodeIndex")
         currentJob?.cancel()
         val index = episodeIndex
 
-        // Clear old data and reset the state
+        // Clear old data and reset the state (optionally carrying over subtitles across cross-provider failover)
         val expectedInstance = state.instance + 1
         modifyState {
             VideoState(
                 loading = Resource.Loading(),
+                subtitles = if (preserveSubtitles) this.subtitles else persistentSetOf(),
                 generatorState = generator?.let { gen ->
                     GeneratorState(
                         meta = gen.videos.getOrNull(index),

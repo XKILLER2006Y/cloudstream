@@ -174,7 +174,17 @@ object SearchResultBuilder {
             textQuality?.isVisible = false
         }
 
-        cardText?.text = card.name
+        val cardYear = when (card) {
+            is com.lagradost.cloudstream3.MovieSearchResponse -> card.year
+            is com.lagradost.cloudstream3.TvSeriesSearchResponse -> card.year
+            is com.lagradost.cloudstream3.AnimeSearchResponse -> card.year
+            else -> null
+        }
+        cardText?.text = if (cardYear != null && !card.name.contains(cardYear.toString())) {
+            "${card.name} ($cardYear)"
+        } else {
+            card.name
+        }
         cardText?.isVisible = showTitle
         cardView.isVisible = true
 

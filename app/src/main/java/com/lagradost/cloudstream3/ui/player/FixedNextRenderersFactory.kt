@@ -1,6 +1,8 @@
 package com.lagradost.cloudstream3.ui.player
 
 import android.content.Context
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
@@ -18,6 +20,114 @@ import androidx.media3.exoplayer.text.TextRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegAudioRenderer
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegVideoRenderer
+
+/**
+ * Device-aware stream compatibility scoring and safe HTTP(S) URL sanitizer.
+ */
+object SmartStreamCompatibility {
+    private val DOLBY_VISION_REGEX = Regex("""(?i)\b(dolby[\s._-]*vision|dolbyvision|dovi|dv)\b""")
+    private val HEVC_10BIT_REGEX = Regex("""(?i)(10[\s._-]*bit|hdr10\+?|main10)""")
+    private val SCHEME_REGEX = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://""")
+
+    private const val HEVC_PROFILE_MAIN_10 = 2
+    private const val HEVC_PROFILE_MAIN_10_HDR10 = 4096
+    private const val HEVC_PROFILE_MAIN_10_HDR10_PLUS = 8192
+
+    private val codecCapabilityPair: Pair<Boolean, Boolean> by lazy {
+        runCatching {
+            val infos = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            var dvSupported = false
+            var hevc10Supported = false
+            for (info in infos) {
+                if (info.isEncoder) continue
+                for (type in info.supportedTypes) {
+                    if (type.equals("video/dolby-vision", ignoreCase = true)) {
+                        dvSupported = true
+                    } else if (type.equals("video/hevc", ignoreCase = true)) {
+                        val caps = runCatching { info.getCapabilitiesForType(type) }.getOrNull()
+                        val profiles = caps?.profileLevels
+                        if (profiles != null && profiles.any {
+                                it.profile == HEVC_PROFILE_MAIN_10 ||
+                                    it.profile == HEVC_PROFILE_MAIN_10_HDR10 ||
+                                    it.profile == HEVC_PROFILE_MAIN_10_HDR10_PLUS
+                            }
+                        ) {
+                            hevc10Supported = true
+                        }
+                    }
+                }
+            }
+            dvSupported to hevc10Supported
+        }.getOrElse {
+            // Safe fallback outside Android runtime
+            true to true
+        }
+    }
+
+    val deviceSupportsDolbyVision: Boolean get() = codecCapabilityPair.first
+    val deviceSupportsHevc10Bit: Boolean get() = codecCapabilityPair.second
+
+    fun compatibilityAdjustment(
+        linkName: String?,
+        linkUrl: String?,
+        supportsDolbyVision: Boolean,
+        supportsHevc10Bit: Boolean,
+    ): Int {
+        val haystack = "${linkName.orEmpty()} ${linkUrl.orEmpty()}"
+        if (!supportsDolbyVision && DOLBY_VISION_REGEX.containsMatchIn(haystack)) {
+            return -25_000
+        }
+        if (!supportsHevc10Bit && HEVC_10BIT_REGEX.containsMatchIn(haystack)) {
+            return -15_000
+        }
+        return 0
+    }
+
+    fun adjustmentForDevice(linkName: String?, linkUrl: String?): Int =
+        compatibilityAdjustment(
+            linkName = linkName,
+            linkUrl = linkUrl,
+            supportsDolbyVision = deviceSupportsDolbyVision,
+            supportsHevc10Bit = deviceSupportsHevc10Bit,
+        )
+
+    fun sanitizeStreamUrl(url: String): String {
+        if (!url.startsWith("http://", ignoreCase = true) &&
+            !url.startsWith("https://", ignoreCase = true)
+        ) {
+            return url
+        }
+        val schemeMatch = SCHEME_REGEX.find(url) ?: return url
+        val afterScheme = schemeMatch.range.last + 1
+        var pathStart = url.length
+        for (i in afterScheme until url.length) {
+            val ch = url[i]
+            if (ch == '/' || ch == '?' || ch == '#') {
+                pathStart = i
+                break
+            }
+        }
+        if (pathStart >= url.length) return url
+
+        val authorityPart = url.substring(0, pathStart)
+        val suffix = url.substring(pathStart)
+        val sb = StringBuilder(suffix.length + 16)
+        for (ch in suffix) {
+            when (ch) {
+                ' ' -> sb.append("%20")
+                '[' -> sb.append("%5B")
+                ']' -> sb.append("%5D")
+                '{' -> sb.append("%7B")
+                '}' -> sb.append("%7D")
+                '|' -> sb.append("%7C")
+                '^' -> sb.append("%5E")
+                '`' -> sb.append("%60")
+                else -> sb.append(ch)
+            }
+        }
+        return authorityPart + sb.toString()
+    }
+}
 
 /**
  * Pure, Android-free policy resolving user decoder preference, layout (Phone vs TV),

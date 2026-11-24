@@ -440,7 +440,7 @@ class HomeParentItemAdapterPreview(
                 val id = item.getId()
                 val watchType =
                     DataStoreHelper.getResultWatchState(id)
-                homePreviewBookmark.setText(watchType.stringRes)
+                homePreviewBookmark.setText(watchType.buttonLabelRes())
                 homePreviewBookmark.setCompoundDrawablesWithIntrinsicBounds(
                     null,
                     ContextCompat.getDrawable(
@@ -482,7 +482,7 @@ class HomeParentItemAdapterPreview(
                                 null,
                                 null
                             )
-                            homePreviewBookmark.setText(newValue.stringRes)
+                            homePreviewBookmark.setText(newValue.buttonLabelRes())
                         }
                     }
                 }

@@ -1041,11 +1041,22 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                             )
                         }
                     }
+                    val backdropUrl = d.posterBackgroundImage ?: d.posterImage
                     resultPosterBackground.loadImage(
-                        d.posterBackgroundImage,
+                        backdropUrl,
                         headers = d.posterHeaders
                     ) {
                         listener(
+                            onError = { _, _ ->
+                                val fallback = d.posterImage
+                                if (d.posterBackgroundImage != null && !fallback.isNullOrBlank() && fallback != d.posterBackgroundImage) {
+                                    activity?.runOnUiThread {
+                                        if (isAdded) {
+                                            resultBinding?.resultPosterBackground?.loadImage(fallback, headers = d.posterHeaders)
+                                        }
+                                    }
+                                }
+                            },
                             onSuccess = { _, result ->
                                 try {
                                     val res = context?.resources ?: return@listener
@@ -1408,7 +1419,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
         observe(viewModel.watchStatus) { watchType ->
             binding.resultBookmarkFab.apply {
-                setText(watchType.stringRes)
+                setText(watchType.buttonLabelRes())
                 if (watchType == WatchType.NONE) {
                     context?.colorFromAttribute(R.attr.white)
                 } else {

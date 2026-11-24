@@ -12,6 +12,9 @@ enum class WatchType(val internalId: Int, @StringRes val stringRes: Int, @Drawab
     PLANTOWATCH(4, R.string.type_plan_to_watch, R.drawable.ic_baseline_bookmark_24),
     NONE(5, R.string.type_none, R.drawable.ic_baseline_add_24);
 
+    @StringRes
+    fun buttonLabelRes(): Int = if (this == NONE) R.string.watchlist_add else stringRes
+
     companion object {
         fun fromInternalId(id: Int?) = entries.find { value -> value.internalId == id } ?: NONE
     }

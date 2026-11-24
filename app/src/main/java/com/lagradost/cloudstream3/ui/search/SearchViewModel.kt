@@ -299,6 +299,7 @@ class SearchViewModel : ViewModel() {
                     if (search is Resource.Success) {
                         val searchValue = search.value
                         val visibleItems = filterSearchItems(searchValue.items, allowNsfw)
+                            .distinctBy { it.url }
                         ProviderHealthHelper.recordResult(a.name, success = true)
                         GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = true)
                         if (visibleItems.isNotEmpty()) {
