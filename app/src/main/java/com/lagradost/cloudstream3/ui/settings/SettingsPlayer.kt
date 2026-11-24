@@ -12,6 +12,7 @@ import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.ui.player.RepoLinkGenerator
 import com.lagradost.cloudstream3.ui.BasePreferenceFragmentCompat
 import com.lagradost.cloudstream3.ui.player.PlaybackSpeeds
+import com.lagradost.cloudstream3.ui.player.SmartDecoderPolicy
 import com.lagradost.cloudstream3.ui.player.source_priority.QualityProfileDialog
 import com.lagradost.cloudstream3.ui.settings.Globals.EMULATOR
 import com.lagradost.cloudstream3.ui.settings.Globals.PHONE
@@ -126,7 +127,12 @@ class SettingsPlayer : BasePreferenceFragmentCompat() {
         getPref(R.string.software_decoding_key)?.setOnPreferenceClickListener {
             val prefNames = resources.getStringArray(R.array.software_decoding_switch)
             val prefValues = resources.getIntArray(R.array.software_decoding_switch_values)
-            val current = settingsManager.getInt(getString(R.string.software_decoding_key), -1)
+            val current = SmartDecoderPolicy.normalizePrefValue(
+                settingsManager.getInt(
+                    getString(R.string.software_decoding_key),
+                    SmartDecoderPolicy.MODE_SMART_AUTO
+                )
+            )
 
             activity?.showBottomDialog(
                 prefNames.toList(),

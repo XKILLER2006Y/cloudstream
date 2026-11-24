@@ -249,19 +249,19 @@
     </array>
 
     <array name="software_decoding_switch">
-        <item>@string/automatic</item>
-        <item>HW+SW</item>
-        <item>SW+HW</item>
-        <item>HW+</item>
-        <item>HW</item>
+        <item>@string/decoder_mode_smart_auto</item>
+        <item>@string/decoder_mode_balanced</item>
+        <item>@string/decoder_mode_enhanced_audio</item>
+        <item>@string/decoder_mode_compatibility</item>
+        <item>@string/decoder_mode_hardware_only</item>
     </array>
 
     <array name="software_decoding_switch_values">
-        <item>-1</item> <!-- Auto-->
-        <item>0</item>  <!-- HW+SW, aka on but prefer hw -->
-        <item>2</item>  <!-- SW+HW, aka on but prefer sw -->
-        <item>3</item>  <!-- HW+, aka audio sw -->
-        <item>1</item>  <!-- HW, aka off -->
+        <item>-1</item> <!-- Smart Auto -->
+        <item>0</item>  <!-- Balanced (HW + SW backup) -->
+        <item>3</item>  <!-- Hardware Video + Enhanced Audio (Best for TV) -->
+        <item>2</item>  <!-- Maximum Compatibility (SW first) -->
+        <item>1</item>  <!-- Hardware Only -->
     </array>
 
     <array name="confirm_exit">

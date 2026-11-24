@@ -16,6 +16,7 @@ import android.os.Looper
 import android.util.Log
 import android.util.Rational
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.annotation.AnyThread
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
@@ -164,6 +165,7 @@ class CS3IPlayer : IPlayer {
     private var currentTextRenderer: TextRenderer? = null
     private val pendingSeekListeners = mutableListOf<Player.Listener>()
     private var errorRecoveryRetries = 0
+    private var decoderFallbackTier = 0
 
     var cacheSize = 0L
     var simpleCacheSize = 0L
@@ -316,6 +318,7 @@ class CS3IPlayer : IPlayer {
         } else {
             currentSubtitles = subtitle
             playbackPosition = 0
+            decoderFallbackTier = 0
         }
 
         startPosition?.let {
@@ -1208,19 +1211,13 @@ class CS3IPlayer : IPlayer {
                     val settingsManager = PreferenceManager.getDefaultSharedPreferences(context)
                     val current = settingsManager.getInt(
                         context.getString(R.string.software_decoding_key),
-                        -1
+                        SmartDecoderPolicy.MODE_SMART_AUTO
                     )
-                    val isAudioOnly = current == 3 || current == 4
-                    val (isSoftwareDecodingEnabled, isSoftwareDecodingPreferred) = when (current) {
-                        0 -> true to false // HW+SW, aka on but prefer hw
-                        2 -> true to true // SW+HW, aka on but prefer sw
-                        1 -> false to false // HW, aka off
-                        3 -> true to true // HW+ but prefer sw audio
-                        4 -> true to false // HW+ but prefer hw audio
-                        // -1 = automatic
-                        // We do not want tv to have software decoding, because of crashes
-                        else -> isLayout(PHONE or EMULATOR) to false
-                    }
+                    val decoderConfig = SmartDecoderPolicy.resolve(
+                        prefValue = current,
+                        isTvLayout = isLayout(TV),
+                        fallbackTier = decoderFallbackTier
+                    )
 
                     // Only create the compressor when the setting is actually enabled.
                     // When it's off, `compressor` stays null and nothing about the audio
@@ -1232,26 +1229,17 @@ class CS3IPlayer : IPlayer {
                     compressor =
                         if (isCompressorEnabled) DynamicRangeCompressor().apply { restoreSavedSettings() } else null
 
-val factory =
-                        if (isAudioOnly) {
-                            FixedNextRenderersFactoryWithoutVideo(context, compressor).apply {
+                    val factory =
+                        if (decoderConfig.videoMode != DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF ||
+                            decoderConfig.audioMode != DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
+                        ) {
+                            SmartRenderersFactory(
+                                context = context,
+                                compressor = compressor,
+                                videoDecoding = decoderConfig.videoMode,
+                                audioDecoding = decoderConfig.audioMode
+                            ).apply {
                                 setEnableDecoderFallback(true)
-                                setExtensionRendererMode(
-                                    if (isSoftwareDecodingPreferred)
-                                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
-                                    else
-                                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
-                                )
-                            }
-                        } else if (isSoftwareDecodingEnabled) {
-                            FixedNextRenderersFactory(context, compressor).apply {
-                                setEnableDecoderFallback(true)
-                                setExtensionRendererMode(
-                                    if (isSoftwareDecodingPreferred)
-                                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
-                                    else
-                                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
-                                )
                             }
                         } else {
                             val activeCompressor = compressor
@@ -1849,6 +1837,45 @@ val factory =
                                 playbackPosition = resumePos
                             }
                             loadOnlinePlayer(ctx, activeLink, retry = true)
+                            return
+                        }
+                    }
+
+                    // Self-healing runtime decoder escalation:
+                    // Catch hardware MediaCodec init/runtime failures and transparently reload at the
+                    // current playback position using software/compatibility renderers.
+                    if (SmartDecoderPolicy.isDecoderError(error.errorCode, error.cause) && ctx != null) {
+                        val prefValue = PreferenceManager.getDefaultSharedPreferences(ctx).getInt(
+                            ctx.getString(R.string.software_decoding_key),
+                            SmartDecoderPolicy.MODE_SMART_AUTO
+                        )
+                        val nextTier = SmartDecoderPolicy.nextFallbackTier(
+                            prefValue = prefValue,
+                            isTvLayout = isLayout(TV),
+                            currentTier = decoderFallbackTier
+                        )
+                        if (nextTier != null && (currentLink != null || currentDownloadedFile != null)) {
+                            Log.w(
+                                TAG,
+                                "Decoder error ${error.errorCode}, auto-escalating decoder fallback tier $decoderFallbackTier -> $nextTier"
+                            )
+                            decoderFallbackTier = nextTier
+                            val resumePos = exoPlayer?.currentPosition?.takeIf { it > 0 }
+                            val linkToRetry = currentLink
+                            val offlineToRetry = currentDownloadedFile
+                            releasePlayer(saveTime = false)
+                            if (resumePos != null) {
+                                playbackPosition = resumePos
+                            }
+                            CommonActivity.showToast(
+                                R.string.decoder_auto_fallback_toast,
+                                Toast.LENGTH_SHORT
+                            )
+                            if (linkToRetry != null) {
+                                loadOnlinePlayer(ctx, linkToRetry, retry = true)
+                            } else if (offlineToRetry != null) {
+                                loadOfflinePlayer(ctx, offlineToRetry)
+                            }
                             return
                         }
                     }

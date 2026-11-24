@@ -254,7 +254,7 @@ object SettingsPlayerScreen : SearchableSettings {
                     Preference.PreferenceItem.ListPreference(
                         preference = settings.player.softwareDecoding,
                         title = stringResource(R.string.software_decoding),
-                        subtitle = stringResource(R.string.software_decoding_desc),
+                        subtitle = stringResource(R.string.software_decoding_desc) + "\n%s",
                         icon = painterResource(R.drawable.memory_24px),
                         entries = integerArrayResource(R.array.software_decoding_switch_values).zip(
                             stringArrayResource(R.array.software_decoding_switch)
