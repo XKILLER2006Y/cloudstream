@@ -794,6 +794,104 @@
                 app:layout_constraintTop_toTopOf="parent"
                 tools:visibility="visible" />
 
+            <androidx.cardview.widget.CardView
+                android:id="@+id/player_binge_card"
+                android:layout_width="300dp"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:layout_marginEnd="64dp"
+                android:visibility="gone"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="16dp"
+                app:cardBackgroundColor="@color/transparent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintBottom_toTopOf="@+id/bottom_player_bar"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/liquid_glass_dialog_bg"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/player_binge_progress"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            app:indicatorSize="24dp"
+                            app:trackThickness="3dp"
+                            app:indicatorColor="#00E5FF"
+                            app:trackColor="#33FFFFFF"
+                            android:max="5"
+                            android:progress="5" />
+
+                        <TextView
+                            android:id="@+id/player_binge_countdown_text"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="10dp"
+                            android:fontFamily="@font/google_sans"
+                            android:textColor="#CCFFFFFF"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.04"
+                            tools:text="NEXT EPISODE IN 5S" />
+
+                        <ImageView
+                            android:id="@+id/player_binge_cancel_button"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:padding="2dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:background="?android:attr/selectableItemBackgroundBorderless"
+                            android:src="@drawable/ic_baseline_close_24"
+                            app:tint="#B3FFFFFF"
+                            android:contentDescription="@string/cancel" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/player_binge_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:fontFamily="@font/google_sans"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        tools:text="S1:E2 • The Dark Knight Returns" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/player_binge_play_now"
+                        style="@style/NiceButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="10dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:backgroundTint="#FFFFFF"
+                        android:fontFamily="@font/google_sans"
+                        android:text="@string/play"
+                        android:textColor="#000000"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="8dp"
+                        app:icon="@drawable/ic_baseline_play_arrow_24"
+                        app:iconTint="#000000"
+                        app:iconGravity="textStart" />
+                </LinearLayout>
+            </androidx.cardview.widget.CardView>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

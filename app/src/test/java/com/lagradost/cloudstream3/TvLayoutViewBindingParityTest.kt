@@ -40,6 +40,8 @@ class TvLayoutViewBindingParityTest {
             "fragment_home.xml" to "fragment_home_tv.xml",
             "fragment_library.xml" to "fragment_library_tv.xml",
             "fragment_search.xml" to "fragment_search_tv.xml",
+            "fragment_player.xml" to "fragment_player_tv.xml",
+            "player_custom_layout.xml" to "player_custom_layout_tv.xml",
         )
 
         val failures = mutableListOf<String>()
