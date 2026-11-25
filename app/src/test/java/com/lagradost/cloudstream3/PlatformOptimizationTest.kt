@@ -142,4 +142,29 @@ class PlatformOptimizationTest {
         assertEquals(128, flagship.cacheSize)
         assertEquals(0, flagship.maxRenderPixels)
     }
+
+    @Test
+    fun playerLayouts_useHardwareSurfaceViewForHdrAndDolbyVision() {
+        val candidates = listOf(
+            "app/src/main/res/layout/fragment_player.xml",
+            "src/main/res/layout/fragment_player.xml",
+            "app/src/main/res/layout/fragment_player_tv.xml",
+            "src/main/res/layout/fragment_player_tv.xml",
+        )
+        val layouts = listOf(
+            listOf(File(candidates[0]), File(candidates[1])).first { it.exists() },
+            listOf(File(candidates[2]), File(candidates[3])).first { it.exists() },
+        )
+        for (layout in layouts) {
+            val content = layout.readText()
+            assertTrue(
+                "${layout.name} must use surface_view for 4K HDR10/Dolby Vision",
+                content.contains("""app:surface_type="surface_view"""")
+            )
+            assertTrue(
+                "${layout.name} must not use texture_view",
+                !content.contains("""app:surface_type="texture_view"""")
+            )
+        }
+    }
 }
