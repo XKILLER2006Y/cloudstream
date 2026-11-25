@@ -145,6 +145,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View? {
+        @Suppress("DEPRECATION")
         activity?.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
@@ -156,6 +157,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         currentSearchSortJob?.cancel()
         currentSearchSortJob = null
         hideKeyboard()
+        @Suppress("DEPRECATION")
         activity?.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
@@ -383,7 +385,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         }
 
         ProviderHealthHelper.probeViewportProviders(validAPIs.take(6)) {
-            val group = binding?.providerChipsGroup ?: return@probeViewportProviders
+            val group = this.binding?.providerChipsGroup ?: return@probeViewportProviders
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i) as? Chip ?: continue
                 val name = (c.tag as? String) ?: continue

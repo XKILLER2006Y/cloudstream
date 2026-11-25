@@ -1,8 +1,10 @@
 package com.lagradost.cloudstream3
 
+import com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper
 import com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper.Companion.languagesMatch
 import com.lagradost.cloudstream3.ui.player.SubtitleData
 import com.lagradost.cloudstream3.ui.player.SubtitleOrigin
+import com.lagradost.cloudstream3.ui.player.SubtitleStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -161,6 +163,29 @@ class SubtitleLanguageTagTest {
         assertFalse(languagesMatch(null, "en"))
         assertFalse(languagesMatch("en", null))
         assertFalse(languagesMatch("", ""))
+    }
+
+    @Test
+    fun `subtitleStatus returns IS_ACTIVE immediately for embedded tracks`() {
+        val helper = PlayerSubtitleHelper()
+        val embeddedSub = SubtitleData(
+            originalName = "English",
+            nameSuffix = "English ASS",
+            url = "3",
+            origin = SubtitleOrigin.EMBEDDED_IN_VIDEO,
+            mimeType = "text/x-ssa",
+            headers = emptyMap(),
+            languageCode = "en",
+        )
+        val externalSub = getQuickSubtitle(originalName = "English", languageCode = "en")
+
+        assertEquals(SubtitleStatus.IS_ACTIVE, helper.subtitleStatus(embeddedSub))
+
+        assertEquals(SubtitleStatus.NOT_FOUND, helper.subtitleStatus(externalSub))
+        helper.setAllSubtitles(setOf(externalSub))
+        assertEquals(SubtitleStatus.REQUIRES_RELOAD, helper.subtitleStatus(externalSub))
+        helper.setActiveSubtitles(setOf(externalSub))
+        assertEquals(SubtitleStatus.IS_ACTIVE, helper.subtitleStatus(externalSub))
     }
 }
 

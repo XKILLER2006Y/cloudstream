@@ -395,7 +395,9 @@
     <string name="pref_category_defaults">Defaults</string>
     <string name="pref_category_looks">Looks</string>
     <string name="ios_liquid_glass_title">iOS Liquid Glass UI</string>
-    <string name="ios_liquid_glass_des">Floating island dock, glass capsule cards, and Apple specular aesthetics</string>
+    <string name="ios_liquid_glass_des">Frosted glass surfaces with GPU liquid glass floating dock and adaptive TV mode</string>
+    <string name="libass_subtitles_title">Native libass ASS/SSA Renderer</string>
+    <string name="libass_subtitles_des">Hardware-accelerated anime typesetting, custom fonts, and vector styling (auto-optimizes on low-RAM TVs)</string>
     <string name="pref_category_ui_features">Features</string>
     <string name="category_general">General</string>
     <string name="tv_layout_clock_settings">Show real time clock</string>

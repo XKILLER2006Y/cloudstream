@@ -118,6 +118,7 @@ class QuickSearchFragment : BaseFragment<QuickSearchBinding>(
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
+        @Suppress("DEPRECATION")
         activity?.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
@@ -128,6 +129,7 @@ class QuickSearchFragment : BaseFragment<QuickSearchBinding>(
 
     override fun onDestroyView() {
         super.onDestroyView()
+        @Suppress("DEPRECATION")
         activity?.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )

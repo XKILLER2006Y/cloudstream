@@ -172,7 +172,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
             }
 
         searchCallback = Runnable {
-            val newText = binding?.mainSearch?.query?.toString()
+            val newText = this.binding?.mainSearch?.query?.toString()
             libraryViewModel.sort(ListSorting.Query, newText)
         }
 

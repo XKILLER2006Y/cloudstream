@@ -513,7 +513,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
         if (GlassHelper.isLiquidGlassEnabled(ctx)) {
             try {
                 val pillTextColor = android.graphics.Color.parseColor("#F5F6FA")
-                val pillBgTint = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#1FFFFFFF"))
+                val pillBgTint = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#A6101828"))
                 val pillStrokeColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#4DFFFFFF"))
                 val strokeW = 1.toPx
                 val cornerR = 999.toPx

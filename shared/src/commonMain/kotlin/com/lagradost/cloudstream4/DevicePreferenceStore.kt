@@ -170,6 +170,7 @@ class ProviderPreferences(preferences: PreferenceStore) {
 
 class PlayerPreferences(preferences: PreferenceStore) {
     val preferredAudioLanguage = preferences.getString("preferred_audio_language", "")
+    val libassSubtitles = preferences.getBoolean("libass_subtitles_enabled_key", true)
     val episodeSync = preferences.getBoolean("episode_sync_enabled_key", true)
     val defaultPlayer = preferences.getString("player_default_key", "")
     val limitPlayerTitle = preferences.getInt("prefer_limit_title_key", 0)

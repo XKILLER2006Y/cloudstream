@@ -56,8 +56,11 @@ video = "1.0.0"
 workRuntimeKtx = "2.11.2"
 zipline = "1.27.0"
 composeMaterial3 = "1.12.0-alpha03"
-composeMultiplatform = "1.12.0"
+composeMultiplatform = "1.12.2"
 lifecycleViewmodelCompose = "2.11.0"
+profileinstaller = "1.4.1"
+haze = "2.1.0"
+libassMedia = "0.5.1"
 
 # jvmTarget = "11" is needed for compose, otherwise you will get
 # "Cannot inline bytecode built with JVM target 11 into bytecode" or
@@ -157,6 +160,10 @@ compose-ui-tooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.r
 compose-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycleViewmodelCompose" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
+libass-media = { module = "io.github.peerless2012:ass-media", version.ref = "libassMedia" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
@@ -179,3 +186,4 @@ media3 = ["media3-cast", "media3-common", "media3-container", "media3-datasource
 navigation = ["navigation-fragment-ktx", "navigation-ui-ktx"]
 nextlib = ["nextlib-media3ext", "nextlib-mediainfo"]
 compose = ["compose-foundation", "compose-material3", "compose-resources", "compose-runtime", "compose-ui", "compose-ui-tooling", "compose-ui-tooling-preview", "lifecycle-viewmodel-compose", "coil-compose"]
+haze = ["haze", "haze-blur"]

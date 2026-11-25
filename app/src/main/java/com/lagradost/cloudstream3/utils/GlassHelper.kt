@@ -7,16 +7,22 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.util.TypedValue
 import android.view.View
 import android.view.Window
+import android.view.WindowManager
 import androidx.palette.graphics.Palette
 import androidx.preference.PreferenceManager
+import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
+import kotlin.math.round
 
 /**
- * High-performance Liquid Glass helper providing decoupled optical translucency,
- * specular depth, dynamic ambient aurora glowing, and hardware-accelerated TV fallbacks.
+ * High-performance hybrid glass helper:
+ * - Frosted Glass for content-heavy surfaces (dialogs, sheets, cards, player HUD).
+ * - True GPU Liquid Glass (API 33+) reserved for floating navigation chrome.
+ * - Adaptive TV Aurora fallback on Android TV to preserve 60 FPS.
  *
  * Strict Decoupling Rule:
  * Never apply RenderEffect or blur directly to a view containing text or actionable icons.
@@ -25,34 +31,120 @@ import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 object GlassHelper {
     const val LIQUID_GLASS_KEY = "ios_liquid_glass_ui_key"
 
+    enum class GlassTier {
+        OFF,
+        TV_AURORA,
+        FROSTED_LEGACY,
+        FROSTED_GPU,
+        LIQUID_HYBRID,
+    }
+
+    @Volatile
+    private var cachedEnabled: Boolean? = null
+
     fun isLiquidGlassEnabled(context: Context?): Boolean {
+        cachedEnabled?.let { return it }
         if (context == null) return true
         return PreferenceManager.getDefaultSharedPreferences(context)
             .getBoolean(LIQUID_GLASS_KEY, true)
+            .also { cachedEnabled = it }
+    }
+
+    fun setCachedEnabled(enabled: Boolean) {
+        cachedEnabled = enabled
+    }
+
+    fun refreshCache(context: Context?) {
+        if (context == null) {
+            cachedEnabled = null
+            return
+        }
+        cachedEnabled = PreferenceManager.getDefaultSharedPreferences(context)
+            .getBoolean(LIQUID_GLASS_KEY, true)
+    }
+
+    fun clearCache() {
+        cachedEnabled = null
     }
 
     fun isTv(): Boolean {
         return isLayout(TV)
     }
 
+    fun resolveTier(
+        enabled: Boolean,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        isTvLayout: Boolean = isTv(),
+    ): GlassTier = when {
+        !enabled -> GlassTier.OFF
+        isTvLayout -> GlassTier.TV_AURORA
+        sdkInt >= Build.VERSION_CODES.TIRAMISU -> GlassTier.LIQUID_HYBRID
+        sdkInt >= Build.VERSION_CODES.S -> GlassTier.FROSTED_GPU
+        else -> GlassTier.FROSTED_LEGACY
+    }
+
+    fun currentTier(context: Context?): GlassTier =
+        resolveTier(enabled = isLiquidGlassEnabled(context))
+
+    fun quantizeBlurRadius(radius: Float, step: Float = 0.5f): Float {
+        if (radius <= 0.5f) return 0f
+        val safeStep = step.coerceAtLeast(0.1f)
+        return round(radius / safeStep) * safeStep
+    }
+
+    fun isLightTheme(context: Context?): Boolean {
+        if (context == null) return false
+        return try {
+            val tv = TypedValue()
+            context.theme.resolveAttribute(androidx.appcompat.R.attr.isLightTheme, tv, true) &&
+                tv.data != 0
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun resolveDialogDrawableRes(enabled: Boolean, isLightTheme: Boolean): Int = when {
+        !enabled -> R.drawable.rounded_dialog
+        isLightTheme -> R.drawable.liquid_glass_dialog_bg_light
+        else -> R.drawable.liquid_glass_dialog_bg
+    }
+
     /**
      * Optical Backdrop Blur for Dialogs and Bottom Sheets (API 31+).
-     * Hard-bypassed on Android TV to maintain 60 FPS.
+     * Hard-bypassed (and clears XML blur attributes) on Android TV to maintain 60 FPS.
      */
-    fun applyDialogBackdropBlur(dialog: Dialog?, blurRadius: Int = 32) {
-        if (dialog == null || isTv()) return
+    fun applyDialogBackdropBlur(dialog: Dialog?, blurRadius: Int = 28) {
+        if (dialog == null) return
         applyWindowBlur(dialog.window, blurRadius)
     }
 
-    fun applyWindowBlur(window: Window?, blurRadius: Int = 32) {
-        if (window == null || isTv()) return
+    fun applyWindowBlur(window: Window?, blurRadius: Int = 28) {
+        if (window == null) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
+                if (isTv() || !isLiquidGlassEnabled(window.context)) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.setBackgroundBlurRadius(0)
+                    window.attributes = window.attributes?.apply {
+                        blurBehindRadius = 0
+                    }
+                    return
+                }
                 val wm = window.windowManager
                 if (wm != null && wm.isCrossWindowBlurEnabled) {
-                    window.setBackgroundBlurRadius(blurRadius)
+                    val safeRadius = blurRadius.coerceIn(0, 48)
+                    window.setBackgroundBlurRadius(safeRadius)
                 }
             } catch (_: Throwable) {}
+        }
+    }
+
+    fun applyDialogSurface(dialog: Dialog?, rootView: View? = null, blurRadius: Int = 28) {
+        applyDialogBackdropBlur(dialog, blurRadius)
+        if (rootView != null) {
+            val enabled = isLiquidGlassEnabled(rootView.context) && !isTv()
+            val light = isLightTheme(rootView.context)
+            rootView.setBackgroundResource(resolveDialogDrawableRes(enabled, light))
         }
     }
 
@@ -65,6 +157,7 @@ object GlassHelper {
      * Dynamic Scroll Parallax Blur:
      * Exclusively applied to background poster / backdrop image views.
      * Scales smoothly from 0f to maxRadius (default 24f) as content scrolls over it.
+     * Quantized to 0.5f steps and cached via view tag to avoid per-pixel RenderEffect churn.
      * Strictly bypassed on TV chipsets.
      */
     fun applyPosterScrollBlur(
@@ -76,11 +169,24 @@ object GlassHelper {
         if (posterView == null || isTv()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
+                if (!isLiquidGlassEnabled(posterView.context)) {
+                    if (posterView.getTag(R.id.glass_last_blur_radius_tag) != null) {
+                        posterView.setRenderEffect(null)
+                        posterView.setTag(R.id.glass_last_blur_radius_tag, null)
+                    }
+                    return
+                }
                 if (!posterView.isAttachedToWindow) return
-                val radius = calculateBlurProgress(scrollOffset, maxScroll, maxRadius)
-                if (radius > 0.5f) {
+                val quantized = quantizeBlurRadius(
+                    calculateBlurProgress(scrollOffset, maxScroll, maxRadius)
+                )
+                val lastRadius = posterView.getTag(R.id.glass_last_blur_radius_tag) as? Float
+                if (lastRadius == quantized) return
+
+                posterView.setTag(R.id.glass_last_blur_radius_tag, quantized)
+                if (quantized > 0f) {
                     posterView.setRenderEffect(
-                        RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+                        RenderEffect.createBlurEffect(quantized, quantized, Shader.TileMode.CLAMP)
                     )
                 } else {
                     posterView.setRenderEffect(null)

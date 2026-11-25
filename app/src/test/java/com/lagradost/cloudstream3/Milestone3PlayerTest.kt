@@ -136,4 +136,89 @@ class Milestone3PlayerTest {
         val priorityContent = sourcePriorityLayout.readText()
         assertFalse("priority dialog must not have username autofill", priorityContent.contains("autofillHints=\"username\""))
     }
+
+    @Test
+    fun cs3iplayer_release_preserves_callbacks_and_subtitle_view_for_reload() {
+        val cs3iPlayerFile = getFile("app/src/main/java/com/lagradost/cloudstream3/ui/player/CS3IPlayer.kt")
+        val content = cs3iPlayerFile.readText()
+
+        fun extractMethodBlock(signature: String): String {
+            val start = content.indexOf(signature)
+            assertTrue("Expected method $signature in CS3IPlayer.kt", start >= 0)
+            val openBrace = content.indexOf('{', start)
+            assertTrue("Expected opening brace for $signature", openBrace >= 0)
+            var depth = 0
+            for (i in openBrace until content.length) {
+                when (content[i]) {
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) return content.substring(openBrace, i + 1)
+                    }
+                }
+            }
+            throw IllegalStateException("Unclosed block for $signature")
+        }
+
+        val releaseBlock = extractMethodBlock("override fun release()")
+        assertFalse(
+            "release() must not call releaseCallbacks() so GeneratorPlayer.releasePlayer() -> loadPlayer() retains eventHandler",
+            releaseBlock.contains("releaseCallbacks()")
+        )
+        assertFalse(
+            "release() must not clear subtitleHelper.subtitleView mid-session",
+            releaseBlock.contains("clearSubtitleView = true")
+        )
+
+        val releaseCallbacksBlock = extractMethodBlock("override fun releaseCallbacks()")
+        assertTrue(
+            "releaseCallbacks() must clear eventHandler on teardown",
+            releaseCallbacksBlock.contains("eventHandler = null")
+        )
+        assertTrue(
+            "releaseCallbacks() must clear currentContext on teardown",
+            releaseCallbacksBlock.contains("currentContext = null")
+        )
+        assertTrue(
+            "releaseCallbacks() must clear subtitleHelper.subtitleView on teardown",
+            releaseCallbacksBlock.contains("subtitleHelper.subtitleView = null")
+        )
+    }
+
+    @Test
+    fun cs3iplayer_releasePlayer_releases_native_ass_handler() {
+        val cs3iPlayerFile = getFile("app/src/main/java/com/lagradost/cloudstream3/ui/player/CS3IPlayer.kt")
+        val content = cs3iPlayerFile.readText()
+
+        val start = content.indexOf("private fun releasePlayer(")
+        assertTrue("Expected releasePlayer() in CS3IPlayer.kt", start >= 0)
+        val openBrace = content.indexOf('{', start)
+        assertTrue("Expected opening brace for releasePlayer()", openBrace >= 0)
+        var depth = 0
+        var end = -1
+        for (i in openBrace until content.length) {
+            when (content[i]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        end = i + 1
+                        break
+                    }
+                }
+            }
+        }
+        assertTrue("Unclosed releasePlayer() block", end > openBrace)
+        val releasePlayerBlock = content.substring(openBrace, end)
+
+        val exoReleaseIdx = releasePlayerBlock.indexOf("exo.release()")
+        val assCaptureIdx = releasePlayerBlock.indexOf("val assToRelease = activeAssHandler")
+        val assReleaseIdx = releasePlayerBlock.indexOf("handler.release()")
+        assertTrue("releasePlayer() must capture activeAssHandler before releasing ExoPlayer", assCaptureIdx >= 0)
+        assertTrue("releasePlayer() must release exoPlayer", exoReleaseIdx >= 0)
+        assertTrue(
+            "releasePlayer() must call handler.release() after exo.release()",
+            assReleaseIdx > exoReleaseIdx
+        )
+    }
 }

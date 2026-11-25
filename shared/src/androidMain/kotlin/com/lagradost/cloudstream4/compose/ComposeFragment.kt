@@ -36,11 +36,13 @@ fun CloudStreamThemeAppSettings(content: @Composable () -> Unit) {
     val mode by settings.ui.theme.collectAsState()
     val primaryColor by settings.ui.primaryColor.collectAsState()
     val layout by settings.ui.layout.collectAsState()
+    val glassEnabled by settings.ui.iosLiquidGlass.collectAsState()
     val layoutFlag = DeviceLayout.layoutToFlag(LocalContext.current, layout)
 
     CloudStreamTheme(
         mode = perfToMode(mode),
         primaryColor = perfToColor(primaryColor),
+        glassEnabled = glassEnabled,
     ) {
         val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 

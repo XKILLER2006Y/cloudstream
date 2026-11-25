@@ -35,6 +35,7 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.coil.network.ktor3)
             implementation(libs.bundles.compose)
+            api(libs.bundles.haze)
             implementation(libs.kotlinx.collections.immutable)
             implementation(project(":library"))
         }
@@ -60,7 +61,7 @@ configurations.all {
     resolutionStrategy.eachDependency {
         if (requested.group == "org.jetbrains.skiko") {
             useVersion("0.150.1")
-            because("Align Skiko with Compose Multiplatform 1.12.0")
+            because("Align Skiko with Compose Multiplatform 1.12.2")
         }
     }
 }

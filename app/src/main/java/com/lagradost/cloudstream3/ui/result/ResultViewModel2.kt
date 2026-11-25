@@ -1127,7 +1127,7 @@ class ResultViewModel2 : ViewModel() {
             context.getString(R.string.duplicate_message_multiple, bulletPoints)
         }
 
-        val activity = context?.getActivity() ?: (context as? Activity)
+        val activity = context.getActivity() ?: (context as? Activity)
         if (activity == null || activity.isFinishing || activity.isDestroyed) {
             checkDuplicatesCallback.invoke(true, emptyList())
             return

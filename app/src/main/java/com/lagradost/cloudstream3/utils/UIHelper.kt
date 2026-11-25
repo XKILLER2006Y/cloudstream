@@ -606,7 +606,7 @@ object UIHelper {
 
     fun Dialog?.dismissSafe(activity: Activity?) {
         try {
-            if (this?.isShowing == true && activity?.isFinishing == false && activity?.isDestroyed == false) {
+            if (this?.isShowing == true && activity?.isFinishing == false && !activity.isDestroyed) {
                 this.dismiss()
             }
         } catch (_: Exception) {

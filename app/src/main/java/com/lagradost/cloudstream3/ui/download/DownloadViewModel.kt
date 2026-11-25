@@ -552,7 +552,7 @@ class DownloadViewModel : ViewModel() {
         ids: Set<Int>,
         parentIds: Set<Int>
     ) {
-        val activity = context?.getActivity() ?: (context as? Activity)
+        val activity = context.getActivity() ?: (context as? Activity)
         if (activity?.isFinishing == true || activity?.isDestroyed == true) return
 
         val builder = AlertDialog.Builder(context)

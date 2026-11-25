@@ -518,9 +518,9 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
                 listView?.setOnItemSelectedListener(object : AdapterView.OnItemSelectedListener {
                     override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                        for (idx in 0 until (listView?.childCount ?: 0)) {
-                            val child = listView?.getChildAt(idx)
-                            val childPos = (listView?.firstVisiblePosition ?: 0) + idx
+                        for (idx in 0 until listView.childCount) {
+                            val child = listView.getChildAt(idx)
+                            val childPos = listView.firstVisiblePosition + idx
                             val isSel = (childPos == position)
                             child?.isSelected = isSel
                             if (isLayout(TV)) {

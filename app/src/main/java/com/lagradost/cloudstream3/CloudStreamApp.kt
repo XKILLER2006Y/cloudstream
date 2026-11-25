@@ -109,6 +109,15 @@ class CloudStreamApp : Application(), SingletonImageLoader.Factory {
         return buildImageLoader(applicationContext)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            try {
+                SingletonImageLoader.get(this).memoryCache?.clear()
+            } catch (_: Throwable) {}
+        }
+    }
+
     companion object {
         var exceptionHandler: ExceptionHandler? = null
 

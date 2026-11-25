@@ -113,6 +113,7 @@ import com.lagradost.cloudstream3.utils.CLEARKEY_DRM_UUID
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.Coroutines.runOnMainThread
 import com.lagradost.cloudstream3.utils.DataStoreHelper.currentAccount
+import com.lagradost.cloudstream3.utils.DeviceMemoryProfile
 import com.lagradost.cloudstream3.utils.DrmExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkPlayList
@@ -122,6 +123,9 @@ import com.lagradost.cloudstream3.utils.SubtitleHelper.fromTagToLanguageName
 import com.lagradost.cloudstream3.utils.WIDEVINE_DRM_UUID
 import com.lagradost.cloudstream3.utils.videoskip.VideoSkipStamp
 import com.lagradost.cloudstream4.AppSettings
+import io.github.peerless2012.ass.media.AssHandler
+import io.github.peerless2012.ass.media.kt.withAssSupport
+import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import kotlinx.coroutines.delay
 import okhttp3.Interceptor
 import org.chromium.net.CronetEngine
@@ -164,6 +168,7 @@ class CS3IPlayer : IPlayer {
 
     private var currentSubtitleDecoder: CustomSubtitleDecoderFactory? = null
     private var currentTextRenderer: TextRenderer? = null
+    private var activeAssHandler: AssHandler? = null
     private val pendingSeekListeners = mutableListOf<Player.Listener>()
     private var errorRecoveryRetries = 0
     private var decoderFallbackState = SmartDecoderPolicy.FallbackState()
@@ -257,6 +262,9 @@ class CS3IPlayer : IPlayer {
 
     override fun releaseCallbacks() {
         eventHandler = null
+        currentContext = null
+        LibAssHelper.detachAssOverlays(subtitleHelper.subtitleView)
+        subtitleHelper.subtitleView = null
         if (isPlayerActive) {
             isPlayerActive = false
             activePlayers = maxOf(0, activePlayers - 1)
@@ -657,6 +665,9 @@ class CS3IPlayer : IPlayer {
 
         currentTextRenderer = null
         currentSubtitleDecoder = null
+        val assToRelease = activeAssHandler
+        activeAssHandler = null
+        LibAssHelper.detachAssOverlays(subtitleHelper.subtitleView)
         lastVideoDecoderName = null
         lastAudioDecoderName = null
         totalDroppedVideoFrames = 0
@@ -687,6 +698,13 @@ class CS3IPlayer : IPlayer {
             }
             exo.stop()
             exo.release()
+        }
+        assToRelease?.let { handler ->
+            try {
+                handler.release()
+            } catch (t: Throwable) {
+                logError(t)
+            }
         }
         //simpleCache?.release()
 
@@ -729,8 +747,7 @@ class CS3IPlayer : IPlayer {
     override fun release() {
         AutoFrameRateHelper.resetFrameRate(CommonActivity.activity)
         imageGenerator.release()
-        releasePlayer(saveTime = true, clearSubtitleView = true, clearContext = true)
-        releaseCallbacks()
+        releasePlayer(saveTime = true, clearSubtitleView = false, clearContext = false)
     }
 
     override fun setPlaybackSpeed(speed: Float) {
@@ -1209,6 +1226,31 @@ class CS3IPlayer : IPlayer {
         audioSources: List<MediaSource> = emptyList()
     ): ExoPlayer {
         val bandwidthMeter = DefaultBandwidthMeter.getSingletonInstance(context)
+        val connManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val isMetered = connManager?.isActiveNetworkMetered == true
+        val memBudget = DeviceMemoryProfile.inspect(context, isLayout(TV), isMetered)
+
+        val assRenderType = LibAssHelper.resolveRenderType(
+            enabled = LibAssHelper.isEnabled(context),
+            memoryTier = memBudget.tier,
+        )
+        val assHandler = if (assRenderType != null) {
+            try {
+                AssHandler(assRenderType, LibAssHelper.buildConfig(memBudget.tier))
+            } catch (t: Throwable) {
+                Log.w(TAG, "libass initialization unavailable; falling back to standard subtitle decoder", t)
+                null
+            }
+        } else null
+        val assParserFactory = assHandler?.let { handler ->
+            try {
+                AssSubtitleParserFactory(handler)
+            } catch (t: Throwable) {
+                Log.w(TAG, "AssSubtitleParserFactory unavailable; falling back", t)
+                null
+            }
+        }
+
         val exoPlayerBuilder =
             ExoPlayer.Builder(context)
                 .setBandwidthMeter(bandwidthMeter)
@@ -1355,7 +1397,7 @@ class CS3IPlayer : IPlayer {
                         subtitleHelper.subtitleView?.setCues(combinedCues)
                     }
 
-                    factory.createRenderers(
+                    val baseRenderers = factory.createRenderers(
                         eventHandler,
                         videoRendererEventListener,
                         audioRendererEventListener,
@@ -1364,7 +1406,7 @@ class CS3IPlayer : IPlayer {
                     ).map {
                         if (it is TextRenderer) {
                             CustomDecoder.subtitleOffset = subtitleOffset
-                            val decoder = CustomSubtitleDecoderFactory()
+                            val decoder = CustomSubtitleDecoderFactory(allowSsa = assHandler == null)
 
                             // @OptIn(ExperimentalApi::class)
                             val currentTextRenderer = TextRenderer(
@@ -1384,6 +1426,27 @@ class CS3IPlayer : IPlayer {
                         } else
                             it
                     }.toTypedArray()
+
+                    if (assHandler != null) {
+                        val assFactory = object : androidx.media3.exoplayer.RenderersFactory {
+                            override fun createRenderers(
+                                eh: Handler,
+                                vl: androidx.media3.exoplayer.video.VideoRendererEventListener,
+                                al: androidx.media3.exoplayer.audio.AudioRendererEventListener,
+                                to: TextOutput,
+                                mo: androidx.media3.exoplayer.metadata.MetadataOutput,
+                            ) = baseRenderers
+                        }.withAssSupport(assHandler)
+                        assFactory.createRenderers(
+                            eventHandler,
+                            videoRendererEventListener,
+                            audioRendererEventListener,
+                            customTextOutput,
+                            metadataRendererOutput,
+                        )
+                    } else {
+                        baseRenderers
+                    }
                 }
                 .setTrackSelector(
                     trackSelector ?: getTrackSelector(
@@ -1395,36 +1458,18 @@ class CS3IPlayer : IPlayer {
                 .setSeekParameters(SeekParameters(toleranceBeforeUs, toleranceAfterUs))
                 .setLoadControl(
                     run {
-                        val actManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                        val memInfo = ActivityManager.MemoryInfo().apply { actManager?.getMemoryInfo(this) }
-                        val isLowRam = actManager?.isLowRamDevice == true || memInfo.lowMemory
-                        val availMemMb = memInfo.availMem / (1024 * 1024)
-
-                        val connManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-                        val isMetered = connManager?.isActiveNetworkMetered == true
-
+                        val isLowRam = memBudget.tier == DeviceMemoryProfile.MemoryTier.CRITICAL_LOW_RAM ||
+                            memBudget.tier == DeviceMemoryProfile.MemoryTier.CONSTRAINED_RAM
                         val isAdaptive = currentLink?.isM3u8 == true || currentLink?.isDash == true
 
-                        // Target buffer bytes dynamically scaled by real-time available RAM and connection type
                         val targetBytes = if (cacheSize <= 0) {
-                            when {
-                                isLowRam || availMemMb < 256 -> 24 * 1024 * 1024 // 24MB for critically low memory / low-tier TV sticks
-                                isMetered -> 48 * 1024 * 1024                     // 48MB for metered cellular to preserve data
-                                availMemMb > 1024 -> 192 * 1024 * 1024            // 192MB for high-RAM devices
-                                else -> 96 * 1024 * 1024                          // 96MB default
-                            }
+                            memBudget.playerBufferBytes
                         } else {
                             if (cacheSize > Int.MAX_VALUE) Int.MAX_VALUE else cacheSize.toInt()
                         }
 
-                        // Max buffer duration dynamically adapted to available memory and metered state
                         val maxBuffer = if (videoBufferMs <= 0) {
-                            when {
-                                isLowRam || availMemMb < 256 -> 25000  // 25s for low RAM
-                                isMetered -> 45000                     // 45s for metered data
-                                availMemMb > 1024 -> 150000            // 150s for high-RAM devices
-                                else -> 90000                          // 90s standard
-                            }
+                            memBudget.playerMaxBufferMs
                         } else {
                             videoBufferMs.toInt()
                         }
@@ -1436,7 +1481,7 @@ class CS3IPlayer : IPlayer {
                         }
 
                         val backBuffer = when {
-                            isLowRam || availMemMb < 256 -> 5000
+                            isLowRam -> 5000
                             isMetered -> 15000
                             else -> 45000
                         }
@@ -1459,8 +1504,14 @@ class CS3IPlayer : IPlayer {
 
         // Because "Java rules" the media3 team hates to do open classes so we have to copy paste the entire thing to add a custom extractor
         // This includes the updated MKV extractor that enabled seeking in formats where the seek information is at the back of the file
-        val extractorFactor = UpdatedDefaultExtractorsFactory()
+        val baseExtractorFactory = UpdatedDefaultExtractorsFactory()
             .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_MERGE_FRAGMENTED_SIDX)
+        val extractorFactor: androidx.media3.extractor.ExtractorsFactory =
+            if (assHandler != null && assParserFactory != null) {
+                LibAssHelper.wrapExtractorsFactory(baseExtractorFactory, assParserFactory, assHandler)
+            } else {
+                baseExtractorFactory
+            }
 
         // Create an online connection with cache for all online sources
         val dataSourceFactory = if (onlineSource == null) {
@@ -1531,6 +1582,10 @@ class CS3IPlayer : IPlayer {
             DefaultMediaSourceFactory(dataSourceFactory, extractorFactor)
         } else {
             DefaultMediaSourceFactory(context, extractorFactor)
+        }.apply {
+            if (assParserFactory != null) {
+                setSubtitleParserFactory(assParserFactory)
+            }
         }
 
         // If there is only one item then treat it as normal, if multiple: concatenate the items.
@@ -1628,6 +1683,11 @@ class CS3IPlayer : IPlayer {
             }
         }
         return exoPlayerBuilder.build().apply {
+            if (assHandler != null) {
+                activeAssHandler = assHandler
+                LibAssHelper.attachAssOverlay(subtitleHelper.subtitleView, assHandler)
+                assHandler.init(this)
+            }
             setPlayWhenReady(playWhenReady)
             seekTo(currentWindow, playbackPosition)
             // Merge video, subtitles and external audio tracks

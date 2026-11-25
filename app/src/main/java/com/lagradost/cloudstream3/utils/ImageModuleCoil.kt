@@ -46,8 +46,9 @@ object ImageLoader {
             .memoryCachePolicy(CachePolicy.ENABLED)
             .memoryCache {
                 val isTv = com.lagradost.cloudstream3.ui.settings.Globals.isLayout(com.lagradost.cloudstream3.ui.settings.Globals.TV)
+                val memBudget = DeviceMemoryProfile.inspect(context, isTv)
                 MemoryCache.Builder()
-                    .maxSizePercent(context, if (isTv) 0.20 else 0.30)
+                    .maxSizePercent(context, memBudget.coilMemoryPercent)
                     .strongReferencesEnabled(true)
                     .build()
             }

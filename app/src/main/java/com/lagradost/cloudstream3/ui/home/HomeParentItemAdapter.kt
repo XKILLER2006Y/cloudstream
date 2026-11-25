@@ -8,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.core.widget.TextViewCompat
-import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewbinding.ViewBinding
 import com.lagradost.cloudstream3.LoadResponse
@@ -28,6 +27,7 @@ import com.lagradost.cloudstream3.ui.settings.Globals.PHONE
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.isRecyclerScrollable
+import com.lagradost.cloudstream3.utils.GlassHelper
 
 class LoadClickCallback(
     val action: Int = 0,
@@ -149,8 +149,7 @@ open class ParentItemAdapter(
             val detailedBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(info.name)
             val healthBadge = if (detailedBadge.isNotBlank()) detailedBadge else com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(info.name)
             homeChildMoreInfo.text = if (healthBadge.isNotBlank()) "${info.name}  $healthBadge" else info.name
-            val isLiquid = PreferenceManager.getDefaultSharedPreferences(holder.itemView.context)
-                .getBoolean("ios_liquid_glass_ui_key", true)
+            val isLiquid = GlassHelper.isLiquidGlassEnabled(holder.itemView.context)
             homeChildMoreInfo.setCompoundDrawablesRelativeWithIntrinsicBounds(
                 null,
                 null,

@@ -107,6 +107,12 @@ object SettingsPlayerScreen : SearchableSettings {
                         onClick = {
                             SubtitlesFragment.push(activity, false)
                         }),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.player.libassSubtitles,
+                        icon = painterResource(R.drawable.subtitles_gear_24px),
+                        title = stringResource(R.string.libass_subtitles_title),
+                        subtitle = stringResource(R.string.libass_subtitles_des),
+                    ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(R.string.chromecast_subtitles_settings),
                         subtitle = stringResource(R.string.chromecast_subtitles_settings_des),

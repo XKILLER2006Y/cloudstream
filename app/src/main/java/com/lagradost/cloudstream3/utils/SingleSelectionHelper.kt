@@ -120,7 +120,13 @@ object SingleSelectionHelper {
             binding.dragHandle.isVisible = true
             listView.isNestedScrollingEnabled = true
         }
-        GlassHelper.applyDialogBackdropBlur(dialog, 32)
+        GlassHelper.applyDialogSurface(dialog, binding.root, 28)
+        if (GlassHelper.isLightTheme(this)) {
+            listView.divider = android.graphics.drawable.ColorDrawable(
+                android.graphics.Color.parseColor("#1F000000")
+            )
+            listView.dividerHeight = 1
+        }
 
         applyHolder.isVisible = realShowApply
         if (!realShowApply) {

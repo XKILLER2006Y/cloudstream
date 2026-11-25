@@ -81,10 +81,8 @@ import com.lagradost.cloudstream3.utils.GitInfo.currentCommitHash
 import com.lagradost.cloudstream3.utils.UIHelper.clipboardHelper
 import com.lagradost.cloudstream3.utils.UIHelper.navigate
 import com.lagradost.cloudstream3.utils.txt
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Box
@@ -93,6 +91,9 @@ import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.TV
 import com.lagradost.cloudstream4.compose.circleBorder
 import com.lagradost.cloudstream4.compose.focusOutline
+import com.lagradost.cloudstream4.theme.GlassSurfaceRole
+import com.lagradost.cloudstream4.theme.LocalGlassEnabled
+import com.lagradost.cloudstream4.theme.frostedGlassSurface
 import com.lagradost.cloudstream4.compose.isLayout
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
 import com.mihon.material.padding
@@ -503,22 +504,22 @@ object SettingsFragmentScreen : Screen {
 
     @Composable
     fun SettingsTab(settingsTab: SettingsNavigation) {
-        val settings = rememberAppSettings()
-        val isLiquidGlass = settings.ui.iosLiquidGlass.get()
+        val isLiquidGlass = LocalGlassEnabled.current
         if (isLiquidGlass) {
-            Surface(
+            val shape = RoundedCornerShape(22.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 5.dp)
-                    .focusOutline(shape = RoundedCornerShape(22.dp))
+                    .focusOutline(shape = shape)
+                    .frostedGlassSurface(
+                        role = GlassSurfaceRole.FrostedCard,
+                        shape = shape,
+                    )
                     .clickable {
                         SearchableSettings.highlightKey = null
                         activity?.navigate(settingsTab.navigation)
                     },
-                shape = RoundedCornerShape(22.dp),
-                color = Color(0x38192233),
-                border = BorderStroke(1.dp, Color(0x2EFFFFFF)),
-                shadowElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -529,14 +530,17 @@ object SettingsFragmentScreen : Screen {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .background(Color(0x24FFFFFF), CircleShape),
+                            .background(
+                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f),
+                                CircleShape
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(settingsTab.icon),
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
-                            tint = Color.White
+                            tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
                     Spacer(modifier = Modifier.width(16.dp))
@@ -545,13 +549,13 @@ object SettingsFragmentScreen : Screen {
                             text = stringResource(settingsTab.title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = settingsTab.subtitle.map { stringResource(it) }.joinToString(),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF98A2B3),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -559,7 +563,7 @@ object SettingsFragmentScreen : Screen {
                     Icon(
                         painter = painterResource(R.drawable.ic_baseline_keyboard_arrow_right_24),
                         contentDescription = null,
-                        tint = Color(0x66FFFFFF),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.size(20.dp)
                     )
                 }

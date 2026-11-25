@@ -341,7 +341,12 @@ class PlayerView @JvmOverloads constructor(
                     lastHapticScrubMs = targetMs
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         try {
-                            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+                            } else {
+                                @Suppress("DEPRECATION")
+                                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                            }
                             vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
                         } catch (_: Throwable) {}
                     }
@@ -758,11 +763,16 @@ class PlayerView @JvmOverloads constructor(
                 .setId(System.currentTimeMillis().toString())
                 .build()
 
-            // Necessary for multiple combined videos.
-            @Suppress("DEPRECATION")
-            exoPlayerView?.setShowMultiWindowTimeBar(true)
-            exoPlayerView?.player = player
-            exoPlayerView?.performClick()
+            exoPlayerView?.apply {
+                // Necessary for multiple combined videos.
+                @Suppress("DEPRECATION")
+                setShowMultiWindowTimeBar(true)
+                controllerAutoShow = true
+                controllerHideOnTouch = false
+                controllerShowTimeoutMs = 0
+                this.player = player
+                showController()
+            }
             gestureHelper.restoreSavedVolumeBoost()
         }
         callbacks?.playerUpdated(player)

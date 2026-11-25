@@ -1,17 +1,163 @@
 package com.lagradost.cloudstream3
 
+import android.os.Build
+import com.lagradost.cloudstream3.ui.widget.LiquidGlassNavBar
 import com.lagradost.cloudstream3.utils.GlassHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class LiquidGlassTest {
+
+    @Before
+    fun resetCache() {
+        GlassHelper.clearCache()
+    }
 
     @Test
     fun isLiquidGlassEnabled_nullContext_defaultsToTrue() {
         val enabled = GlassHelper.isLiquidGlassEnabled(null)
         assertTrue(enabled)
+    }
+
+    @Test
+    fun setCachedEnabled_andClearCache_updatesState() {
+        GlassHelper.setCachedEnabled(false)
+        assertFalse(GlassHelper.isLiquidGlassEnabled(null))
+
+        GlassHelper.setCachedEnabled(true)
+        assertTrue(GlassHelper.isLiquidGlassEnabled(null))
+
+        GlassHelper.clearCache()
+        assertTrue(GlassHelper.isLiquidGlassEnabled(null))
+    }
+
+    @Test
+    fun resolveTier_mapsApiAndTvConstraints() {
+        assertEquals(
+            GlassHelper.GlassTier.OFF,
+            GlassHelper.resolveTier(enabled = false, sdkInt = Build.VERSION_CODES.TIRAMISU, isTvLayout = false),
+        )
+        assertEquals(
+            GlassHelper.GlassTier.TV_AURORA,
+            GlassHelper.resolveTier(enabled = true, sdkInt = Build.VERSION_CODES.TIRAMISU, isTvLayout = true),
+        )
+        assertEquals(
+            GlassHelper.GlassTier.FROSTED_LEGACY,
+            GlassHelper.resolveTier(enabled = true, sdkInt = Build.VERSION_CODES.M, isTvLayout = false),
+        )
+        assertEquals(
+            GlassHelper.GlassTier.FROSTED_LEGACY,
+            GlassHelper.resolveTier(enabled = true, sdkInt = Build.VERSION_CODES.R, isTvLayout = false),
+        )
+        assertEquals(
+            GlassHelper.GlassTier.FROSTED_GPU,
+            GlassHelper.resolveTier(enabled = true, sdkInt = Build.VERSION_CODES.S, isTvLayout = false),
+        )
+        assertEquals(
+            GlassHelper.GlassTier.FROSTED_GPU,
+            GlassHelper.resolveTier(enabled = true, sdkInt = Build.VERSION_CODES.S_V2, isTvLayout = false),
+        )
+        assertEquals(
+            GlassHelper.GlassTier.LIQUID_HYBRID,
+            GlassHelper.resolveTier(enabled = true, sdkInt = Build.VERSION_CODES.TIRAMISU, isTvLayout = false),
+        )
+        assertEquals(
+            GlassHelper.GlassTier.LIQUID_HYBRID,
+            GlassHelper.resolveTier(enabled = true, sdkInt = 36, isTvLayout = false),
+        )
+    }
+
+    @Test
+    fun quantizeBlurRadius_snapsToHalfStepsAndZeroThreshold() {
+        assertEquals(0f, GlassHelper.quantizeBlurRadius(0f), 0.001f)
+        assertEquals(0f, GlassHelper.quantizeBlurRadius(0.5f), 0.001f)
+        assertEquals(0.5f, GlassHelper.quantizeBlurRadius(0.6f), 0.001f)
+        assertEquals(1.5f, GlassHelper.quantizeBlurRadius(1.3f), 0.001f)
+        assertEquals(12.0f, GlassHelper.quantizeBlurRadius(12.2f), 0.001f)
+        assertEquals(24.0f, GlassHelper.quantizeBlurRadius(24.0f), 0.001f)
+    }
+
+    @Test
+    fun tabFractionForIndex_computesMidpointsAndClampsBounds() {
+        assertEquals(0.1f, LiquidGlassNavBar.tabFractionForIndex(0, 5), 0.001f)
+        assertEquals(0.5f, LiquidGlassNavBar.tabFractionForIndex(2, 5), 0.001f)
+        assertEquals(0.9f, LiquidGlassNavBar.tabFractionForIndex(4, 5), 0.001f)
+        assertEquals(0.1f, LiquidGlassNavBar.tabFractionForIndex(-2, 5), 0.001f)
+        assertEquals(0.9f, LiquidGlassNavBar.tabFractionForIndex(99, 5), 0.001f)
+        assertEquals(0.5f, LiquidGlassNavBar.tabFractionForIndex(0, 0), 0.001f)
+    }
+
+    @Test
+    fun resolveBackdropPipeline_selectsOptimalHardwareAndFallbackPaths() {
+        assertEquals(
+            LiquidGlassNavBar.BackdropPipeline.DISABLED,
+            LiquidGlassNavBar.resolveBackdropPipeline(
+                glassEnabled = false,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                isHardwareAccelerated = true,
+            ),
+        )
+        assertEquals(
+            LiquidGlassNavBar.BackdropPipeline.GPU_LIQUID_RENDER_NODE,
+            LiquidGlassNavBar.resolveBackdropPipeline(
+                glassEnabled = true,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                isHardwareAccelerated = true,
+            ),
+        )
+        assertEquals(
+            LiquidGlassNavBar.BackdropPipeline.GPU_FROSTED_RENDER_NODE,
+            LiquidGlassNavBar.resolveBackdropPipeline(
+                glassEnabled = true,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                isHardwareAccelerated = true,
+                shaderFailed = true,
+            ),
+        )
+        assertEquals(
+            LiquidGlassNavBar.BackdropPipeline.GPU_FROSTED_RENDER_NODE,
+            LiquidGlassNavBar.resolveBackdropPipeline(
+                glassEnabled = true,
+                sdkInt = Build.VERSION_CODES.S,
+                isHardwareAccelerated = true,
+            ),
+        )
+        assertEquals(
+            LiquidGlassNavBar.BackdropPipeline.CPU_FROSTED_BITMAP,
+            LiquidGlassNavBar.resolveBackdropPipeline(
+                glassEnabled = true,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                isHardwareAccelerated = true,
+                renderNodeFailed = true,
+            ),
+        )
+        assertEquals(
+            LiquidGlassNavBar.BackdropPipeline.CPU_FROSTED_BITMAP,
+            LiquidGlassNavBar.resolveBackdropPipeline(
+                glassEnabled = true,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                isHardwareAccelerated = false,
+            ),
+        )
+        assertEquals(
+            LiquidGlassNavBar.BackdropPipeline.CPU_FROSTED_BITMAP,
+            LiquidGlassNavBar.resolveBackdropPipeline(
+                glassEnabled = true,
+                sdkInt = Build.VERSION_CODES.R,
+                isHardwareAccelerated = true,
+            ),
+        )
+        assertEquals(
+            LiquidGlassNavBar.BackdropPipeline.CPU_FROSTED_BITMAP,
+            LiquidGlassNavBar.resolveBackdropPipeline(
+                glassEnabled = true,
+                sdkInt = Build.VERSION_CODES.M,
+                isHardwareAccelerated = true,
+            ),
+        )
     }
 
     @Test
@@ -50,6 +196,26 @@ class LiquidGlassTest {
     }
 
     @Test
+    fun resolveDialogDrawableRes_respectsGlassToggleAndLightTheme() {
+        assertEquals(
+            R.drawable.rounded_dialog,
+            GlassHelper.resolveDialogDrawableRes(enabled = false, isLightTheme = false),
+        )
+        assertEquals(
+            R.drawable.rounded_dialog,
+            GlassHelper.resolveDialogDrawableRes(enabled = false, isLightTheme = true),
+        )
+        assertEquals(
+            R.drawable.liquid_glass_dialog_bg_light,
+            GlassHelper.resolveDialogDrawableRes(enabled = true, isLightTheme = true),
+        )
+        assertEquals(
+            R.drawable.liquid_glass_dialog_bg,
+            GlassHelper.resolveDialogDrawableRes(enabled = true, isLightTheme = false),
+        )
+    }
+
+    @Test
     fun applyPosterScrollBlur_nullView_handlesSafelyWithoutException() {
         GlassHelper.applyPosterScrollBlur(null, 100)
     }
@@ -68,5 +234,26 @@ class LiquidGlassTest {
     fun applyDialogBackdropBlur_nullInputs_handlesSafelyWithoutException() {
         GlassHelper.applyDialogBackdropBlur(null)
         GlassHelper.applyWindowBlur(null)
+    }
+
+    @Test
+    fun resolveDockPalette_adaptsContrastForLightAndDarkThemes() {
+        val dark = LiquidGlassNavBar.resolveDockPalette(isLightTheme = false)
+        val light = LiquidGlassNavBar.resolveDockPalette(isLightTheme = true)
+
+        assertTrue(dark.tintR < 0.2f && dark.tintB < 0.3f)
+        assertEquals(0.34f, dark.tintAlpha, 0.001f)
+        assertEquals(0xFF38BDF8.toInt(), dark.activeIconColor)
+        assertEquals(0xE6FFFFFF.toInt(), dark.inactiveIconColor)
+        assertEquals(0x3338BDF8, dark.activeIndicatorColor)
+        assertEquals(0x2038BDF8, dark.rippleColor)
+
+        assertTrue(light.tintR > 0.9f && light.tintG > 0.9f && light.tintB > 0.9f)
+        assertEquals(0.62f, light.tintAlpha, 0.001f)
+        assertEquals(0xFF0284C7.toInt(), light.activeIconColor)
+        assertEquals(0xCC0F172A.toInt(), light.inactiveIconColor)
+        assertEquals(0x260284C7, light.activeIndicatorColor)
+        assertEquals(0x1A0284C7, light.rippleColor)
+        assertTrue(light.inactiveIconColor != dark.inactiveIconColor)
     }
 }

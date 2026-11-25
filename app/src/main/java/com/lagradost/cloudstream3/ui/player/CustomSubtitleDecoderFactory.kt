@@ -411,12 +411,14 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
 
 /** See https://github.com/google/ExoPlayer/blob/release-v2/library/core/src/main/java/com/google/android/exoplayer2/text/SubtitleDecoderFactory.java */
 @OptIn(UnstableApi::class)
-class CustomSubtitleDecoderFactory : SubtitleDecoderFactory {
+class CustomSubtitleDecoderFactory(
+    private val allowSsa: Boolean = true,
+) : SubtitleDecoderFactory {
 
     override fun supportsFormat(format: Format): Boolean {
-        return listOf(
+        return listOfNotNull(
             MimeTypes.TEXT_VTT,
-            MimeTypes.TEXT_SSA,
+            if (allowSsa) MimeTypes.TEXT_SSA else null,
             MimeTypes.APPLICATION_TTML,
             MimeTypes.APPLICATION_MP4VTT,
             MimeTypes.APPLICATION_SUBRIP,

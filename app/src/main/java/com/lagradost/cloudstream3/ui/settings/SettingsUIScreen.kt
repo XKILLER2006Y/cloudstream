@@ -94,6 +94,7 @@ object SettingsUIScreen : SearchableSettings {
                         subtitle = stringResource(R.string.ios_liquid_glass_des),
                         onValueChanged = { newValue ->
                             settings.ui.iosLiquidGlass.set(newValue)
+                            com.lagradost.cloudstream3.utils.GlassHelper.setCachedEnabled(newValue)
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                                 safe {
                                     activity?.recreate()

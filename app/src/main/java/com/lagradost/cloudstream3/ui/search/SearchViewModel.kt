@@ -30,12 +30,14 @@ import com.lagradost.cloudstream3.utils.ProviderHealthHelper
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.Coroutines.ioWorkSafe
 import com.lagradost.cloudstream3.utils.DataStoreHelper.currentAccount
+import com.lagradost.cloudstream3.utils.DeviceMemoryProfile
 import com.lagradost.cloudstream3.ui.settings.Globals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 
 data class ExpandableSearchList(
@@ -365,15 +367,23 @@ class SearchViewModel : ViewModel() {
             lastQuery = query
 
             withContext(Dispatchers.IO) { // This interrupts UI otherwise
-                val concurrency = if (Globals.isLayout(Globals.TV or Globals.EMULATOR)) 8 else 16
+                val isTvOrEmu = Globals.isLayout(Globals.TV or Globals.EMULATOR)
+                val memBudget = DeviceMemoryProfile.inspect(CloudStreamApp.context, isTvOrEmu)
+                val concurrency = memBudget.searchConcurrency
+                val providerTimeoutMs = memBudget.searchProviderTimeoutMs
                 var lastUiPostMs = 0L
                 val allowNsfw = ignoreSettings || isNsfwSearchAllowed()
                 val lock = Any()
                 GhostScanner.sortRepos(repos).filter { a ->
                     (ignoreSettings || providersActive.contains(a.name)) && (!isQuickSearch || a.hasQuickSearch)
-                }.amap(concurrency) { a -> // High-efficiency bounded parallelism
+                }.amap(concurrency) { a -> // Memory-tier bounded parallelism + per-provider timeout
                     val t0 = System.currentTimeMillis()
-                    val search = if (isQuickSearch) a.quickSearch(query) else a.search(query, 1)
+                    val search = withTimeoutOrNull(providerTimeoutMs) {
+                        if (isQuickSearch) a.quickSearch(query) else a.search(query, 1)
+                    } ?: Resource.Failure(
+                        isNetworkError = true,
+                        errorString = "Timed out after ${providerTimeoutMs}ms",
+                    )
                     val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
                     if (currentSearchIndex != currentIndex) return@amap
                     if (search is Resource.Success) {

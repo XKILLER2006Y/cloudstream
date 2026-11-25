@@ -59,6 +59,7 @@ import com.google.android.gms.cast.framework.Session
 import com.google.android.gms.cast.framework.SessionManager
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.lagradost.cloudstream3.ui.widget.LiquidGlassNavBar
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.navigationrail.NavigationRailView
@@ -567,6 +568,34 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             navRailView.isVisible = isNavVisible && isLandscape()
             navView.isVisible = isNavVisible && !isLandscape()
             liquidGlassDock.isVisible = isNavVisible && !isLandscape()
+            if (liquidGlassDock.isVisible) {
+                val tabIndex = when (destination.id) {
+                    R.id.navigation_home -> 0
+                    R.id.navigation_search -> 1
+                    R.id.navigation_library -> 2
+                    R.id.navigation_downloads,
+                    R.id.navigation_download_child,
+                    R.id.navigation_download_queue -> 3
+                    R.id.navigation_settings,
+                    R.id.navigation_subtitles,
+                    R.id.navigation_chrome_subtitles,
+                    R.id.navigation_settings_player,
+                    R.id.navigation_settings_updates,
+                    R.id.navigation_settings_ui,
+                    R.id.navigation_settings_account,
+                    R.id.navigation_settings_providers,
+                    R.id.navigation_settings_general,
+                    R.id.navigation_settings_extensions,
+                    R.id.navigation_settings_plugins,
+                    R.id.navigation_test_providers -> 4
+                    else -> null
+                }
+                if (tabIndex != null) {
+                    liquidGlassDock.setActiveTabFraction(
+                        LiquidGlassNavBar.tabFractionForIndex(tabIndex, 5)
+                    )
+                }
+            }
             navHostFragment.apply {
                 val marginPx = resources.getDimensionPixelSize(R.dimen.nav_rail_view_width)
                 layoutParams =
@@ -1341,13 +1370,16 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         }
 
         binding?.apply {
-            val isLiquidGlass = settingsManager.getBoolean("ios_liquid_glass_ui_key", true)
+            GlassHelper.refreshCache(this@MainActivity)
+            val isLiquidGlass = GlassHelper.isLiquidGlassEnabled(this@MainActivity)
+            val dockPalette = LiquidGlassNavBar.resolveDockPalette(GlassHelper.isLightTheme(this@MainActivity))
+            liquidGlassDock.setGlassEnabled(isLiquidGlass && isLayout(PHONE))
             if (isLiquidGlass && isLayout(PHONE)) {
                 try {
                     navView.background = null
                     navView.elevation = 0f
-                    navView.itemRippleColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#2038BDF8"))
-                    navView.itemActiveIndicatorColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#3338BDF8"))
+                    navView.itemRippleColor = ColorStateList.valueOf(dockPalette.rippleColor)
+                    navView.itemActiveIndicatorColor = ColorStateList.valueOf(dockPalette.activeIndicatorColor)
                 } catch (_: Throwable) {}
                 ViewCompat.setOnApplyWindowInsetsListener(liquidGlassDock) { view, insets ->
                     try {
@@ -1862,10 +1894,11 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
         val rippleColor = ColorStateList.valueOf(getResourceColor(R.attr.colorPrimary, 0.1f))
 
-        val isLiquidGlassNav = settingsManager.getBoolean("ios_liquid_glass_ui_key", true)
+        val isLiquidGlassNav = GlassHelper.isLiquidGlassEnabled(this)
+        val dockPalette = LiquidGlassNavBar.resolveDockPalette(GlassHelper.isLightTheme(this))
         binding?.navView?.apply {
-            val activeColor = if (isLiquidGlassNav) ColorStateList.valueOf(android.graphics.Color.parseColor("#3338BDF8")) else rippleColor
-            val itemRipple = if (isLiquidGlassNav) ColorStateList.valueOf(android.graphics.Color.parseColor("#2038BDF8")) else rippleColor
+            val activeColor = if (isLiquidGlassNav) ColorStateList.valueOf(dockPalette.activeIndicatorColor) else rippleColor
+            val itemRipple = if (isLiquidGlassNav) ColorStateList.valueOf(dockPalette.rippleColor) else rippleColor
             try {
                 itemRippleColor = itemRipple
                 itemActiveIndicatorColor = activeColor
@@ -1877,9 +1910,9 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                             intArrayOf(-android.R.attr.state_checked)
                         ),
                         intArrayOf(
-                            android.graphics.Color.parseColor("#38BDF8"),
-                            android.graphics.Color.parseColor("#38BDF8"),
-                            android.graphics.Color.parseColor("#E6FFFFFF")
+                            dockPalette.activeIconColor,
+                            dockPalette.activeIconColor,
+                            dockPalette.inactiveIconColor
                         )
                     )
                 }
@@ -1899,6 +1932,18 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             if (isLayout(PHONE)) {
                 itemRippleColor = rippleColor
                 itemActiveIndicatorColor = rippleColor
+                if (isLiquidGlassNav) {
+                    background = ContextCompat.getDrawable(
+                        this@MainActivity,
+                        if (GlassHelper.isLightTheme(this@MainActivity)) {
+                            R.drawable.liquid_glass_dialog_bg_light
+                        } else {
+                            R.drawable.liquid_glass_nav_bg
+                        }
+                    )
+                } else {
+                    setBackgroundColor(getResourceColor(R.attr.primaryGrayBackground))
+                }
             } else {
                 val rippleColor = ColorStateList.valueOf(getResourceColor(R.attr.textColor, 1.0f))
                 val rippleColorTransparent =

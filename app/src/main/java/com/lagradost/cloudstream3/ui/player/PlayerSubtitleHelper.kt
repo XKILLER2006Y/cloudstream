@@ -143,6 +143,9 @@ class PlayerSubtitleHelper {
     }
 
     fun subtitleStatus(sub: SubtitleData?): SubtitleStatus {
+        if (sub?.origin == SubtitleOrigin.EMBEDDED_IN_VIDEO) {
+            return SubtitleStatus.IS_ACTIVE
+        }
         if (activeSubtitles.contains(sub)) {
             return SubtitleStatus.IS_ACTIVE
         }
