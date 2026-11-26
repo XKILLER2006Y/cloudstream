@@ -266,4 +266,39 @@ class TvOttNavigationAndLayoutTest {
         val heroScrimFile = findResFile("drawable", "bg_hero_scrim_netflix.xml")
         assertTrue("bg_hero_scrim_netflix.xml must exist", heroScrimFile.exists())
     }
+
+    // =========================================================================
+    // 7. TV Rail -> Compose Settings Focus Transfer & FocusOutline Order
+    // =========================================================================
+
+    @Test
+    fun tv_settings_dpad_focus_wiring_supports_compose_and_resets_stale_targets() {
+        fun findSourceFile(relPath: String): File {
+            val candidates = listOf(File(relPath), File("app/$relPath"))
+            return candidates.firstOrNull { it.exists() }
+                ?: throw IllegalStateException("Source file not found: $relPath")
+        }
+
+        val mainActivityContent = findSourceFile("src/main/java/com/lagradost/cloudstream3/MainActivity.kt").readText()
+        assertTrue(
+            "MainActivity must map navigation_settings right focus to R.id.nav_host_fragment",
+            mainActivityContent.contains("R.id.navigation_settings") &&
+                mainActivityContent.contains("R.id.nav_host_fragment") &&
+                mainActivityContent.contains("else -> View.NO_ID")
+        )
+        assertTrue(
+            "MainActivity.updateNavBar must keep nav rail right focus updated",
+            mainActivityContent.contains("updateNavRailRightFocus(destination.id)")
+        )
+
+        val commonActivityContent = findSourceFile("src/main/java/com/lagradost/cloudstream3/CommonActivity.kt").readText()
+        assertTrue(
+            "CommonActivity must let Compose handle D-pad navigation natively",
+            commonActivityContent.contains("isComposeView(currentFocus)")
+        )
+        assertFalse(
+            "CommonActivity must not hijack D-pad events with FocusFinder.getInstance().findNextFocus",
+            commonActivityContent.contains("FocusFinder.getInstance().findNextFocus")
+        )
+    }
 }

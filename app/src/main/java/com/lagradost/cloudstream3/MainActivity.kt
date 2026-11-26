@@ -638,6 +638,43 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     navView.menu.findItem(R.id.navigation_settings).isChecked = true
                 }
             }
+            updateNavRailRightFocus(destination.id)
+        }
+    }
+
+    private fun updateNavRailRightFocus(@IdRes destinationId: Int) {
+        if (!isLayout(TV or EMULATOR)) return
+        val fromView = binding?.navRailView ?: return
+
+        val targetView = when (destinationId) {
+            R.id.navigation_search,
+            R.id.navigation_library -> R.id.main_search
+            R.id.navigation_downloads -> R.id.download_appbar
+            R.id.navigation_settings,
+            R.id.navigation_subtitles,
+            R.id.navigation_chrome_subtitles,
+            R.id.navigation_settings_player,
+            R.id.navigation_settings_updates,
+            R.id.navigation_settings_ui,
+            R.id.navigation_settings_account,
+            R.id.navigation_settings_providers,
+            R.id.navigation_settings_general,
+            R.id.navigation_settings_extensions,
+            R.id.navigation_settings_plugins,
+            R.id.navigation_test_providers -> R.id.nav_host_fragment
+            else -> View.NO_ID
+        }
+
+        fromView.nextFocusRightId = targetView
+        for (focusView in arrayOf(
+            R.id.navigation_downloads,
+            R.id.navigation_home,
+            R.id.navigation_search,
+            R.id.navigation_library,
+            R.id.navigation_settings,
+            R.id.nav_footer_profile_card,
+        )) {
+            fromView.findViewById<View?>(focusView)?.nextFocusRightId = targetView
         }
     }
 
@@ -818,34 +855,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         // Check if we are already at the selected destination
         if (currentDestinationId == destinationId) return false
 
-        // Make all nav buttons focus on this specific view when nextFocusRightId
-        val targetView = when (destinationId) {
-            // Please note that if R.id.navigation_home is readded, then it will only take affect when
-            // navigation to home for the second time as onNavDestinationSelected will not get called
-            // when first loading up the app
-
-            // R.id.navigation_home -> R.id.home_preview_change_api
-            R.id.navigation_search -> R.id.main_search
-            R.id.navigation_library -> R.id.main_search
-            R.id.navigation_downloads -> R.id.download_appbar
-            else -> null
-        }
-        if (targetView != null && isLayout(TV or EMULATOR)) {
-            val fromView = binding?.navRailView
-            if (fromView != null) {
-                fromView.nextFocusRightId = targetView
-
-                for (focusView in arrayOf(
-                    R.id.navigation_downloads,
-                    R.id.navigation_home,
-                    R.id.navigation_search,
-                    R.id.navigation_library,
-                    R.id.navigation_settings,
-                )) {
-                    fromView.findViewById<View?>(focusView)?.nextFocusRightId = targetView
-                }
-            }
-        }
+        updateNavRailRightFocus(destinationId)
 
         val builder = NavOptions.Builder().setLaunchSingleTop(true).setRestoreState(true)
             .setEnterAnim(R.anim.enter_anim)

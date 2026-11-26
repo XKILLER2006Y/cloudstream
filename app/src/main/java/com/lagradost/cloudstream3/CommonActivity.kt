@@ -560,6 +560,19 @@ object CommonActivity {
     }
 
 
+    private fun isComposeView(view: View?): Boolean {
+        var current: Any? = view
+        while (current is View) {
+            if (current is androidx.compose.ui.platform.AbstractComposeView ||
+                current.javaClass.name.contains("AndroidComposeView")
+            ) {
+                return true
+            }
+            current = current.parent
+        }
+        return false
+    }
+
     private fun findFocusRecoveryTarget(root: View?): View? {
         if (root == null || !root.isShown) return null
         // 1. Try to find the currently active navigation rail item or first focusable in rail
@@ -570,11 +583,17 @@ object CommonActivity {
                 if (selectedView != null && selectedView.isShown && selectedView.isFocusable) return selectedView
             }
         }
-        // 2. Try to find first focusable child in any visible container
+        // 2. Try to find first focusable child in any visible non-Compose container
         if (root is ViewGroup) {
             val focusables = ArrayList<View>()
             root.addFocusables(focusables, View.FOCUS_DOWN, View.FOCUSABLES_ALL)
-            focusables.firstOrNull { it.isShown && it.isFocusable && it.tag != "tv_no_focus_tag" }?.let {
+            focusables.firstOrNull {
+                it.id != R.id.compose_view &&
+                    !isComposeView(it) &&
+                    it.isShown &&
+                    it.isFocusable &&
+                    it.tag != "tv_no_focus_tag"
+            }?.let {
                 return it
             }
         }
@@ -588,7 +607,7 @@ object CommonActivity {
     /** overrides focus and custom key events */
     fun dispatchKeyEvent(act: Activity?, event: KeyEvent?): Boolean? {
         if (act == null) return null
-        var currentFocus = act.currentFocus
+        val currentFocus = act.currentFocus
 
         event?.keyCode?.let { keyCode ->
             if (event.action != KeyEvent.ACTION_DOWN) return@let
@@ -614,6 +633,11 @@ object CommonActivity {
             }
 
             if (currentFocus == null) return@let
+
+            // Let Compose's native FocusOwner handle D-pad navigation without interception
+            if (isDpad && isComposeView(currentFocus)) {
+                return@let
+            }
 
             val nextView = when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> getNextFocus(
@@ -643,30 +667,19 @@ object CommonActivity {
                 else -> null
             }
 
-            // Fallback directional navigation via FocusFinder if explicit nextFocus is missing or empty
-            val targetView = nextView ?: run {
-                if (isLayout(TV or EMULATOR) && isDpad) {
-                    val androidDir = when (keyCode) {
-                        KeyEvent.KEYCODE_DPAD_LEFT -> if (currentFocus.isRtl()) View.FOCUS_RIGHT else View.FOCUS_LEFT
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> if (currentFocus.isRtl()) View.FOCUS_LEFT else View.FOCUS_RIGHT
-                        KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
-                        KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
-                        else -> null
-                    }
-                    if (androidDir != null) {
-                        val decor = (act.window?.decorView as? ViewGroup)
-                        decor?.let { vg ->
-                            android.view.FocusFinder.getInstance().findNextFocus(vg, currentFocus, androidDir)
-                        }
-                    } else null
-                } else null
-            }
-
-            // println("NEXT FOCUS : $targetView")
-            if (targetView != null && targetView != currentFocus && targetView.isShown) {
-                targetView.requestFocus()
-                keyEventListener?.invoke(Pair(event, true))
-                return true
+            // println("NEXT FOCUS : $nextView")
+            if (nextView != null && nextView != currentFocus && nextView.isShown) {
+                val androidDir = when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> if (currentFocus.isRtl()) View.FOCUS_RIGHT else View.FOCUS_LEFT
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (currentFocus.isRtl()) View.FOCUS_LEFT else View.FOCUS_RIGHT
+                    KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+                    KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+                    else -> View.FOCUS_FORWARD
+                }
+                if (nextView.requestFocus(androidDir) || nextView.requestFocus()) {
+                    keyEventListener?.invoke(Pair(event, true))
+                    return true
+                }
             }
 
             // TODO: Figure out why removing the check for SearchAutoComplete seems

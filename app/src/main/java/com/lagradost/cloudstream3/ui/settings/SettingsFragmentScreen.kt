@@ -511,11 +511,11 @@ object SettingsFragmentScreen : Screen {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 5.dp)
-                    .focusOutline(shape = shape)
                     .frostedGlassSurface(
                         role = GlassSurfaceRole.FrostedCard,
                         shape = shape,
                     )
+                    .focusOutline(shape = shape)
                     .clickable {
                         SearchableSettings.highlightKey = null
                         activity?.navigate(settingsTab.navigation)
