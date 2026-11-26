@@ -412,7 +412,7 @@
     <string name="category_providers">Providers</string>
     <string name="category_provider_test">Provider test</string>
     <string name="test_extensions">Test all Extensions</string>
-    <string name="test_extensions_summary">This Test is meant for developers only and does not verifies or denies working of any extension.</string>
+    <string name="test_extensions_summary">This Test is meant for developers only and does not verify or deny the working of any extension.</string>
     <string name="category_ui">Layout</string>
     <string name="automatic">Auto</string>
     <string name="tv_layout">TV layout</string>
@@ -713,6 +713,7 @@
     <string name="profile_background_des">Profile background</string>
     <string name="unable_to_inflate">UI was unable to be created correctly, this is a MAJOR BUG and should be reported immediately %s</string>
     <string name="already_voted">You have already voted</string>
+    <string name="upvote">Upvote plugin</string>
     <string name="favorites_list_name">Favorites</string>
     <string name="favorite_added">%s added to favorites</string>
     <string name="favorite_removed">%s removed from favorites</string>
@@ -800,7 +801,7 @@
     <string name="volume_exceeded_100" formatted="false">Volume has exceeded 100%</string>
     <string name="slide_up_again_to_exceed_100" formatted="false">Slide up again to go beyond 100%</string>
     <string name="volume_boost">Volume Boost</string>
-    <string name="volume_boost_des">Amplify audio gain up to 200% for quiet dialogue and TV speakers</string>
+    <string name="volume_boost_des" formatted="false">Amplify audio gain up to 200% for quiet dialogue and TV speakers</string>
     <string name="update_plugins">Update Plugins</string>
     <!--Manual Update Button-->
     <string name="update_plugins_manually">Update plugins manually</string>
@@ -833,7 +834,7 @@
     <string name="speedup_speed_title">LongPress speed</string>
     <string name="speedup_speed_summary">Playback speed while holding the screen</string>
     <string name="match_frame_rate_title">Match Content Frame Rate (AFR)</string>
-    <string name="match_frame_rate_summary">Automatically match display refresh rate (24Hz) to eliminate movie judder on Sony Bravia &amp; Android TV</string>
+    <string name="match_frame_rate_summary">Automatically match display refresh rate (24Hz) to eliminate movie judder on compatible TVs &amp; displays</string>
     <string name="edit_profile_image_title">Edit Profile Image</string>
     <string name="edit_profile_image_url">Url</string>
     <string name="edit_profile_image_picker">Image picker</string>

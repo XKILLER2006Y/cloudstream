@@ -56,6 +56,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.fragment.app.FragmentManager
 import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.R
+import com.lagradost.cloudstream4.compose.focusOutline
 import com.lagradost.cloudstream3.utils.BaseDialogComposeFragment
 import com.lagradost.cloudstream4.compose.Screen
 
@@ -199,7 +200,7 @@ fun AppTutorialScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp)
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
                     ) {
                         // Top Bar: Step indicator + Skip button
                         Row(
@@ -210,7 +211,7 @@ fun AppTutorialScreen(
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.padding(vertical = 4.dp)
+                                modifier = Modifier.padding(vertical = 2.dp)
                             ) {
                                 Text(
                                     text = "Step ${currentStepIndex + 1} of ${steps.size}",
@@ -221,7 +222,10 @@ fun AppTutorialScreen(
                                 )
                             }
 
-                            TextButton(onClick = onDismiss) {
+                            TextButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.focusOutline()
+                            ) {
                                 Text(
                                     text = if (isLastStep) "Close" else "Skip",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -230,7 +234,7 @@ fun AppTutorialScreen(
                         }
 
                         // Progress Bar
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         LinearProgressIndicator(
                             progress = { (currentStepIndex + 1).toFloat() / steps.size },
                             modifier = Modifier
@@ -241,7 +245,7 @@ fun AppTutorialScreen(
                             trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         // Animated Step Content
                         Box(
@@ -266,7 +270,7 @@ fun AppTutorialScreen(
                                     // Step Icon in circular container
                                     Box(
                                         modifier = Modifier
-                                            .size(72.dp)
+                                            .size(56.dp)
                                             .clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.primaryContainer),
                                         contentAlignment = Alignment.Center
@@ -274,12 +278,12 @@ fun AppTutorialScreen(
                                         Icon(
                                             painter = painterResource(step.iconRes),
                                             contentDescription = null,
-                                            modifier = Modifier.size(36.dp),
+                                            modifier = Modifier.size(28.dp),
                                             tint = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                     }
 
-                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Spacer(modifier = Modifier.height(10.dp))
 
                                     // Badge
                                     Surface(
@@ -374,7 +378,7 @@ fun AppTutorialScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         // Bottom Navigation Buttons
                         Row(
@@ -385,6 +389,7 @@ fun AppTutorialScreen(
                             if (currentStepIndex > 0) {
                                 OutlinedButton(
                                     onClick = { currentStepIndex-- },
+                                    modifier = Modifier.focusOutline(),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Text(text = "Previous")
@@ -420,6 +425,7 @@ fun AppTutorialScreen(
                                         currentStepIndex++
                                     }
                                 },
+                                modifier = Modifier.focusOutline(),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary

@@ -62,8 +62,9 @@ object SettingsPlayerScreen : SearchableSettings {
                 }
         }
 
-        val audioLanguages = remember(context) {
-            mapOf("" to context.getString(R.string.none)) +
+        val noneLabel = stringResource(R.string.none)
+        val audioLanguages = remember(context, noneLabel) {
+            mapOf("" to noneLabel) +
                 com.lagradost.cloudstream3.utils.SubtitleHelper.languages
                     .distinctBy { it.ISO_639_1.ifBlank { it.IETF_tag } }
                     .filter { (it.ISO_639_1.ifBlank { it.IETF_tag }).isNotBlank() }

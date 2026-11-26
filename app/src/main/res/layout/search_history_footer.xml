@@ -20,6 +20,7 @@
         android:focusable="true"
         android:focusableInTouchMode="true"
         android:nextFocusLeft="@id/navigation_search"
+        android:nextFocusDown="@id/search_clear_call_history"
         android:background="@drawable/search_history_clear_selector"
         app:backgroundTint="@null"
         app:strokeColor="@null"

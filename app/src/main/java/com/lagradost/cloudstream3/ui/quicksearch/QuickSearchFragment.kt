@@ -119,8 +119,14 @@ class QuickSearchFragment : BaseFragment<QuickSearchBinding>(
         savedInstanceState: Bundle?
     ): View? {
         @Suppress("DEPRECATION")
+        val inputState = if (isLayout(TV)) {
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+        } else {
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+        }
+        @Suppress("DEPRECATION")
         activity?.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            inputState or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
         searchViewModel = ViewModelProvider(this)[SearchViewModel::class.java]
         bottomSheetDialog?.ownShow()
@@ -345,7 +351,7 @@ class QuickSearchFragment : BaseFragment<QuickSearchBinding>(
         }
 
         if (isLayout(TV)) {
-            binding.quickSearch.requestFocus()
+            binding.quickSearch.clearFocus()
         }
 
         arguments?.getString(AUTOSEARCH_KEY)?.let {

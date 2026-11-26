@@ -75,7 +75,6 @@ object SearchResultBuilder {
         val bar: ProgressBar? = view.findViewById(R.id.watchProgress)
         val playImg: ImageView? = view.findViewById(R.id.search_item_download_play)
         val episodeText: TextView? = view.findViewById(R.id.episode_text)
-        val textProvider: TextView? = view.findViewById(R.id.imageTextProvider)
     }
 
     @SuppressLint("StringFormatInvalid")
@@ -103,7 +102,6 @@ object SearchResultBuilder {
         val bar = holder.bar
         val playImg = holder.playImg
         val episodeText = holder.episodeText
-        val textProvider = holder.textProvider
 
         // Do logic
 
@@ -114,16 +112,6 @@ object SearchResultBuilder {
         textFlag?.isVisible = false
         rating?.isVisible = false
         episodeText?.isVisible = false
-        if (textProvider != null) {
-            val apiName = card.apiName
-            if (!apiName.isNullOrBlank()) {
-                val detailedBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(apiName)
-                textProvider.text = if (detailedBadge.isNotBlank()) "$apiName  $detailedBadge" else apiName
-                textProvider.isVisible = true
-            } else {
-                textProvider.isVisible = false
-            }
-        }
 
         val showSub = showCache[KEY_SHOW_SUB] ?: false
         val showDub = showCache[KEY_SHOW_DUB] ?: false
@@ -210,10 +198,6 @@ object SearchResultBuilder {
                     it.setTextColor(pillColor)
                 }
                 textIsSub?.let {
-                    it.background = getPill()
-                    it.setTextColor(pillColor)
-                }
-                textProvider?.let {
                     it.background = getPill()
                     it.setTextColor(pillColor)
                 }

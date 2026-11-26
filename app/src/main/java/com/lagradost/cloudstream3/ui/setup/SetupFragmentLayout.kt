@@ -4,6 +4,7 @@ import android.view.View
 import android.widget.AbsListView
 import android.widget.ArrayAdapter
 import androidx.core.content.edit
+import androidx.navigation.NavOptions
 import androidx.navigation.fragment.findNavController
 import androidx.preference.PreferenceManager
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
@@ -40,9 +41,10 @@ class SetupFragmentLayout : BaseFragment<FragmentSetupLayoutBinding>(
             binding.apply {
                 listview1.adapter = arrayAdapter
                 listview1.choiceMode = AbsListView.CHOICE_MODE_SINGLE
-                listview1.setItemChecked(
-                    prefValues.indexOf(currentLayout), true
-                )
+                prefValues.indexOf(currentLayout).takeIf { it >= 0 }?.let { index ->
+                    listview1.setItemChecked(index, true)
+                    listview1.setSelection(index)
+                }
 
                 listview1.setOnItemClickListener { _, _, position, _ ->
                     settingsManager.edit {
@@ -53,12 +55,18 @@ class SetupFragmentLayout : BaseFragment<FragmentSetupLayoutBinding>(
 
                 nextBtt.setOnClickListener {
                     setKey(HAS_DONE_SETUP_KEY, true)
-                    findNavController().navigate(R.id.navigation_home)
+                    val navOptions = NavOptions.Builder()
+                        .setPopUpTo(R.id.navigation_home, true)
+                        .setLaunchSingleTop(true)
+                        .build()
+                    findNavController().navigate(R.id.navigation_home, null, navOptions)
                 }
 
                 prevBtt.setOnClickListener {
                     findNavController().popBackStack()
                 }
+
+                nextBtt.post { nextBtt.requestFocus() }
             }
         }
     }

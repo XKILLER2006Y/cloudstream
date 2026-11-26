@@ -146,8 +146,14 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         savedInstanceState: Bundle?,
     ): View? {
         @Suppress("DEPRECATION")
+        val inputState = if (isLayout(TV)) {
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+        } else {
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+        }
+        @Suppress("DEPRECATION")
         activity?.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            inputState or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
         bottomSheetDialog?.ownShow()
         return super.onCreateView(inflater, container, savedInstanceState)
@@ -446,6 +452,14 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
     ) {
         reloadRepos()
         binding.apply {
+            val ctx = searchRoot.context
+            if (com.lagradost.cloudstream3.utils.GlassHelper.isLightTheme(ctx)) {
+                searchRoot.setBackgroundResource(R.drawable.bg_ambient_aurora_mesh_light)
+                (mainSearch.parent?.parent as? View)?.setBackgroundResource(R.drawable.search_background_light)
+                if (!isLayout(TV)) {
+                    voiceSearch.setBackgroundResource(R.drawable.search_mic_glass_bg_light)
+                }
+            }
             val adapter =
                 SearchAdapter(
                     searchAutofitResults,

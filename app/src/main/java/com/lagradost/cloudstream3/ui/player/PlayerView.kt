@@ -15,8 +15,6 @@ import android.media.metrics.PlaybackErrorEvent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.text.format.DateUtils
 import android.util.AttributeSet
 import android.util.Log
@@ -290,6 +288,7 @@ class PlayerView @JvmOverloads constructor(
             requestedListeningPercentages = listOf(
                 SKIP_OP_VIDEO_PERCENTAGE,
                 PRELOAD_NEXT_EPISODE_PERCENTAGE,
+                95,
                 NEXT_WATCH_EPISODE_PERCENTAGE,
                 UPDATE_SYNC_PROGRESS_PERCENTAGE,
             ),
@@ -339,17 +338,9 @@ class PlayerView @JvmOverloads constructor(
             fun triggerScrubHaptic(targetMs: Long) {
                 if (kotlin.math.abs(targetMs - lastHapticScrubMs) >= 10_000L) {
                     lastHapticScrubMs = targetMs
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        try {
-                            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
-                            } else {
-                                @Suppress("DEPRECATION")
-                                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-                            }
-                            vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-                        } catch (_: Throwable) {}
-                    }
+                    try {
+                        progressBar?.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    } catch (_: Throwable) {}
                 }
             }
 

@@ -29,6 +29,7 @@
                 android:layout_marginStart="6dp"
                 android:background="?selectableItemBackgroundBorderless"
                 android:contentDescription="@string/extensions"
+                android:nextFocusLeft="@id/navigation_library"
                 android:src="@drawable/ic_baseline_extension_24"
                 app:tint="?attr/textColor" />
 
@@ -66,7 +67,7 @@
                     android:imeOptions="actionSearch"
 
                     android:inputType="text"
-                    android:nextFocusLeft="@id/nav_rail_view"
+                    android:nextFocusLeft="@id/navigation_library"
 
                     android:nextFocusRight="@id/list_selector"
                     android:paddingStart="-10dp"
@@ -153,7 +154,9 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="32dp"
+            android:paddingHorizontal="32dp"
+            android:paddingTop="32dp"
+            android:paddingBottom="116dp"
             android:visibility="gone"
             tools:visibility="visible">
 
@@ -182,6 +185,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
+                android:nextFocusLeft="@id/navigation_library"
                 android:text="@string/title_home"
                 android:textSize="14sp"
                 app:icon="@drawable/ic_baseline_play_arrow_24" />

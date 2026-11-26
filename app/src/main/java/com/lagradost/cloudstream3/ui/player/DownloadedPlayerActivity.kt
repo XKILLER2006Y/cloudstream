@@ -42,8 +42,8 @@ class DownloadedPlayerActivity : AppCompatActivity() {
     private fun isSameIntent(newIntent: Intent): Boolean {
         val old = intent ?: return false
         // Compare URIs first
-        val oldUri = old.data ?: old.clipData?.getItemAt(0)?.uri
-        val newUri = newIntent.data ?: newIntent.clipData?.getItemAt(0)?.uri
+        val oldUri = old.data ?: old.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        val newUri = newIntent.data ?: newIntent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
         if (oldUri != null && oldUri == newUri) return true
         // Fall back to comparing EXTRA_TEXT links
         val oldText = safe { old.getStringExtra(Intent.EXTRA_TEXT) }
@@ -60,20 +60,7 @@ class DownloadedPlayerActivity : AppCompatActivity() {
         Log.i(TAG, "onCreate")
         handleIntent(intent)
 
-        /**
-         * Use moveTaskToBack instead of finish() so there is always exactly one task
-         * entry in recents, always reflecting the current file.
-         *
-         * finish() destroys the Activity but may leave the task in recents. Each new file
-         * open can create a new task entry, so recents accumulates stale entries for old
-         * files. The user then taps a stale entry and gets the wrong file.
-         *
-         * moveTaskToBack keeps the Activity alive in the background. There is only ever
-         * one task entry in recents. New files opened from the file manager arrive via
-         * onNewIntent on the live instance, updating the player immediately. The single
-         * recents entry always reflects the current state, ensuring we load the
-         * correct file.
-         */
+        // Finish and remove this single-task activity on back press.
         attachBackPressedCallback("DownloadedPlayerActivity") { finishAndRemoveTask() }
     }
 
@@ -94,8 +81,8 @@ class DownloadedPlayerActivity : AppCompatActivity() {
             val url = item?.text?.toString()
             when {
                 item?.uri != null -> playUri(this, item.uri)
-                url != null -> playLink(this, url)
                 data != null -> playUri(this, data)
+                url != null -> playLink(this, url)
                 extraText != null -> playLink(this, extraText)
                 else -> finishAndRemoveTask()
             }

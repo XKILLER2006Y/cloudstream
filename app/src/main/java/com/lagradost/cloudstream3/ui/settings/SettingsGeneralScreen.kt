@@ -93,10 +93,11 @@ object SettingsGeneralScreen : SearchableSettings {
 
         var isBatteryShown by remember { mutableStateOf(false) }
         val context = LocalContext.current
+        val jsdelivrProxyKey = stringResource(R.string.jsdelivr_proxy_key)
 
-        LaunchedEffect(Unit) {
+        LaunchedEffect(jsdelivrProxyKey) {
             val storedProxy = CloudStreamApp.getKey<Boolean>(
-                context.getString(R.string.jsdelivr_proxy_key),
+                jsdelivrProxyKey,
                 false
             ) ?: false
             if (settings.general.jsdelivrProxy.get() != storedProxy) {
@@ -227,7 +228,7 @@ object SettingsGeneralScreen : SearchableSettings {
                         onValueChanged = { newValue ->
                             settings.general.jsdelivrProxy.set(newValue)
                             CloudStreamApp.setKey(
-                                context.getString(R.string.jsdelivr_proxy_key),
+                                jsdelivrProxyKey,
                                 newValue
                             )
                             return@SwitchPreference false

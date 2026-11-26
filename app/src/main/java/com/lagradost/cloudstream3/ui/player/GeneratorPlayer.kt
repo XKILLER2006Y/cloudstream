@@ -339,9 +339,13 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     private fun ensureBufferWatchdogRunning() {
-        // Ignore user-initiated pause
+        // Ignore user-initiated pause or local/torrent progressive seeding streams
         if (playerHostView?.currentPlayerStatus == CSPlayerLoading.IsPaused) {
             resetBufferWatchdog()
+            return
+        }
+        val activeType = currentSelectedLink?.first?.type
+        if (activeType == ExtractorLinkType.TORRENT || activeType == ExtractorLinkType.MAGNET) {
             return
         }
 
@@ -809,7 +813,9 @@ class GeneratorPlayer : FullScreenPlayer() {
         val providers = subsProviders.toList()
         val isSingleProvider = subsProviders.size == 1
 
+        selectSubtitlesDialog?.dismissSafe()
         val dialog = Dialog(context, R.style.DialogFullscreenPlayer)
+        selectSubtitlesDialog = dialog
         val binding =
             DialogOnlineSubtitlesBinding.inflate(LayoutInflater.from(context), null, false)
         dialog.setContentView(binding.root)
@@ -866,7 +872,6 @@ class GeneratorPlayer : FullScreenPlayer() {
                 }
             }
 
-        dialog.show()
         binding.cancelBtt.setOnClickListener {
             dialog.dismissSafe()
         }
@@ -1076,6 +1081,9 @@ class GeneratorPlayer : FullScreenPlayer() {
 
         dialog.setOnDismissListener {
             viewModel.currentSubtitleYear.removeObserver(yearObserver)
+            if (selectSubtitlesDialog === dialog) {
+                selectSubtitlesDialog = null
+            }
             dismissCallback.invoke()
         }
 
@@ -1116,11 +1124,12 @@ class GeneratorPlayer : FullScreenPlayer() {
         // this is used instead of observe(viewModel._currentSubs), because observe is too slow
         player.setActiveSubtitles(viewModel.state.subtitles)
 
+        // Apply selected subtitle before reloading player
+        setSubtitles(selectedSubtitle, false)
+
         // Save current time as to not reset player to 00:00
         player.saveData()
         player.reloadPlayer(ctx)
-
-        setSubtitles(selectedSubtitle, false)
 
         selectSourceDialog?.dismissSafe()
         selectSourceDialog = null
@@ -1467,7 +1476,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                 var subtitleGroupIndex = subtitleGroupIndexStart
 
                 val subtitleOptionIndexStart =
-                    subtitlesGrouped[selectedGroup]?.indexOfFirst { it.nameSuffix == currentSelectedSubtitles?.nameSuffix }
+                    subtitlesGrouped[selectedGroup]?.indexOfFirst { it == currentSelectedSubtitles }
                         ?: 0
                 var subtitleOptionIndex = subtitleOptionIndexStart
 

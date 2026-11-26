@@ -1234,7 +1234,7 @@ class CS3IPlayer : IPlayer {
             enabled = LibAssHelper.isEnabled(context),
             memoryTier = memBudget.tier,
         )
-        val assHandler = if (assRenderType != null) {
+        var assHandler = if (assRenderType != null) {
             try {
                 AssHandler(assRenderType, LibAssHelper.buildConfig(memBudget.tier))
             } catch (t: Throwable) {
@@ -1247,6 +1247,7 @@ class CS3IPlayer : IPlayer {
                 AssSubtitleParserFactory(handler)
             } catch (t: Throwable) {
                 Log.w(TAG, "AssSubtitleParserFactory unavailable; falling back", t)
+                assHandler = null
                 null
             }
         }
@@ -1689,13 +1690,20 @@ class CS3IPlayer : IPlayer {
                 assHandler.init(this)
             }
             setPlayWhenReady(playWhenReady)
-            seekTo(currentWindow, playbackPosition)
             // Merge video, subtitles and external audio tracks
             val allSources = listOf(videoMediaSource) + subSources + audioSources
-            setMediaSource(
-                MergingMediaSource(*allSources.toTypedArray()),
-                playbackPosition
-            )
+            if (currentWindow > 0) {
+                setMediaSource(
+                    MergingMediaSource(*allSources.toTypedArray()),
+                    false
+                )
+                seekTo(currentWindow, playbackPosition)
+            } else {
+                setMediaSource(
+                    MergingMediaSource(*allSources.toTypedArray()),
+                    playbackPosition
+                )
+            }
             setHandleAudioBecomingNoisy(true)
             setAudioAttributes(
                 AudioAttributes.Builder()
@@ -1759,7 +1767,7 @@ class CS3IPlayer : IPlayer {
             // entry (~first fragment, 3 s). On STATE_READY, re-seek to the actual saved position.
             // This may only be reproducible on large and fairly long fragmented MP4 files with
             // multiple sidx boxes.
-            if (onlineSource == null && playbackPosition > (exoPlayer?.duration ?: 0L)) {
+            if (onlineSource == null && playbackPosition > 0L) {
                 val seekListener = object : Player.Listener {
                     private var seekApplied = false
                     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -2130,6 +2138,16 @@ class CS3IPlayer : IPlayer {
                             .setLooper(Looper.getMainLooper())
                             .setPosition(contentDuration * percentage / 100)
                             //   .setPayload(customPayloadData)
+                            .setDeleteAfterDelivery(false)
+                            .send()
+                    }
+                    // Ensure auto-binge window (duration - 12s..1s) reliably fires on any episode length
+                    if (contentDuration > 12_000L) {
+                        createMessage { _, _ ->
+                            updatedTime()
+                        }
+                            .setLooper(Looper.getMainLooper())
+                            .setPosition(contentDuration - 10_000L)
                             .setDeleteAfterDelivery(false)
                             .send()
                     }

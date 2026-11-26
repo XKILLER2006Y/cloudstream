@@ -73,6 +73,11 @@ fun modeToTheme(mode : CloudStreamThemeMode, primaryColor: CloudStreamPrimaryCol
     return color
 }
 
+private fun contrastOnPrimary(primary: Color): Color {
+    val luminance = 0.2126f * primary.red + 0.7152f * primary.green + 0.0722f * primary.blue
+    return if (luminance > 0.55f) Color.Black else Color.White
+}
+
 private fun CloudStreamColorScheme.toMaterial3ColorScheme() = if (isLight) {
     lightColorScheme(
         primary = primary,
@@ -83,7 +88,7 @@ private fun CloudStreamColorScheme.toMaterial3ColorScheme() = if (isLight) {
         onBackground = onBackground,
         onSurface = onBackground,
         onSurfaceVariant = onSurfaceVariant,
-        onPrimary = Color.White,
+        onPrimary = contrastOnPrimary(primary),
     )
 } else {
     darkColorScheme(
@@ -95,7 +100,7 @@ private fun CloudStreamColorScheme.toMaterial3ColorScheme() = if (isLight) {
         onBackground = onBackground,
         onSurface = onBackground,
         onSurfaceVariant = onSurfaceVariant,
-        onPrimary = Color.White,
+        onPrimary = contrastOnPrimary(primary),
     )
 }
 

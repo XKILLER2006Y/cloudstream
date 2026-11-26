@@ -113,6 +113,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
     var isVolumeLocked: Boolean = false
     var hasShownVolumeToast: Boolean = false
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var loudnessSessionId: Int = AudioManager.ERROR
     private var progressBarLeftHideRunnable: Runnable? = null
 
     /** Brightness state */
@@ -274,6 +275,16 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
         brightnessOverlay = null
         loudnessEnhancer?.release()
         loudnessEnhancer = null
+        loudnessSessionId = AudioManager.ERROR
+        doubleTapToken++
+        progressBarLeftHideRunnable?.let { r ->
+            playerView.findViewById<View?>(R.id.player_progressbar_left_holder)?.removeCallbacks(r)
+        }
+        progressBarLeftHideRunnable = null
+        progressBarRightHideRunnable?.let { r ->
+            playerView.findViewById<View?>(R.id.player_progressbar_right_holder)?.removeCallbacks(r)
+        }
+        progressBarRightHideRunnable = null
         holdHandler.removeCallbacksAndMessages(null)
         clearZoomState()
         releaseOverlayLayoutListener()
@@ -393,8 +404,9 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
         currentRequestedVolume = clamped
         if (clamped > 1.0f) {
             val boost = ((clamped - 1.0f) * 1000).toInt()
+            val sessionId = (playerView.exoPlayerView?.player as? ExoPlayer)?.audioSessionId
             val existing = loudnessEnhancer
-            if (existing != null) {
+            if (existing != null && (sessionId == null || sessionId == loudnessSessionId)) {
                 try {
                     existing.setTargetGain(boost)
                     existing.enabled = true
@@ -402,13 +414,16 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                     logError(t)
                 }
             } else {
-                val sessionId = (playerView.exoPlayerView?.player as? ExoPlayer)?.audioSessionId
+                existing?.release()
+                loudnessEnhancer = null
+                loudnessSessionId = AudioManager.ERROR
                 if (sessionId != null && sessionId > 0 && sessionId != AudioManager.ERROR) {
                     try {
                         loudnessEnhancer = LoudnessEnhancer(sessionId).apply {
                             setTargetGain(boost)
                             enabled = true
                         }
+                        loudnessSessionId = sessionId
                     } catch (t: Throwable) {
                         logError(t)
                     }
@@ -417,6 +432,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
         } else {
             loudnessEnhancer?.release()
             loudnessEnhancer = null
+            loudnessSessionId = AudioManager.ERROR
         }
         CloudStreamApp.setKey(PLAYER_VOLUME_BOOST_KEY, clamped)
     }
@@ -548,7 +564,15 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
             }
         } else {
             try {
-                (context as? Activity)?.window?.attributes?.screenBrightness?.takeIf { it >= 0f }
+                val windowBrightness = (context as? Activity)?.window?.attributes?.screenBrightness?.takeIf { it >= 0f }
+                windowBrightness ?: try {
+                    Settings.System.getInt(
+                        (context as? Activity)?.contentResolver,
+                        Settings.System.SCREEN_BRIGHTNESS
+                    ) / 255f
+                } catch (_: Exception) {
+                    null
+                }
             } catch (e: Exception) {
                 logError(e)
                 null
@@ -1254,9 +1278,11 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                                 TouchAction.Volume else TouchAction.Brightness
                         }
                     }
-                    if (swipeHorizontalEnabled && !isLocked) {
-                        if (abs(diffFromStart.x * 100 / screenHeightWithOrientation) > MINIMUM_HORIZONTAL_SWIPE) {
+                    if (currentTouchAction == null && swipeHorizontalEnabled && !isLocked) {
+                        if (abs(diffFromStart.x * 100 / screenWidthWithOrientation.coerceAtLeast(1)) > MINIMUM_HORIZONTAL_SWIPE) {
                             holdHandler.removeCallbacks(holdRunnable)
+                            uiShowingBeforeGesture = playerView.callbacks?.isUIShowing() ?: false
+                            playerView.callbacks?.onHidePlayerUI()
                             currentTouchAction = TouchAction.Time
                         }
                     }
@@ -1338,7 +1364,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                 lastTouchEndTime = System.currentTimeMillis()
                 isCurrentTouchValid = false
                 currentTouchStart = null
-                currentLastTouchAction = null
+                currentLastTouchAction = currentTouchAction
                 currentTouchAction = null
                 currentTouchStartPlayerTime = null
                 currentTouchLast = null

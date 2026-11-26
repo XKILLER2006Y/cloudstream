@@ -74,6 +74,8 @@ class SetupFragmentProviderLanguage : BaseFragment<FragmentSetupProviderLanguage
                 prevBtt.setOnClickListener {
                     findNavController().popBackStack()
                 }
+
+                nextBtt.post { nextBtt.requestFocus() }
             }
         }
     }

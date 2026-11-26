@@ -70,6 +70,8 @@ class SetupFragmentMedia : BaseFragment<FragmentSetupMediaBinding>(
                 prevBtt.setOnClickListener {
                     findNavController().popBackStack()
                 }
+
+                nextBtt.post { nextBtt.requestFocus() }
             }
         }
     }

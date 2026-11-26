@@ -225,7 +225,7 @@
             android:contentDescription="@string/search"
             android:focusable="true"
             android:nextFocusLeft="@id/home_preview_reload_provider"
-            android:nextFocusRight="@id/home_switch_account"
+            android:nextFocusRight="@id/home_random_button_tv"
             android:nextFocusDown="@id/home_master_recycler"
             android:padding="10dp"
             android:src="@drawable/search_icon"

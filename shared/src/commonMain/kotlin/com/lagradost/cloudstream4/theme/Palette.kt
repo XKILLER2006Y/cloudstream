@@ -70,7 +70,7 @@ internal object CloudStreamPalette {
     val LavenderIconGrayBg = Color(0xFFB794F6)
     val LavenderBoxItemBg = Color(0xFFF8F5FF)
     val LavenderText = Color(0xFF2D1B47)
-    val LavenderGrayText = Color(0xFF9AB3FF)
+    val LavenderGrayText = Color(0xFF4A5880)
     val LavenderIcon = Color(0xFF7C3AED)
 
     // Silent Blue

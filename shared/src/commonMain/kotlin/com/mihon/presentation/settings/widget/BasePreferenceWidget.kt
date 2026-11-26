@@ -59,7 +59,7 @@ fun BasePreferenceWidget(
     ) {
         if (icon != null) {
             Box(
-                modifier = Modifier.padding(start = PrefsHorizontalPadding, end = 8.dp),
+                modifier = Modifier.padding(start = PrefsHorizontalPadding, end = 4.dp),
                 content = { icon() },
             )
         }
@@ -70,7 +70,7 @@ fun BasePreferenceWidget(
         ) {
             if (!title.isNullOrBlank()) {
                 Text(
-                    modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
+                    modifier = Modifier.padding(horizontal = 8.dp),
                     text = title,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 2,
@@ -125,7 +125,7 @@ internal fun Modifier.highlightBackground(highlighted: Boolean): Modifier {
     return this.background(color = highlight)
 }
 
-internal val TrailingWidgetBuffer = 16.dp
+internal val TrailingWidgetBuffer = 8.dp
 val PrefsHorizontalPadding = 16.dp
 internal val PrefsVerticalPadding = 16.dp
 internal val TitleFontSize = 16.sp

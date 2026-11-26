@@ -37,7 +37,7 @@ fun TextPreferenceWidget(
                 Text(
                     text = subtitle,
                     modifier = Modifier
-                        .padding(horizontal = PrefsHorizontalPadding)
+                        .padding(horizontal = 8.dp)
                         .secondaryItemAlpha(),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 10,

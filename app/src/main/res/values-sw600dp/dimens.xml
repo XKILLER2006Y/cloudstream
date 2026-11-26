@@ -1,0 +1,4 @@
+<resources>
+    <dimen name="result_padding">64dp</dimen>
+    <dimen name="loading_margin">32dp</dimen>
+</resources>

@@ -966,7 +966,9 @@
                     android:id="@+id/player_controls_scroll"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center">
+                    android:layout_gravity="center"
+                    android:fadingEdgeLength="24dp"
+                    android:requiresFadingEdge="horizontal">
 
                     <LinearLayout
                         android:layout_width="wrap_content"

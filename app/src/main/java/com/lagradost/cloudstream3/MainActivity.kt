@@ -205,6 +205,8 @@ import kotlin.reflect.full.createInstance
 import kotlin.system.exitProcess
 
 class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCallback {
+    private var hasActiveFooterAccount: Boolean = false
+
     companion object {
         var activityResultLauncher: ActivityResultLauncher<Intent>? = null
 
@@ -565,7 +567,11 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         }*/
 
         binding?.apply {
-            navRailView.isVisible = isNavVisible && isLandscape()
+            val showRail = isNavVisible && isLandscape()
+            navRailView.isVisible = showRail
+            findViewById<View?>(R.id.nav_footer_root)?.let { footer ->
+                if (!showRail) footer.isGone = true else footer.isVisible = hasActiveFooterAccount
+            }
             navView.isVisible = isNavVisible && !isLandscape()
             liquidGlassDock.isVisible = isNavVisible && !isLandscape()
             if (liquidGlassDock.isVisible) {
@@ -1958,7 +1964,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                 val rippleColor = ColorStateList.valueOf(getResourceColor(R.attr.textColor, 1.0f))
                 val rippleColorTransparent =
                     ColorStateList.valueOf(getResourceColor(R.attr.textColor, 0.2f))
-                itemSpacing = 12.toPx // expandedItemSpacing does not have an attr
+                itemSpacing = 6.toPx // expandedItemSpacing does not have an attr
                 itemRippleColor = rippleColorTransparent
                 itemActiveIndicatorColor = rippleColor
             }
@@ -1988,11 +1994,11 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             }
             //noFocus(this)
 
-            val navProfileRoot = findViewById<LinearLayout>(R.id.nav_footer_root)
+            val navProfileRoot = this@MainActivity.findViewById<LinearLayout>(R.id.nav_footer_root)
 
             if (isLayout(TV or EMULATOR)) {
-                val navProfilePic = findViewById<ImageView>(R.id.nav_footer_profile_pic)
-                val navProfileCard = findViewById<CardView>(R.id.nav_footer_profile_card)
+                val navProfilePic = this@MainActivity.findViewById<ImageView>(R.id.nav_footer_profile_pic)
+                val navProfileCard = this@MainActivity.findViewById<CardView>(R.id.nav_footer_profile_card)
 
                 navProfileCard?.setOnClickListener {
                     showAccountSelectLinear()
@@ -2002,17 +2008,23 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     ViewModelProvider(this@MainActivity)[HomeViewModel::class.java]
 
                 observe(homeViewModel.currentAccount) { currentAccount ->
+                    val settingsItem = findViewById<View?>(R.id.navigation_settings)
                     if (currentAccount != null) {
+                        hasActiveFooterAccount = true
                         navProfilePic?.loadImage(
                             currentAccount.image
                         )
-                        navProfileRoot.isVisible = true
+                        navProfileRoot?.isVisible = this.isVisible
+                        settingsItem?.nextFocusDownId = R.id.nav_footer_profile_card
                     } else {
-                        navProfileRoot.isGone = true
+                        hasActiveFooterAccount = false
+                        navProfileRoot?.isGone = true
+                        settingsItem?.nextFocusDownId = View.NO_ID
                     }
                 }
             } else {
-                navProfileRoot.isGone = true
+                hasActiveFooterAccount = false
+                navProfileRoot?.isGone = true
             }
         }
 
@@ -2025,10 +2037,9 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             var prevId: Int? = null
             var prevView: View? = null
 
-            // The genius engineers at google did not actually 
-            // write a nextFocus for the navrail
+            // Only link navigation_settings down to nav_footer_profile_card when footer is visible
             rail.findViewById<View?>(R.id.navigation_settings)?.nextFocusDownId =
-                R.id.nav_footer_profile_card
+                if (hasActiveFooterAccount) R.id.nav_footer_profile_card else View.NO_ID
             for (id in arrayOf(
                 R.id.navigation_home,
                 R.id.navigation_search,
@@ -2264,21 +2275,23 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             removeKey(USER_SELECTED_HOMEPAGE_API)
         }
 
-        try {
-            if (getKey<Boolean>(HAS_DONE_SETUP_KEY, false) != true) {
-                navController.navigate(R.id.navigation_setup_language)
-                // If no plugins bring up extensions screen
-            } else if (PluginManager.getPluginsOnline().isEmpty()
-                && PluginManager.getPluginsLocal().isEmpty()
+        if (savedInstanceState == null) {
+            try {
+                if (getKey<Boolean>(HAS_DONE_SETUP_KEY, false) != true) {
+                    navController.navigate(R.id.navigation_setup_language)
+                    // If no plugins bring up extensions screen
+                } else if (PluginManager.getPluginsOnline().isEmpty()
+                    && PluginManager.getPluginsLocal().isEmpty()
 //                && PREBUILT_REPOSITORIES.isNotEmpty()
-            ) {
-                navController.navigate(
-                    R.id.navigation_setup_extensions,
-                    SetupFragmentExtensions.newInstance(false)
-                )
+                ) {
+                    navController.navigate(
+                        R.id.navigation_setup_extensions,
+                        SetupFragmentExtensions.newInstance(false)
+                    )
+                }
+            } catch (e: Exception) {
+                logError(e)
             }
-        } catch (e: Exception) {
-            logError(e)
         }
 
 //        Used to check current focus for TV

@@ -383,6 +383,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
 
                     binding.apply {
                         emptyStateContainer.isVisible = showNotice
+                        sortFab.isVisible = !showNotice
                         if (showNotice) {
                             if (libraryViewModel.availableApiNames.size > 1) {
                                 emptyListTextview.setText(R.string.empty_library_logged_in_message)

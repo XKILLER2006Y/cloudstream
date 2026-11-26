@@ -145,6 +145,9 @@ object AccountScreen {
                 horizontalAlignment = Alignment.End
             ) {
                 val (edit, accounts) = remember { FocusRequester.createRefs() }
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    runCatching { accounts.requestFocus() }
+                }
 
                 IconButton(
                     onClick = {
@@ -153,6 +156,7 @@ object AccountScreen {
                         .focusRequester(edit)
                         .focusProperties {
                             down = accounts
+                            left = accounts
                         }
                         .focusOutline(shape = CircleShape)
                 ) {

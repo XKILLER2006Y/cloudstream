@@ -57,6 +57,8 @@ class SetupFragmentExtensions : BaseFragment<FragmentSetupExtensionsBinding>(
             val hasRepos = repositories.isNotEmpty()
             binding?.repoRecyclerView?.isVisible = hasRepos
             binding?.blankRepoScreen?.isVisible = !hasRepos
+            binding?.nextBtt?.nextFocusUpId = if (hasRepos) R.id.repo_recycler_view else View.NO_ID
+            binding?.prevBtt?.nextFocusUpId = if (hasRepos) R.id.repo_recycler_view else View.NO_ID
 
             if (hasRepos) {
                 binding?.repoRecyclerView?.adapter = RepoAdapter(true, {}, {
@@ -80,6 +82,8 @@ class SetupFragmentExtensions : BaseFragment<FragmentSetupExtensionsBinding>(
             binding.apply {
                 if (!isSetup) {
                     nextBtt.setText(R.string.setup_done)
+                    nextBtt.nextFocusLeftId = View.NO_ID
+                    repoRecyclerView.nextFocusLeftId = View.NO_ID
                 }
                 prevBtt.isVisible = isSetup
 
@@ -94,8 +98,13 @@ class SetupFragmentExtensions : BaseFragment<FragmentSetupExtensionsBinding>(
                         } else {
                             findNavController().navigate(R.id.action_navigation_setup_extensions_to_navigation_setup_media)
                         }
-                    else
-                        findNavController().navigate(R.id.navigation_home)
+                    else {
+                        val navOptions = androidx.navigation.NavOptions.Builder()
+                            .setPopUpTo(R.id.navigation_home, true)
+                            .setLaunchSingleTop(true)
+                            .build()
+                        findNavController().navigate(R.id.navigation_home, null, navOptions)
+                    }
                 }
 
                 prevBtt.setOnClickListener {
@@ -103,6 +112,8 @@ class SetupFragmentExtensions : BaseFragment<FragmentSetupExtensionsBinding>(
                         findNavController().navigate(R.id.navigation_setup_language)
                     }
                 }
+
+                nextBtt.post { nextBtt.requestFocus() }
             }
         }
     }

@@ -301,4 +301,50 @@ class TvOttNavigationAndLayoutTest {
             commonActivityContent.contains("FocusFinder.getInstance().findNextFocus")
         )
     }
+
+    // =========================================================================
+    // 8. Setup Wizard, Result Root, Search History & TV Player D-Pad Guards
+    // =========================================================================
+
+    @Test
+    fun setup_and_result_roots_do_not_trap_dpad_focus() {
+        val setupLayouts = listOf(
+            "fragment_setup_language.xml",
+            "fragment_setup_extensions.xml",
+            "fragment_setup_provider_languages.xml",
+            "fragment_setup_media.xml",
+            "fragment_setup_layout.xml",
+        )
+        for (layoutName in setupLayouts) {
+            val content = findResFile("layout", layoutName).readText()
+            val rootHeader = content.lines().take(12).joinToString("\n")
+            assertFalse(
+                "$layoutName root must not be focusable (traps D-pad focus)",
+                rootHeader.contains("""android:focusable="true"""")
+            )
+            assertTrue(
+                "$layoutName must wire nextFocusUp on bottom buttons",
+                content.contains("""android:nextFocusUp=""")
+            )
+        }
+
+        val langXml = findResFile("layout", "fragment_setup_language.xml").readText()
+        val skipBlock = langXml.substringAfter("""android:id="@+id/skip_btt"""").substringBefore("</LinearLayout>")
+        assertFalse(
+            "fragment_setup_language.xml must not default-focus skip_btt",
+            skipBlock.contains("<requestFocus")
+        )
+
+        val resultHeader = findResFile("layout", "fragment_result.xml").readText().lines().take(12).joinToString("\n")
+        assertFalse(
+            "fragment_result.xml root must not be focusable (traps D-pad focus)",
+            resultHeader.contains("""android:focusable="true"""")
+        )
+
+        val searchFooterXml = findResFile("layout", "search_history_footer.xml").readText()
+        assertTrue(
+            "search_history_footer.xml must contain DOWN focus inside history list",
+            searchFooterXml.contains("""android:nextFocusDown="@id/search_clear_call_history"""")
+        )
+    }
 }

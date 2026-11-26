@@ -27,7 +27,7 @@
         <com.google.android.material.navigationrail.NavigationRailView
             android:id="@+id/nav_rail_view"
             android:layout_width="wrap_content"
-            android:layout_height="match_parent"
+            android:layout_height="0dp"
             android:background="?attr/primaryGrayBackground"
             android:descendantFocusability="afterDescendants"
             android:maxWidth="@dimen/nav_rail_view_width"
@@ -45,17 +45,23 @@
             app:itemMinHeight="0dp"
             app:itemPaddingBottom="0dp"
             app:itemPaddingTop="0dp"
-            app:itemSpacing="12dp"
+            app:itemSpacing="6dp"
             app:itemTextColor="@color/item_select_color_tv"
             app:labelVisibilityMode="unlabeled"
+            app:layout_constraintBottom_toTopOf="@+id/nav_footer_root"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             app:menu="@menu/bottom_nav_menu"
-            app:menuGravity="center">
+            app:menuGravity="center" />
 
-            <include layout="@layout/rail_footer" />
-
-        </com.google.android.material.navigationrail.NavigationRailView>
+        <include
+            android:id="@+id/nav_footer_root"
+            layout="@layout/rail_footer"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="@id/nav_rail_view"
+            app:layout_constraintStart_toStartOf="@id/nav_rail_view" />
 
         <com.lagradost.cloudstream3.ui.widget.LiquidGlassNavBar
             android:id="@+id/liquid_glass_dock"

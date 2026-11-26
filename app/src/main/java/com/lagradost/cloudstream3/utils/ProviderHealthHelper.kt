@@ -182,7 +182,7 @@ object ProviderHealthHelper {
         GhostScanner.recordSearchLatency(apiName, latencyMs, success)
     }
 
-    private val activeProbes = ConcurrentHashMap.newKeySet<String>()
+    private val activeProbes = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val lastProbeTime = ConcurrentHashMap<String, Long>()
 
     /**

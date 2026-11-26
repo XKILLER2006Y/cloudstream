@@ -97,11 +97,11 @@ class Milestone4AccessibilityTest {
         assertFalse("activity_main_tv.xml must not use physical constraintLeft",
             mainTvXml.contains("""app:layout_constraintLeft_toLeftOf="parent""""))
 
-        val compactSearchXml = getResourceFile("src/main/res/layout/search_result_compact.xml").readText()
-        assertFalse("search_result_compact.xml must not hardcode ltr direction",
-            compactSearchXml.contains("""android:layoutDirection="ltr""""))
-        assertFalse("search_result_compact.xml must not use physical left gravity",
-            compactSearchXml.contains("""android:layout_gravity="left""""))
+        val gridSearchXml = getResourceFile("src/main/res/layout/search_result_grid.xml").readText()
+        assertFalse("search_result_grid.xml must not hardcode ltr direction",
+            gridSearchXml.contains("""android:layoutDirection="ltr""""))
+        assertFalse("search_result_grid.xml must not use physical left gravity",
+            gridSearchXml.contains("""android:layout_gravity="left""""))
 
         val accountSelectXml = getResourceFile("src/main/res/layout/activity_account_select.xml").readText()
         assertFalse("activity_account_select.xml must not use paddingLeft",

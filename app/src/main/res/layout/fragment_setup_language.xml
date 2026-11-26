@@ -5,8 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?attr/primaryBlackBackground"
-    android:clickable="true"
-    android:focusable="true"
+    android:descendantFocusability="afterDescendants"
     android:orientation="vertical">
 
     <LinearLayout
@@ -34,8 +33,11 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:nextFocusLeft="@id/next_btt"
-        android:nextFocusRight="@id/skip_btt"
+        android:drawSelectorOnTop="true"
+        android:listSelector="@drawable/outline_drawable"
+        android:nextFocusDown="@id/next_btt"
+        android:nextFocusLeft="@id/skip_btt"
+        android:nextFocusRight="@id/next_btt"
         android:paddingTop="10dp"
         android:requiresFadingEdge="vertical"
         tools:listitem="@layout/sort_bottom_single_choice" />
@@ -54,7 +56,13 @@
             style="@style/WhiteButton"
             android:layout_width="wrap_content"
             android:layout_gravity="center_vertical|end"
-            android:text="@string/next" />
+            android:nextFocusLeft="@id/listview1"
+            android:nextFocusRight="@id/skip_btt"
+            android:nextFocusUp="@id/listview1"
+            android:text="@string/next">
+
+            <requestFocus />
+        </com.google.android.material.button.MaterialButton>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/skip_btt"
@@ -62,10 +70,10 @@
             android:layout_width="wrap_content"
             android:layout_gravity="center_vertical|end"
             android:layout_marginStart="8dp"
-            android:text="@string/skip_setup">
-
-            <requestFocus />
-        </com.google.android.material.button.MaterialButton>
+            android:nextFocusLeft="@id/next_btt"
+            android:nextFocusRight="@id/skip_btt"
+            android:nextFocusUp="@id/listview1"
+            android:text="@string/skip_setup" />
     </LinearLayout>
 
 </LinearLayout>

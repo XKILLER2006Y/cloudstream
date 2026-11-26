@@ -58,7 +58,10 @@ class SetupFragmentLanguage : BaseFragment<FragmentSetupLanguageBinding>(
                 arrayAdapter.addAll(appLanguages.map { it.nameNextToFlagEmoji() })
                 listview1.adapter = arrayAdapter
                 listview1.choiceMode = AbsListView.CHOICE_MODE_SINGLE
-                if (currentIndex >= 0) listview1.setItemChecked(currentIndex, true)
+                if (currentIndex >= 0) {
+                    listview1.setItemChecked(currentIndex, true)
+                    listview1.setSelection(currentIndex)
+                }
 
                 listview1.setOnItemClickListener { _, _, selectedLangIndex, _ ->
                     val langTagIETF = tags[selectedLangIndex]
@@ -85,8 +88,14 @@ class SetupFragmentLanguage : BaseFragment<FragmentSetupLanguageBinding>(
 
                 skipBtt.setOnClickListener {
                     setKey(HAS_DONE_SETUP_KEY, true)
-                    findNavController().navigate(R.id.navigation_home)
+                    val navOptions = androidx.navigation.NavOptions.Builder()
+                        .setPopUpTo(R.id.navigation_home, true)
+                        .setLaunchSingleTop(true)
+                        .build()
+                    findNavController().navigate(R.id.navigation_home, null, navOptions)
                 }
+
+                nextBtt.post { nextBtt.requestFocus() }
             }
         }
     }

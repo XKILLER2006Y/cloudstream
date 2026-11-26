@@ -238,6 +238,7 @@ class Milestone2AdversarialTest {
                 "nav_rail_view",
                 "nav_view",
                 "navigation_downloads",
+                "navigation_library",
                 "download_stream_button_tv" // present in TV include or parent
             )
 

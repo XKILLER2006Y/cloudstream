@@ -27,36 +27,36 @@ object Colors {
 
     internal val whiteChip
         @Composable @ReadOnlyComposable get() = SelectableChipColors(
-            containerColor = Color(0x331E293B),
-            labelColor = Color(0xE6FFFFFF),
-            leadingIconColor = Color(0xE6FFFFFF),
-            trailingIconColor = Color(0xE6FFFFFF),
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            labelColor = MaterialTheme.colorScheme.onBackground,
+            leadingIconColor = MaterialTheme.colorScheme.onBackground,
+            trailingIconColor = MaterialTheme.colorScheme.onBackground,
 
-            disabledContainerColor = Color(0x1A1E293B),
-            disabledSelectedContainerColor = Color(0x1A1E293B),
-            disabledLabelColor = Color(0x80FFFFFF),
-            disabledLeadingIconColor = Color(0x80FFFFFF),
-            disabledTrailingIconColor = Color(0x80FFFFFF),
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            disabledSelectedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            disabledLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
 
-            selectedContainerColor = Color(0x592563EB),
+            selectedContainerColor = Color(0xFF2563EB).copy(alpha = 0.85f),
             selectedLabelColor = Color.White,
-            selectedLeadingIconColor = Color(0xFF60A5FA),
-            selectedTrailingIconColor = Color(0xFF60A5FA),
+            selectedLeadingIconColor = Color.White,
+            selectedTrailingIconColor = Color.White,
         )
     internal val whiteChipFocused
         @Composable @ReadOnlyComposable get() = SelectableChipColors(
-            containerColor = Color(0x4D3B82F6),
+            containerColor = Color(0xFF3B82F6).copy(alpha = 0.85f),
             labelColor = Color.White,
             leadingIconColor = Color.White,
             trailingIconColor = Color.White,
 
-            disabledContainerColor = Color(0x1A1E293B),
-            disabledSelectedContainerColor = Color(0x1A1E293B),
-            disabledLabelColor = Color(0x80FFFFFF),
-            disabledLeadingIconColor = Color(0x80FFFFFF),
-            disabledTrailingIconColor = Color(0x80FFFFFF),
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            disabledSelectedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            disabledLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
 
-            selectedContainerColor = Color(0x802563EB),
+            selectedContainerColor = Color(0xFF2563EB),
             selectedLabelColor = Color.White,
             selectedLeadingIconColor = Color.White,
             selectedTrailingIconColor = Color.White,

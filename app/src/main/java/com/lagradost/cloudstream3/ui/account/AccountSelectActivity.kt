@@ -218,8 +218,7 @@ class AccountSelectActivity : FragmentActivity(), BiometricCallback {
         val target = Intent(this, MainActivity::class.java)
         if (sourceIntent != null) {
             target.action = sourceIntent.action
-            target.data = sourceIntent.data
-            target.type = sourceIntent.type
+            target.setDataAndType(sourceIntent.data, sourceIntent.type)
             sourceIntent.extras?.let { extras ->
                 target.putExtras(extras)
             }

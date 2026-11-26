@@ -83,7 +83,8 @@ private const val SUBTITLE_DELAY_BUNDLE_KEY = "subtitle_delay"
 open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     BindingCreator.Bind(FragmentPlayerBinding::bind)
 ) {
-    override fun pickLayout(): Int = R.layout.fragment_player
+    override fun pickLayout(): Int =
+        if (isLayout(TV or EMULATOR)) R.layout.fragment_player_tv else R.layout.fragment_player
     protected open var lockRotation = true
     protected var playerBinding: PlayerCustomLayoutBinding? = null
 
@@ -152,6 +153,8 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
      * when pressing back.
      *
      * Note that we move the call to autoHide after field assignment with prevField to avoid inf recursion. */
+    private var metadataShowRunnable: Runnable? = null
+
     protected var selectSourceDialog: Dialog? = null
         set(value) {
             val prevField = field
@@ -207,7 +210,12 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         val metadataScrim = playerBinding?.playerMetadataScrim ?: return
         val ctx = metadataScrim.context ?: return
 
-        if (!ctx.shouldShowPlayerMetadata()) {
+        metadataShowRunnable?.let { metadataScrim.removeCallbacks(it) }
+        metadataShowRunnable = null
+
+        val inPip = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
+            activity?.isInPictureInPictureMode == true
+        if (inPip || !ctx.shouldShowPlayerMetadata()) {
             metadataScrim.isVisible = false
             metadataVisibilityToken++
             return
@@ -223,15 +231,18 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         val token = ++metadataVisibilityToken
 
         if (isPaused) {
-            metadataScrim.postDelayed({
+            val runnable = Runnable {
                 /** Make sure the user has not interacted with anything */
-                if (token != metadataVisibilityToken) return@postDelayed
+                if (token != metadataVisibilityToken) return@Runnable
                 /** If already visible, then do not rerun the animation */
-                if (metadataScrim.isVisible) return@postDelayed
+                if (metadataScrim.isVisible) return@Runnable
                 /** Failsafe, as this should only be shown when paused */
-                if (currentPlayerStatus != CSPlayerLoading.IsPaused) return@postDelayed
+                if (currentPlayerStatus != CSPlayerLoading.IsPaused) return@Runnable
                 /** We do not want to show the logo in the background when the user is within another screen */
-                if (isDialogOpen()) return@postDelayed
+                if (isDialogOpen()) return@Runnable
+                val pipNow = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
+                    activity?.isInPictureInPictureMode == true
+                if (pipNow) return@Runnable
 
                 metadataScrim.alpha = 0f
                 metadataScrim.isVisible = true
@@ -241,7 +252,9 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                     .setInterpolator(DecelerateInterpolator())
                     .start()
                 hidePlayerUI()
-            }, 8000L)
+            }
+            metadataShowRunnable = runnable
+            metadataScrim.postDelayed(runnable, 8000L)
         } else {
             if (metadataScrim.isVisible) {
                 metadataScrim.animate()
@@ -259,7 +272,19 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
 
     override fun onDestroyView() {
         playerHostView?.exitFullscreen()
+        metadataShowRunnable?.let { playerBinding?.playerMetadataScrim?.removeCallbacks(it) }
+        metadataShowRunnable = null
         playerBinding?.playerHolder?.removeCallbacks(updateUIVisibilityRunnable)
+        selectSourceDialog?.dismissSafe()
+        selectSourceDialog = null
+        selectTrackDialog?.dismissSafe()
+        selectTrackDialog = null
+        selectSpeedDialog?.dismissSafe()
+        selectSpeedDialog = null
+        selectSubtitlesDialog?.dismissSafe()
+        selectSubtitlesDialog = null
+        selectCompressorDialog?.dismissSafe()
+        selectCompressorDialog = null
         AutoFrameRateHelper.resetFrameRate(activity)
         playerHostView?.releaseOverlayLayoutListener()
         playerBinding = null
@@ -1345,7 +1370,9 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             }
 
             KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_NUMPAD_7, KeyEvent.KEYCODE_7 -> {
-                toggleLock()
+                if (!isLayout(TV)) {
+                    toggleLock()
+                }
             }
 
             KeyEvent.KEYCODE_H -> {

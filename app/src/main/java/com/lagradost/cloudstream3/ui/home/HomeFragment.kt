@@ -1167,6 +1167,9 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             // Case 2: Focus is on plugin selector or nearby buttons -> Move to home navigation
             currentFocus.id == R.id.home_change_api ||
             currentFocus.id == R.id.home_preview_reload_provider ||
+            currentFocus.id == R.id.home_preview_settings_button ||
+            currentFocus.id == R.id.home_random_button_tv ||
+            currentFocus.id == R.id.home_switch_account ||
             currentFocus.id == R.id.home_preview_search_button -> {
                 activity?.findViewById<View>(R.id.navigation_home)?.requestFocus()
             }
