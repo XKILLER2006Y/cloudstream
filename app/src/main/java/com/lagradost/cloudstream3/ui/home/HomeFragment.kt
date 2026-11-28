@@ -978,6 +978,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 homePreviewReloadProvider.isGone = (apiName == noneApi.name)
                 homePreviewSearchButton.isGone = (apiName == noneApi.name)
             }
+            updateTvRailFocus()
         }
 
         observe(homeViewModel.page) { data ->
@@ -1126,10 +1127,11 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
     private fun updateTvRailFocus() {
         if (!isLayout(TV or EMULATOR)) return
-        // Leave nextFocusRightId unset so pressing RIGHT from the nav rail naturally moves
-        // into the adjacent Hero Banner or content row instead of bouncing to the top-right pill.
         val rail = activity?.findViewById<View>(R.id.nav_rail_view) ?: return
-        rail.nextFocusRightId = View.NO_ID
+        val isEmptyHomepage = currentApiName.isNullOrBlank() || currentApiName == noneApi.name
+        // When homepage is empty (None), allow pressing RIGHT from Home rail item straight to the provider button.
+        // Once a real provider is active, leave nextFocusRightId unset so RIGHT enters Hero/content directly.
+        rail.nextFocusRightId = if (isEmptyHomepage) R.id.home_change_api else View.NO_ID
         for (focusView in arrayOf(
             R.id.navigation_downloads,
             R.id.navigation_home,
@@ -1137,7 +1139,8 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             R.id.navigation_library,
             R.id.navigation_settings,
         )) {
-            rail.findViewById<View>(focusView)?.nextFocusRightId = View.NO_ID
+            rail.findViewById<View>(focusView)?.nextFocusRightId =
+                if (isEmptyHomepage && focusView == R.id.navigation_home) R.id.home_change_api else View.NO_ID
         }
     }
 

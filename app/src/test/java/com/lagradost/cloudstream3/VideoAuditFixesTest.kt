@@ -519,5 +519,12 @@ class VideoAuditFixesTest {
         val homeFragmentSrc = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/ui/home/HomeFragment.kt").readText()
         assertFalse("HomeFragment updateTvRailFocus must not trap rail RIGHT to home_change_api", homeFragmentSrc.contains("val target =\n            if (holder != null"))
         assertTrue("HomeFragment provider probe must refresh badges in place without snapping cursor", homeFragmentSrc.contains("refreshBadgesInPlace()"))
+
+        val headerAdapterSrc = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/ui/home/HomeParentItemAdapterPreview.kt").readText()
+        assertFalse("HomeParentItemAdapterPreview must not point hero nextFocusDownId to home_master_recycler", headerAdapterSrc.contains("else -> R.id.home_master_recycler"))
+        assertTrue("HomeParentItemAdapterPreview must route hero nextFocusDownId to home_child_recyclerview", headerAdapterSrc.contains("else -> R.id.home_child_recyclerview"))
+
+        val headTvXml = resolveProjectFile("app/src/main/res/layout/fragment_home_head_tv.xml").readText()
+        assertTrue("home_preview_info_btt must block descendant focus stealing", headTvXml.contains("android:descendantFocusability=\"blocksDescendants\""))
     }
 }

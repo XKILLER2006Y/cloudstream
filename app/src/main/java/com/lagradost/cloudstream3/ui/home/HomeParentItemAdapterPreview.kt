@@ -777,7 +777,7 @@ class HomeParentItemAdapterPreview(
             val nextDownId = when {
                 resumeHolder.isVisible -> R.id.home_watch_child_recyclerview
                 bookmarkHolder.isVisible -> R.id.home_bookmarked_child_recyclerview
-                else -> R.id.home_master_recycler
+                else -> R.id.home_child_recyclerview
             }
             tvBinding.homePreviewInfoBtt.nextFocusDownId = nextDownId
         }

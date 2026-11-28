@@ -40,6 +40,7 @@
                 android:layout_marginEnd="10dp"
 
                 android:backgroundTint="@color/transparent"
+                android:descendantFocusability="blocksDescendants"
                 android:focusable="true"
                 android:foreground="@drawable/outline_drawable"
                 android:nextFocusLeft="@id/home_preview_hidden_prev_focus"
