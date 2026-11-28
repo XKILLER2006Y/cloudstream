@@ -206,6 +206,9 @@ object BackupUtils {
             }
         }
 
+        // Invalidate in-memory DataStore & delegate caches so recreated activities read restored values
+        DataStore.invalidateKeyCache()
+
         // Make sure the library is fresh
         for (api in AccountManager.syncApis) {
             api.requireLibraryRefresh = true

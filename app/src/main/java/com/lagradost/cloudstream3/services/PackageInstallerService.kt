@@ -59,9 +59,14 @@ class PackageInstallerService : Service() {
             UPDATE_CHANNEL_NAME,
             UPDATE_CHANNEL_DESCRIPTION
         )
-        if (SDK_INT >= 29)
-        startForeground(UPDATE_NOTIFICATION_ID, baseNotification.build(), FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        else startForeground(UPDATE_NOTIFICATION_ID, baseNotification.build())
+        try {
+            if (SDK_INT >= 29)
+                startForeground(UPDATE_NOTIFICATION_ID, baseNotification.build(), FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            else startForeground(UPDATE_NOTIFICATION_ID, baseNotification.build())
+        } catch (e: Exception) {
+            logError(e)
+            stopSelf()
+        }
     }
 
     private val updateLock = Mutex()
@@ -100,6 +105,7 @@ class PackageInstallerService : Service() {
                 var installSucceeded = false
                 body.use { responseBody ->
                     responseBody.byteStream().use { inputStream ->
+                        installer?.unregisterInstallActionReceiver()
                         installer = ApkInstaller(this)
                         val totalSize = responseBody.contentLength()
                         var currentSize = 0L
@@ -129,6 +135,8 @@ class PackageInstallerService : Service() {
                 }
                 return installSucceeded
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logError(e)
             updateNotificationProgress(0f, ApkInstaller.InstallProgressStatus.Failed)

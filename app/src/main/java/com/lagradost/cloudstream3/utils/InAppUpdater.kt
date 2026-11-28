@@ -105,7 +105,10 @@ object InAppUpdater {
         val url = "https://api.github.com/repos/$GITHUB_USER_NAME/$GITHUB_REPO/releases"
         val headers = mapOf("Accept" to "application/vnd.github.v3+json")
         val req = app.get(url, headers = headers)
-        if (!req.isSuccessful) return Update(false, null, null, null, null)
+        if (!req.isSuccessful) {
+            req.okhttpResponse.close()
+            return Update(false, null, null, null, null)
+        }
         val response = tryParseJson<Array<GithubRelease>>(req.text)?.toList()
             ?: return Update(false, null, null, null, null)
 
@@ -170,7 +173,10 @@ object InAppUpdater {
         val releaseUrl = "https://api.github.com/repos/$GITHUB_USER_NAME/$GITHUB_REPO/releases"
         val headers = mapOf("Accept" to "application/vnd.github.v3+json")
         val req = app.get(releaseUrl, headers = headers)
-        if (!req.isSuccessful) return Update(false, null, null, null, null)
+        if (!req.isSuccessful) {
+            req.okhttpResponse.close()
+            return Update(false, null, null, null, null)
+        }
         val response = tryParseJson<Array<GithubRelease>>(req.text)?.toList()
             ?: return Update(false, null, null, null, null)
 
@@ -187,7 +193,10 @@ object InAppUpdater {
         }
 
         val tagReq = app.get(tagUrl, headers = headers)
-        if (!tagReq.isSuccessful) return Update(false, null, null, null, null)
+        if (!tagReq.isSuccessful) {
+            tagReq.okhttpResponse.close()
+            return Update(false, null, null, null, null)
+        }
         val tagResponse = tryParseJson<GithubTag>(tagReq.text)
             ?: return Update(false, null, null, null, null)
         val updateCommitHash = tagResponse.githubObject.sha.trim().take(7)
@@ -204,7 +213,10 @@ object InAppUpdater {
 
     private val updateLock = Mutex()
 
-    private suspend fun Activity.downloadUpdate(url: String): Boolean {
+    private suspend fun Activity.downloadUpdate(
+        url: String,
+        expectedPackageName: String = packageName
+    ): Boolean {
         var downloadedFile: File? = null
         try {
             Log.d(LOG_TAG, "Downloading update: $url")
@@ -235,9 +247,9 @@ object InAppUpdater {
                 }
 
                 val archiveInfo = packageManager.getPackageArchiveInfo(targetFile.absolutePath, 0)
-                if (archiveInfo == null || archiveInfo.packageName != packageName) {
+                if (archiveInfo == null || archiveInfo.packageName != expectedPackageName) {
                     targetFile.delete()
-                    Log.e(LOG_TAG, "Downloaded update verification failed: package mismatch or invalid APK (${archiveInfo?.packageName} vs $packageName)")
+                    Log.e(LOG_TAG, "Downloaded update verification failed: package mismatch or invalid APK (${archiveInfo?.packageName} vs $expectedPackageName)")
                     return false
                 }
 
@@ -367,6 +379,8 @@ object InAppUpdater {
                         val currentInstaller = settingsManager.getInt(
                             getString(R.string.apk_installer_key), 1
                         )
+                        val expectedPackageName =
+                            if (installPrerelease) PRERELEASE_PACKAGE_NAME else packageName
 
                         when (currentInstaller) {
                             // New method
@@ -374,14 +388,27 @@ object InAppUpdater {
                                 val intent = PackageInstallerService.Companion.getIntent(
                                     this@runAutoUpdate, update.updateURL
                                 )
-                                ContextCompat.startForegroundService(
-                                    this@runAutoUpdate, intent
-                                )
+                                try {
+                                    ContextCompat.startForegroundService(
+                                        this@runAutoUpdate, intent
+                                    )
+                                } catch (e: Exception) {
+                                    logError(e)
+                                    ioSafe {
+                                        if (!downloadUpdate(update.updateURL, expectedPackageName)) {
+                                            runOnUiThread {
+                                                showToast(
+                                                    R.string.download_failed, Toast.LENGTH_LONG
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             // Legacy
                             1 -> {
                                 ioSafe {
-                                    if (!downloadUpdate(update.updateURL)) {
+                                    if (!downloadUpdate(update.updateURL, expectedPackageName)) {
                                         runOnUiThread {
                                             showToast(
                                                 R.string.download_failed, Toast.LENGTH_LONG

@@ -99,9 +99,9 @@ object UIHelper {
             Manifest.permission.WRITE_EXTERNAL_STORAGE
         )
                 == PackageManager.PERMISSION_GRANTED
-                // Since Android 13, we can't request external storage permission,
-                // so don't check it.
-                || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+                // Since Android 10 (API 29) MediaStore/SAF handles backups and downloads without
+                // WRITE_EXTERNAL_STORAGE, and Android 11-12 auto-deny runtime storage requests.
+                || Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
     }
 
     fun populateChips(
@@ -137,12 +137,12 @@ object UIHelper {
     }
 
     fun Activity.requestRW() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return
         ActivityCompat.requestPermissions(
             this,
             arrayOf(
                 Manifest.permission.WRITE_EXTERNAL_STORAGE,
                 Manifest.permission.READ_EXTERNAL_STORAGE,
-                Manifest.permission.MANAGE_EXTERNAL_STORAGE
             ),
             1337
         )

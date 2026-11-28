@@ -76,14 +76,18 @@ class UserPreferenceDelegate<T : Any>(
     private var cache: T? = null
     @Volatile
     private var cachedAccount: String? = null
+    @Volatile
+    private var cachedGen: Long = -1L
     private val realKey get() = "${DataStoreHelper.currentAccount}/$key"
 
     operator fun getValue(self: Any?, property: KProperty<*>): T = synchronized(lock) {
         val currentAccount = DataStoreHelper.currentAccount
-        if (cachedAccount != currentAccount || cache == null) {
+        val gen = DataStore.cacheGeneration.get()
+        if (cachedAccount != currentAccount || cache == null || cachedGen != gen) {
             val loaded = getKeyClass(realKey, klass.java)
             cache = loaded
             cachedAccount = currentAccount
+            cachedGen = gen
         }
         return cache ?: default
     }
@@ -95,6 +99,7 @@ class UserPreferenceDelegate<T : Any>(
     ) = synchronized(lock) {
         cache = t
         cachedAccount = DataStoreHelper.currentAccount
+        cachedGen = DataStore.cacheGeneration.get()
         if (t == null) {
             removeKey(realKey)
         } else {
@@ -934,6 +939,7 @@ object DataStoreHelper {
     private val hiddenMediaLock = Any()
     private var hiddenMediaCacheAccount: String? = null
     private var hiddenMediaCache: MutableSet<Int>? = null
+    private var hiddenMediaCacheGen: Long = -1L
 
     fun hasAnyHiddenMedia(): Boolean {
         return synchronized(hiddenMediaLock) {
@@ -943,8 +949,9 @@ object DataStoreHelper {
 
     private fun getHiddenMediaCacheLocked(): MutableSet<Int> {
         val acct = currentAccount
+        val gen = DataStore.cacheGeneration.get()
         val existing = hiddenMediaCache
-        if (existing != null && hiddenMediaCacheAccount == acct) {
+        if (existing != null && hiddenMediaCacheAccount == acct && hiddenMediaCacheGen == gen) {
             return existing
         }
         val loaded = (getKeys("$acct/$HIDDEN_MEDIA_FOLDER/") ?: getKeys("$HIDDEN_MEDIA_FOLDER/"))
@@ -952,6 +959,7 @@ object DataStoreHelper {
             ?.toMutableSet() ?: mutableSetOf()
         hiddenMediaCache = loaded
         hiddenMediaCacheAccount = acct
+        hiddenMediaCacheGen = gen
         return loaded
     }
 

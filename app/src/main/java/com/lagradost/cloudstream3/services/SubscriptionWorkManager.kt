@@ -126,117 +126,128 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
                     initialProgressNotification,
                     FOREGROUND_SERVICE_TYPE_DATA_SYNC
                 ) else ForegroundInfo(SUBSCRIPTION_NOTIFICATION_ID, initialProgressNotification)
+            var isForegroundActive = false
             try {
                 setForeground(foregroundInfo)
+                isForegroundActive = true
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logError(e)
             }
 
-            val subscriptions = getAllSubscriptions()
+            try {
+                val subscriptions = getAllSubscriptions()
 
-            if (subscriptions.isEmpty()) {
-                return Result.success()
-            }
+                if (subscriptions.isEmpty()) {
+                    return Result.success()
+                }
 
-            val max = subscriptions.size
-            val progress = AtomicInteger(0)
+                val max = subscriptions.size
+                val progress = AtomicInteger(0)
 
-            updateProgress(max, progress.get(), true)
+                if (isForegroundActive) {
+                    updateProgress(max, progress.get(), true)
+                }
 
-            // We need all plugins loaded.
-            PluginManager.___DO_NOT_CALL_FROM_A_PLUGIN_loadAllOnlinePlugins(context)
-            PluginManager.___DO_NOT_CALL_FROM_A_PLUGIN_loadAllLocalPlugins(context, false)
+                // We need all plugins loaded.
+                PluginManager.___DO_NOT_CALL_FROM_A_PLUGIN_loadAllOnlinePlugins(context)
+                PluginManager.___DO_NOT_CALL_FROM_A_PLUGIN_loadAllLocalPlugins(context, false)
 
-            val semaphore = Semaphore(3)
-            subscriptions.amap { savedData ->
-                semaphore.withPermit {
-                    try {
-                        val id = savedData.id ?: return@withPermit null
-                        val api = getApiFromNameNull(savedData.apiName) ?: return@withPermit null
+                val semaphore = Semaphore(3)
+                subscriptions.amap { savedData ->
+                    semaphore.withPermit {
+                        try {
+                            val id = savedData.id ?: return@withPermit null
+                            val api = getApiFromNameNull(savedData.apiName) ?: return@withPermit null
 
-                        // Reasonable timeout to prevent having this worker run forever.
-                        val response = withTimeoutOrNull(60_000) {
-                            api.load(savedData.url) as? EpisodeResponse
-                        } ?: return@withPermit null
+                            // Reasonable timeout to prevent having this worker run forever.
+                            val response = withTimeoutOrNull(60_000) {
+                                api.load(savedData.url) as? EpisodeResponse
+                            } ?: return@withPermit null
 
-                        val dubPreference =
-                            getDub(id) ?: if (
-                                context.getApiDubstatusSettings().contains(DubStatus.Dubbed)
-                            ) {
-                                DubStatus.Dubbed
-                            } else {
-                                DubStatus.Subbed
-                            }
-
-                        val latestEpisodes = response.getLatestEpisodes()
-                        val latestPreferredEpisode = latestEpisodes[dubPreference]
-
-                        val (shouldUpdate, latestEpisode) = if (latestPreferredEpisode != null) {
-                            val latestSeenEpisode =
-                                savedData.lastSeenEpisodeCount[dubPreference] ?: Int.MIN_VALUE
-                            val shouldUpdate = latestPreferredEpisode > latestSeenEpisode
-                            shouldUpdate to latestPreferredEpisode
-                        } else {
-                            val latestEpisode = latestEpisodes[DubStatus.None] ?: Int.MIN_VALUE
-                            val latestSeenEpisode =
-                                savedData.lastSeenEpisodeCount[DubStatus.None] ?: Int.MIN_VALUE
-                            val shouldUpdate = latestEpisode > latestSeenEpisode
-                            shouldUpdate to latestEpisode
-                        }
-
-                        DataStoreHelper.updateSubscribedData(
-                            id,
-                            savedData,
-                            response
-                        )
-
-                        if (shouldUpdate) {
-                            val updateHeader = savedData.name
-                            val updateDescription = txt(
-                                R.string.subscription_episode_released,
-                                latestEpisode,
-                                savedData.name
-                            ).asString(context)
-
-                            val intent = Intent(context, MainActivity::class.java).apply {
-                                data = savedData.url.toUri()
-                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                            }.putExtra(MainActivity.API_NAME_EXTRA_KEY, api.name)
-
-                            val pendingIntent =
-                                PendingIntentCompat.getActivity(context, 0, intent, 0, false)
-
-                            val poster = ioWork {
-                                savedData.posterUrl?.let { url ->
-                                    context.getImageBitmapFromUrl(
-                                        url,
-                                        savedData.posterHeaders
-                                    )
+                            val dubPreference =
+                                getDub(id) ?: if (
+                                    context.getApiDubstatusSettings().contains(DubStatus.Dubbed)
+                                ) {
+                                    DubStatus.Dubbed
+                                } else {
+                                    DubStatus.Subbed
                                 }
+
+                            val latestEpisodes = response.getLatestEpisodes()
+                            val latestPreferredEpisode = latestEpisodes[dubPreference]
+
+                            val (shouldUpdate, latestEpisode) = if (latestPreferredEpisode != null) {
+                                val latestSeenEpisode =
+                                    savedData.lastSeenEpisodeCount[dubPreference] ?: Int.MIN_VALUE
+                                val shouldUpdate = latestPreferredEpisode > latestSeenEpisode
+                                shouldUpdate to latestPreferredEpisode
+                            } else {
+                                val latestEpisode = latestEpisodes[DubStatus.None] ?: Int.MIN_VALUE
+                                val latestSeenEpisode =
+                                    savedData.lastSeenEpisodeCount[DubStatus.None] ?: Int.MIN_VALUE
+                                val shouldUpdate = latestEpisode > latestSeenEpisode
+                                shouldUpdate to latestEpisode
                             }
 
-                            val updateNotification = buildUpdateNotification(
-                                updateHeader,
-                                updateDescription,
-                                pendingIntent,
-                                poster
+                            DataStoreHelper.updateSubscribedData(
+                                id,
+                                savedData,
+                                response
                             )
 
-                            notificationManager.notify(id, updateNotification)
-                        }
+                            if (shouldUpdate) {
+                                val updateHeader = savedData.name
+                                val updateDescription = txt(
+                                    R.string.subscription_episode_released,
+                                    latestEpisode,
+                                    savedData.name
+                                ).asString(context)
 
-                        updateProgress(max, progress.incrementAndGet(), false)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (t: Throwable) {
-                        logError(t)
+                                val intent = Intent(context, MainActivity::class.java).apply {
+                                    data = savedData.url.toUri()
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                }.putExtra(MainActivity.API_NAME_EXTRA_KEY, api.name)
+
+                                val pendingIntent =
+                                    PendingIntentCompat.getActivity(context, 0, intent, 0, false)
+
+                                val poster = ioWork {
+                                    savedData.posterUrl?.let { url ->
+                                        context.getImageBitmapFromUrl(
+                                            url,
+                                            savedData.posterHeaders
+                                        )
+                                    }
+                                }
+
+                                val updateNotification = buildUpdateNotification(
+                                    updateHeader,
+                                    updateDescription,
+                                    pendingIntent,
+                                    poster
+                                )
+
+                                notificationManager.notify(id, updateNotification)
+                            }
+
+                            val doneCount = progress.incrementAndGet()
+                            if (isForegroundActive) {
+                                updateProgress(max, doneCount, false)
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (t: Throwable) {
+                            logError(t)
+                        }
                     }
                 }
-            }
 
-            return Result.success()
+                return Result.success()
+            } finally {
+                notificationManager.cancel(SUBSCRIPTION_NOTIFICATION_ID)
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (t: Throwable) {

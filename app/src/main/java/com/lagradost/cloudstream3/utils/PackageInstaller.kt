@@ -27,9 +27,10 @@ class ApkInstaller(private val service: PackageInstallerService) {
          * Used for postponed installations
          **/
         var delayedInstaller: DelayedInstaller? = null
-        private var isReceiverRegistered = false
         private const val TAG = "ApkInstaller"
     }
+
+    private var isReceiverRegistered = false
 
     class DelayedInstaller(
         private val session: PackageInstaller.Session,

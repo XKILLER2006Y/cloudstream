@@ -59,6 +59,8 @@ class DownloadQueueService : Service() {
     private val autoPausedIds = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
     private val userPausedIds = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
     @Volatile
+    private var lastStartId: Int = -1
+    @Volatile
     private var isNetworkConnected = true
     companion object {
         const val TAG = "DownloadQueueService"
@@ -68,6 +70,8 @@ class DownloadQueueService : Service() {
         const val DOWNLOAD_QUEUE_NOTIFICATION_ID = 917194232 // Random unique
         @Volatile
         var isRunning = false
+        @Volatile
+        var isLoopActive = false
 
         fun getIntent(
             context: Context,
@@ -310,6 +314,14 @@ class DownloadQueueService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start foreground for DownloadQueueService", e)
             logError(e)
+            try {
+                if (wakeLock?.isHeld == true) wakeLock?.release()
+            } catch (_: Exception) {}
+            wakeLock = null
+            isLoopActive = false
+            isRunning = false
+            stopSelf()
+            return
         }
 
         downloadEvent += downloadEventListener
@@ -337,7 +349,7 @@ class DownloadQueueService : Service() {
                         } else {
                             true
                         }
-                        if (hasInternet && isValidated) {
+                        if (hasInternet && isValidated && (!isNetworkConnected || autoPausedIds.isNotEmpty())) {
                             Log.d(TAG, "NetworkCallback onCapabilitiesChanged: internet validated")
                             triggerAutoResume()
                         }
@@ -364,6 +376,15 @@ class DownloadQueueService : Service() {
             logError(e)
         }
 
+        ensureQueueLoopRunning()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+    @Synchronized
+    private fun ensureQueueLoopRunning() {
+        if (queueJob?.isActive == true) return
+        val context: Context = this
+        isLoopActive = true
         queueJob = ioSafe {
             // Ensure this is up to date to prevent race conditions with MainActivity launches
             setLastError(context)
@@ -445,13 +466,26 @@ class DownloadQueueService : Service() {
                 }
         }
 
-        // Stop self regardless of job outcome
+        // Stop self regardless of job outcome unless new work arrived concurrently
         queueJob?.invokeOnCompletion { throwable ->
             if (throwable != null) {
                 logError(throwable)
             }
-            safe {
-                stopSelf()
+            if (!isRunning) {
+                isLoopActive = false
+                return@invokeOnCompletion
+            }
+            val hasWork = DownloadQueueManager.queue.value.isNotEmpty() ||
+                _downloadInstances.value.isNotEmpty() ||
+                hasPendingNetworkResume()
+            if (hasWork && lastError == null) {
+                ensureQueueLoopRunning()
+            } else {
+                isLoopActive = false
+                safe {
+                    val sid = lastStartId
+                    if (sid != -1) stopSelfResult(sid) else stopSelf()
+                }
             }
         }
     }
@@ -483,11 +517,14 @@ class DownloadQueueService : Service() {
         downloadEvent -= downloadEventListener
         downloadStatusEvent -= downloadStatusEventListener
         _downloadInstances.value = emptyList()
+        isLoopActive = false
         isRunning = false
         super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
+        ensureQueueLoopRunning()
         return START_STICKY // We want the service restarted if its killed
     }
 

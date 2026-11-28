@@ -366,7 +366,7 @@ object VideoDownloadManager {
 
         override fun close() {
             // as we may need to resume hls downloads, we save the current written index
-            if (isHLS || totalBytes == null) {
+            if ((isHLS || totalBytes == null) && internalType != DownloadType.IsStopped) {
                 updateFileInfo()
             }
             if (id != null) {
@@ -520,9 +520,11 @@ object VideoDownloadManager {
             startByte: Long,
             endByte: Long?,
             buffer: ByteArray,
+            progress: LongArray,
             callback: (suspend CoroutineScope.(LazyStreamDownloadResponse) -> Unit)
         ): Long = withContext(Dispatchers.IO) {
             var currentByte: Long = startByte
+            progress[0] = currentByte
             val stopAt = endByte ?: Long.MAX_VALUE
             if (currentByte >= stopAt) return@withContext currentByte
 
@@ -541,6 +543,11 @@ object VideoDownloadManager {
                 requestBody.closeQuietly()
                 throw IOException("HTTP $code while downloading range $startByte-$endByte")
             }
+            if (startByte > 0L && request.code != 206) {
+                val code = request.code
+                requestBody.closeQuietly()
+                throw IOException("Expected HTTP 206 for Range request starting at $startByte, got HTTP $code")
+            }
             val requestStream = requestBody.byteStream()
 
             var read: Int
@@ -556,9 +563,11 @@ object VideoDownloadManager {
                     // this stops overflow
                     if (currentByte >= stopAt) {
                         callback(LazyStreamDownloadResponse(buffer, start, stopAt))
+                        progress[0] = stopAt
                         break
                     } else {
                         callback(LazyStreamDownloadResponse(buffer, start, currentByte))
+                        progress[0] = currentByte
                     }
                 }
             } finally {
@@ -566,7 +575,7 @@ object VideoDownloadManager {
                 requestBody.closeQuietly()
             }
 
-            return@withContext currentByte
+            return@withContext progress[0]
         }
 
         /** retries the resolve n times and returns true if successful */
@@ -578,11 +587,11 @@ object VideoDownloadManager {
         ): Boolean {
             var start = chuckStartByte.getOrNull(index) ?: return false
             val end = chuckStartByte.getOrNull(index + 1)
+            val progress = longArrayOf(start)
 
             for (i in 0 until retries) {
                 try {
-                    // in case
-                    start = resolve(start, end, buffer, callback)
+                    start = resolve(progress[0], end, buffer, progress, callback)
                     // no end defined, verify EOF matched expected totalLength when known
                     if (end == null) {
                         if (totalLength == null || start >= totalLength) {
@@ -597,6 +606,7 @@ object VideoDownloadManager {
                 } catch (_: IllegalStateException) {
                     return false
                 } catch (t: Throwable) {
+                    start = progress[0]
                     logError(t)
                     continue
                 }
@@ -623,56 +633,62 @@ object VideoDownloadManager {
         require(chuckSize > 1000)
 
         val headRequest = app.head(url = url, headers = headers, referer = referer)
-        var contentLength = headRequest.size
-        if (contentLength != null && contentLength <= 0) contentLength = null
+        var contentLength: Long? = null
+        val hasRangeSupport: Boolean
+        try {
+            contentLength = headRequest.size
+            if (contentLength != null && contentLength <= 0) contentLength = null
 
-        val hasRangeSupport = when (headRequest.headers["Accept-Ranges"]?.lowercase()?.trim()) {
-            // server has stated it has no support
-            "none" -> false
-            // server has stated it has support
-            "bytes" -> true
-            // if null or undefined (as bytes is the only range unit formally defined)
-            // If the get request returns partial content we support range
-            else -> {
-                headRequest.headers["Accept-Ranges"]?.let { range ->
-                    Log.v(TAG, "Unknown Accept-Ranges tag: $range")
-                }
-                // as we don't poll the body this should be fine
-                val getRequest = app.get(
-                    url,
-                    headers = headers + mapOf(
-                        // we don't want to request more than the actual file
-                        // but also more than 0 bytes
-                        "Range" to "bytes=0-${
-                            contentLength?.let { max ->
-                                minOf(maxOf(max - 1L, 3L), 1023L)
-                            } ?: 1023L
-                        }"
-                    ),
-                    referer = referer,
-                )
-                try {
-                    // if head request did not work then we can just look for the size here too
-                    // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Range
-                    if (contentLength == null) {
-                        contentLength =
-                            getRequest.headers["Content-Range"]?.trim()?.lowercase()?.let { range ->
-                                // we only support "bytes" unit
-                                if (range.startsWith("bytes")) {
-                                    // may be '*' if unknown
-                                    range.substringAfter("/").toLongOrNull()
-                                } else {
-                                    Log.v(TAG, "Unknown Content-Range unit: $range")
-                                    null
-                                }
-                            }
+            hasRangeSupport = when (headRequest.headers["Accept-Ranges"]?.lowercase()?.trim()) {
+                // server has stated it has no support
+                "none" -> false
+                // server has stated it has support
+                "bytes" -> true
+                // if null or undefined (as bytes is the only range unit formally defined)
+                // If the get request returns partial content we support range
+                else -> {
+                    headRequest.headers["Accept-Ranges"]?.let { range ->
+                        Log.v(TAG, "Unknown Accept-Ranges tag: $range")
                     }
+                    // as we don't poll the body this should be fine
+                    val getRequest = app.get(
+                        url,
+                        headers = headers + mapOf(
+                            // we don't want to request more than the actual file
+                            // but also more than 0 bytes
+                            "Range" to "bytes=0-${
+                                contentLength?.let { max ->
+                                    minOf(maxOf(max - 1L, 3L), 1023L)
+                                } ?: 1023L
+                            }"
+                        ),
+                        referer = referer,
+                    )
+                    try {
+                        // if head request did not work then we can just look for the size here too
+                        // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Range
+                        if (contentLength == null) {
+                            contentLength =
+                                getRequest.headers["Content-Range"]?.trim()?.lowercase()?.let { range ->
+                                    // we only support "bytes" unit
+                                    if (range.startsWith("bytes")) {
+                                        // may be '*' if unknown
+                                        range.substringAfter("/").toLongOrNull()
+                                    } else {
+                                        Log.v(TAG, "Unknown Content-Range unit: $range")
+                                        null
+                                    }
+                                }
+                        }
 
-                    getRequest.code == 206
-                } finally {
-                    getRequest.body.closeQuietly()
+                        getRequest.code == 206
+                    } finally {
+                        getRequest.body.closeQuietly()
+                    }
                 }
             }
+        } finally {
+            headRequest.body.closeQuietly()
         }
 
         Log.d(
@@ -797,8 +813,10 @@ object VideoDownloadManager {
             // too short file, treat it as a invalid link
             if (items.totalLength != null && items.totalLength < minimumSize) {
                 fileStream.closeQuietly()
-                metadata.onDelete()
-                stream.delete()
+                if (!stream.resume && stream.startAt == 0L) {
+                    metadata.onDelete()
+                    stream.delete()
+                }
                 return@withContext DOWNLOAD_INVALID_INPUT
             }
 
@@ -890,10 +908,13 @@ object VideoDownloadManager {
                                     return@callback
                                 }
 
-                                val responseSize = response.size
-                                metadata.addBytes(response.size)
+                                if (response.endByte <= metadata.bytesWritten) {
+                                    return@withLock
+                                }
 
                                 if (response.startByte == metadata.bytesWritten) {
+                                    val responseSize = response.size
+                                    metadata.addBytes(responseSize)
                                     // if we are first in the queue then write it directly
                                     fileStream.write(
                                         response.bytes,
@@ -901,7 +922,16 @@ object VideoDownloadManager {
                                         responseSize.toInt()
                                     )
                                     metadata.addBytesWritten(responseSize)
+                                } else if (response.startByte < metadata.bytesWritten) {
+                                    val offset = (metadata.bytesWritten - response.startByte).toInt()
+                                    val tailSize = (response.endByte - metadata.bytesWritten).toInt()
+                                    if (tailSize > 0) {
+                                        metadata.addBytes(tailSize.toLong())
+                                        fileStream.write(response.bytes, offset, tailSize)
+                                        metadata.addBytesWritten(tailSize.toLong())
+                                    }
                                 } else {
+                                    metadata.addBytes(response.size)
                                     // otherwise append to queue, we need to clone the bytes as they will be overridden otherwise
                                     pendingData[response.startByte] =
                                         response.copy(bytes = response.bytes.clone())
@@ -993,9 +1023,15 @@ object VideoDownloadManager {
                 return@withContext DOWNLOAD_STOPPED
             }
 
+            if (pendingData.isNotEmpty()) {
+                Log.e(TAG, "Download finished with ${pendingData.size} unwritten buffered chunks")
+                metadata.type = DownloadType.IsFailed
+                return@withContext metadata.failedStatus()
+            }
+
             // in case the head request lies about content-size,
             // then we don't want shit output
-            if (metadata.bytesDownloaded < minimumSize) {
+            if (metadata.bytesWritten < minimumSize) {
                 // we need to close before delete
                 fileStream.closeQuietly()
                 metadata.onDelete()
@@ -1522,17 +1558,21 @@ object VideoDownloadManager {
             removeKey(KEY_RESUME_IN_QUEUE, downloadQueueWrapper.id.toString())
             val id = downloadQueueWrapper.id
 
-            // Delete subtitles on cancel
-            safe {
-                val info = context.getKey<DownloadedFileInfo>(KEY_DOWNLOAD_INFO, id.toString())
-                if (info != null) {
-                    deleteMatchingSubtitles(context, info)
+            if (status == DownloadType.IsStopped) {
+                // Delete subtitles only on explicit cancel, not transient failure
+                safe {
+                    val info = context.getKey<DownloadedFileInfo>(KEY_DOWNLOAD_INFO, id.toString())
+                    if (info != null) {
+                        deleteMatchingSubtitles(context, info)
+                    }
                 }
             }
 
             downloadStatusEvent.invoke(Pair(id, status))
             downloadStatus[id] = status
-            downloadEvent.invoke(Pair(id, DownloadActionType.Stop))
+            if (status == DownloadType.IsStopped) {
+                downloadEvent.invoke(Pair(id, DownloadActionType.Stop))
+            }
 
             // Force refresh the queue when failed.
             // May lead to some redundant calls, but ensures that the queue is always up to date.
@@ -1577,6 +1617,7 @@ object VideoDownloadManager {
             val id = item.ep.id
             if (currentDownloads.value.contains(id)) { // IF IT IS ALREADY DOWNLOADING, RESUME IT
                 downloadEvent.invoke(id to DownloadActionType.Resume)
+                isCompleted = true
                 return
             }
 
@@ -1645,7 +1686,7 @@ object VideoDownloadManager {
                 isFailed = true
                 logError(e)
             } finally {
-                if (!isCancelled && !isCompleted && isExplicitlyCancelled) {
+                if (!isCancelled && !isCompleted && !isFailed) {
                     isFailed = true
                 }
                 _currentDownloads.update { downloads ->
@@ -1665,7 +1706,10 @@ object VideoDownloadManager {
                             displayNotification(context, id, notification)
                         }
                     } ?: run {
-                        if (info.links.isEmpty()) return
+                        if (info.links.isEmpty()) {
+                            isFailed = true
+                            return
+                        }
                         downloadFromResume(
                             DownloadResumePackage(info, null)
                         ) { id, notification ->
@@ -1686,7 +1730,10 @@ object VideoDownloadManager {
         }
 
         private suspend fun downloadFromResume() {
-            val resumePackage = downloadQueueWrapper.resumePackage ?: return
+            val resumePackage = downloadQueueWrapper.resumePackage ?: run {
+                isFailed = true
+                return
+            }
             downloadFromResume(resumePackage) { id, notification ->
                 displayNotification(context, id, notification)
             }
@@ -1715,7 +1762,10 @@ object VideoDownloadManager {
             links: List<ExtractorLink>,
             subs: List<SubtitleData>?
         ) {
-            val downloadItem = downloadQueueWrapper.downloadItem ?: return
+            val downloadItem = downloadQueueWrapper.downloadItem ?: run {
+                isFailed = true
+                return
+            }
             try {
                 // Prepare visual keys
                 setKey(
@@ -1818,7 +1868,10 @@ object VideoDownloadManager {
         }
 
         private suspend fun downloadEpisodeWithoutLinks() {
-            val downloadItem = downloadQueueWrapper.downloadItem ?: return
+            val downloadItem = downloadQueueWrapper.downloadItem ?: run {
+                isFailed = true
+                return
+            }
 
             val generator = RepoLinkGenerator(listOf(downloadItem.episode))
             val currentLinks = mutableSetOf<ExtractorLink>()

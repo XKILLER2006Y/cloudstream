@@ -170,6 +170,7 @@ class DownloadViewModel : ViewModel() {
                     this.remove(oldPath)
                 }
             }
+            com.lagradost.cloudstream3.utils.DataStore.invalidateKeyCache()
         }
     }
 
@@ -205,6 +206,7 @@ class DownloadViewModel : ViewModel() {
                     }
                 }
             }
+            com.lagradost.cloudstream3.utils.DataStore.invalidateKeyCache()
         }
     }
 

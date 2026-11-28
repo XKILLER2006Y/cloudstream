@@ -34,9 +34,16 @@ class PreferenceDelegate<T : Any>(
     private val lock = Any()
     @Volatile
     private var cache: T? = null
+    @Volatile
+    private var cachedGen: Long = -1L
 
     operator fun getValue(self: Any?, property: KProperty<*>) = synchronized(lock) {
-        cache ?: getKeyClass(key, klass.java).also { newCache -> cache = newCache } ?: default
+        val gen = DataStore.cacheGeneration.get()
+        val activeCache = if (cachedGen == gen) cache else null
+        activeCache ?: getKeyClass(key, klass.java).also { newCache ->
+            cache = newCache
+            cachedGen = gen
+        } ?: default
     }
 
     operator fun setValue(
@@ -45,6 +52,7 @@ class PreferenceDelegate<T : Any>(
         t: T?
     ) = synchronized(lock) {
         cache = t
+        cachedGen = DataStore.cacheGeneration.get()
         if (t == null) {
             removeKey(key)
         } else {
@@ -125,9 +133,11 @@ object DataStore {
 
     @Volatile
     private var cachedKeys: Set<String>? = null
+    internal val cacheGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     private val keyCacheLock = Any()
 
     fun invalidateKeyCache() {
+        cacheGeneration.incrementAndGet()
         synchronized(keyCacheLock) {
             cachedKeys = null
         }

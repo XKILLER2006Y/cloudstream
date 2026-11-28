@@ -185,13 +185,17 @@ object DownloadQueueManager {
             Log.d(TAG, "Cannot start download queue service, null context.")
             return
         }
-        // Do not restart the download queue service
-        if (DownloadQueueService.isRunning) {
+        // Do not redundantly restart if both service and queue loop are actively running
+        if (DownloadQueueService.isRunning && DownloadQueueService.isLoopActive) {
             return
         }
         ioSafe {
-            val intent = DownloadQueueService.getIntent(context)
-            ContextCompat.startForegroundService(context, intent)
+            try {
+                val intent = DownloadQueueService.getIntent(context)
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: Exception) {
+                com.lagradost.cloudstream3.mvvm.logError(e)
+            }
         }
     }
 
