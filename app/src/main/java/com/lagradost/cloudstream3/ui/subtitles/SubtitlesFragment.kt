@@ -174,9 +174,14 @@ class SubtitlesFragment : BaseDialogFragment<SubtitleSettingsBinding>(
             view.clipToPadding = false
             view.clipChildren = false
 
-            // we default to 25sp, this is needed as RoundedBackgroundColorSpan breaks on override sizes
-            val size = data.fixedTextSize ?: 25.0f
-            view.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+            if (com.lagradost.cloudstream3.CommonActivity.isInPIPMode) {
+                view.setPadding(view.paddingLeft, 0, view.paddingRight, view.paddingBottom)
+                view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.65f)
+            } else {
+                // we default to 25sp, this is needed as RoundedBackgroundColorSpan breaks on override sizes
+                val size = data.fixedTextSize ?: 25.0f
+                view.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+            }
             view.setBottomPaddingFraction(0.0f)
         }
 

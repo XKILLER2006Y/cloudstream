@@ -10,6 +10,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.exp
 import kotlin.math.pow
+import kotlin.math.tanh
 
 /**
  * A dynamic range compressor for the audio player.
@@ -111,6 +112,11 @@ class DynamicRangeCompressor : AudioProcessor {
     // so stereo image is preserved and no crackling from gain mismatch.
     private var envelope = 0f
 
+    private var smoothedGain = 1f
+    private var gainSmoothCoeff = 0f
+    private var flushRampSamplesRemaining = 0
+    private var flushRampTotalSamples = 1
+
     private var attackCoeff    = 0f
     private var releaseCoeff   = 0f
     private var lastAttackMs   = -1f
@@ -136,6 +142,9 @@ class DynamicRangeCompressor : AudioProcessor {
         sampleRate   = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
         envelope     = 0f
+        smoothedGain = 1f
+        flushRampSamplesRemaining = 0
+        flushRampTotalSamples = (sampleRate * 0.005).toInt().coerceAtLeast(1)
         return inputAudioFormat
     }
 
@@ -171,9 +180,9 @@ class DynamicRangeCompressor : AudioProcessor {
             var peak = 0f
             repeat(channelCount) { val s = input.getFloat(); val a = if (s < 0f) -s else s; if (a > peak) peak = a }
             advanceEnvelope(peak)
-            val gain = computeGain(threshLinear) * makeupLinear
+            val gain = nextSmoothedGain(computeGain(threshLinear) * makeupLinear)
             input.position(frameStart)
-            repeat(channelCount) { out.putFloat(input.getFloat() * gain) }
+            repeat(channelCount) { out.putFloat(softLimit(input.getFloat() * gain)) }
         }
     }
 
@@ -187,12 +196,12 @@ class DynamicRangeCompressor : AudioProcessor {
             var peak = 0f
             repeat(channelCount) { val s = input.getShort() / 32768f; val a = if (s < 0f) -s else s; if (a > peak) peak = a }
             advanceEnvelope(peak)
-            val gain = computeGain(threshLinear) * makeupLinear
+            val gain = nextSmoothedGain(computeGain(threshLinear) * makeupLinear)
             input.position(frameStart)
             repeat(channelCount) {
                 val s = input.getShort() / 32768f
                 out.putShort(
-                    ((s * gain).coerceIn(-1f, 1f) * 32768f)
+                    (softLimit(s * gain) * 32767f)
                         .toInt()
                         .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                         .toShort()
@@ -224,21 +233,44 @@ class DynamicRangeCompressor : AudioProcessor {
     // since it calls flush() internally).
     @Suppress("OVERRIDE_DEPRECATION")
     override fun flush() {
-        // Called on every seek. Reset envelope so there's no gain burst
-        // from stale state — which is what caused crackling after skipping.
+        // Called on every seek and speed transition. Reset envelope and ramp
+        // smoothly back up from 1x gain to avoid a +12 dB step snap (crackle/pop).
         envelope = 0f
+        smoothedGain = 1f
+        flushRampSamplesRemaining = flushRampTotalSamples
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         inputEnded = false
     }
 
     override fun reset() {
         flush()
+        smoothedGain = 1f
+        flushRampSamplesRemaining = 0
         reusableOutputBuffer = AudioProcessor.EMPTY_BUFFER
         format = AudioFormat.NOT_SET
         isFloat = false
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private fun nextSmoothedGain(targetGain: Float): Float {
+        smoothedGain = targetGain + gainSmoothCoeff * (smoothedGain - targetGain)
+        return if (flushRampSamplesRemaining > 0) {
+            val progress = 1f - (flushRampSamplesRemaining.toFloat() / flushRampTotalSamples.toFloat())
+            flushRampSamplesRemaining -= 1
+            1f + (smoothedGain - 1f) * progress
+        } else {
+            smoothedGain
+        }
+    }
+
+    private fun softLimit(sample: Float): Float {
+        val absVal = if (sample < 0f) -sample else sample
+        if (absVal <= 0.9f) return sample
+        val excess = (absVal - 0.9f) / 0.1f
+        val limited = 0.9f + 0.1f * tanh(excess.toDouble()).toFloat()
+        return if (sample < 0f) -limited else limited
+    }
 
     private fun computeGain(threshLinear: Float): Float {
         return if (envelope <= threshLinear || envelope <= 0f) {
@@ -273,6 +305,8 @@ class DynamicRangeCompressor : AudioProcessor {
         lastSampleRate = sampleRate
         attackCoeff  = exp(-1.0 / (sampleRate * attackMs  / 1000.0)).toFloat()
         releaseCoeff = exp(-1.0 / (sampleRate * releaseMs / 1000.0)).toFloat()
+        gainSmoothCoeff = exp(-1.0 / (sampleRate * 0.002)).toFloat()
+        flushRampTotalSamples = (sampleRate * 0.005).toInt().coerceAtLeast(1)
     }
 
     private fun dbToLinear(db: Float): Float = 10f.pow(db / 20f)

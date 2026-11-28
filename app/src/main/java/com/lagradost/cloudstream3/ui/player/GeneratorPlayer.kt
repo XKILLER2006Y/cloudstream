@@ -154,6 +154,21 @@ class GeneratorPlayer : FullScreenPlayer() {
         /** Frame attempts used to move TV focus into the overlay list while it lays out. */
         private const val OVERLAY_FOCUS_ATTEMPTS = 5
 
+        /**
+         * Returns true when subtitle auto-select has been explicitly turned off (empty string or
+         * "None" / localized equivalent) so we never fall back to English or downloaded subs.
+         */
+        internal fun isAutoSelectSubtitlesDisabled(
+            langCode: String?,
+            localizedNone: String? = null
+        ): Boolean {
+            if (langCode == null) return false
+            val trimmed = langCode.trim()
+            return trimmed.isEmpty() ||
+                trimmed.equals("None", ignoreCase = true) ||
+                (!localizedNone.isNullOrBlank() && trimmed.equals(localizedNone.trim(), ignoreCase = true))
+        }
+
         private val generators = ConcurrentHashMap<String, VideoGenerator<*>>()
         fun newInstance(
             generator: VideoGenerator<*>,
@@ -2348,6 +2363,9 @@ class GeneratorPlayer : FullScreenPlayer() {
     private fun getAutoSelectSubtitle(
         subtitles: Set<SubtitleData>, settings: Boolean, downloads: Boolean
     ): SubtitleData? {
+        if (isAutoSelectSubtitlesDisabled(preferredAutoSelectSubtitles, context?.getString(R.string.none))) {
+            return null
+        }
         val langCode = preferredAutoSelectSubtitles ?: "en"
         if (downloads) {
             sortSubs(subtitles).firstOrNull {
@@ -2362,6 +2380,9 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     private fun autoSelectFromSettings(): Boolean {
+        if (isAutoSelectSubtitlesDisabled(preferredAutoSelectSubtitles, context?.getString(R.string.none))) {
+            return false
+        }
         // auto select subtitle based on settings
         val langCode = preferredAutoSelectSubtitles ?: "en"
         val current = player.getCurrentPreferredSubtitle()

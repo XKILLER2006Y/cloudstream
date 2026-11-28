@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.actions
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,15 +9,17 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
+import com.lagradost.cloudstream3.ErrorLoadingException
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.ui.result.LinkLoadingResult
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
 import com.lagradost.cloudstream3.ui.result.ResultFragment
-import com.lagradost.cloudstream3.utils.UiText
-import com.lagradost.cloudstream3.utils.txt
 import com.lagradost.cloudstream3.utils.AppContextUtils.isAppInstalled
 import com.lagradost.cloudstream3.utils.DataStoreHelper
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.UiText
+import com.lagradost.cloudstream3.utils.txt
 import java.io.File
 
 fun updateDurationAndPosition(position: Long, duration: Long) {
@@ -24,6 +27,25 @@ fun updateDurationAndPosition(position: Long, duration: Long) {
     val episode = getKey<ResultEpisode>("last_opened") ?: return
     DataStoreHelper.setViewPosAndResume(episode.id, position, duration, episode, null)
     ResultFragment.updateUI()
+}
+
+internal fun buildTempM3U8Content(links: List<ExtractorLink>): String = buildString {
+    append("#EXTM3U\n#EXT-X-VERSION:3")
+    links.forEach { link ->
+        append("\n#EXTINF:0,").append(link.name)
+        if (link.referer.isNotBlank()) {
+            append("\n#EXTVLCOPT:http-referrer=").append(link.referer)
+        }
+        val userAgent = link.headers.entries
+            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+            ?.value
+        if (!userAgent.isNullOrBlank()) {
+            append("\n#EXTVLCOPT:http-user-agent=").append(userAgent)
+        }
+        append('\n').append(link.url)
+    }
+    //With subtitles it doesn't work for no reason :(
+    append("\n#EXT-X-ENDLIST")
 }
 
 /**
@@ -35,17 +57,20 @@ fun makeTempM3U8Intent(
     intent: Intent,
     result: LinkLoadingResult
 ) {
-    if (result.links.size == 1) {
-        intent.setDataAndType(result.links.first().url.toUri(), "video/*")
-        return
+    if (result.links.isEmpty()) {
+        throw ErrorLoadingException("No playable streams found")
     }
 
-    intent.apply {
-        addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+    if (result.links.size == 1) {
+        val single = result.links.first()
+        if (single.referer.isBlank() && single.headers.isEmpty()) {
+            val mime = if (single.isM3u8) "application/x-mpegURL" else "video/*"
+            intent.setDataAndType(single.url.toUri(), mime)
+            return
+        }
     }
+
+    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
     runCatching {
         context.cacheDir.listFiles { file -> file.name.startsWith("mirrorlist") && file.name.endsWith(".m3u8") }
@@ -54,23 +79,15 @@ fun makeTempM3U8Intent(
     val outputFile = File.createTempFile("mirrorlist", ".m3u8", context.cacheDir).apply {
         deleteOnExit()
     }
-    val text = buildString {
-        append("#EXTM3U\n#EXT-X-VERSION:3")
-        result.links.forEach { link ->
-            append("\n#EXTINF:0,").append(link.name).append('\n').append(link.url)
-        }
-        //With subtitles it doesn't work for no reason :(
-        append("\n#EXT-X-ENDLIST")
-    }
-    outputFile.writeText(text)
+    outputFile.writeText(buildTempM3U8Content(result.links))
 
-    intent.setDataAndType(
-        FileProvider.getUriForFile(
-            context,
-            context.applicationContext.packageName + ".provider",
-            outputFile
-        ), "application/x-mpegURL"
+    val uri = FileProvider.getUriForFile(
+        context,
+        context.applicationContext.packageName + ".provider",
+        outputFile
     )
+    intent.setDataAndType(uri, "application/x-mpegURL")
+    intent.clipData = ClipData.newRawUri(null, uri)
 }
 
 abstract class OpenInAppAction(

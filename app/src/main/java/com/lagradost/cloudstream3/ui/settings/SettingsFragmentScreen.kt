@@ -7,6 +7,8 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +39,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -396,19 +399,29 @@ object SettingsFragmentScreen : Screen {
         val focusProgress by animateFloatAsState(targetValue = if (hasFocus) 1.0f else 0.0f)
         val focusManager = LocalFocusManager.current
         val focusRequester = remember { FocusRequester() }
+        val interactionSource = remember { MutableInteractionSource() }
+        val keyboardController = LocalSoftwareKeyboardController.current
         val isTv = isLayout(TV)
+
+        LaunchedEffect(interactionSource) {
+            interactionSource.interactions.collect { interaction ->
+                if (interaction is PressInteraction.Press) {
+                    isWritable = true
+                    keyboardController?.show()
+                }
+            }
+        }
+
         TextField(
             state = textFieldState,
+            interactionSource = interactionSource,
             keyboardOptions = KeyboardOptions.Default.copy(
                 imeAction = ImeAction.Search,
                 /**
-                 * We do not want to pull up the keyboard when navigating to the item on TV, therefore
-                 * we listen to when the TV user presses some key to "extra" focus it
-                 *
-                 * showKeyboardOnFocus is somewhat bugged, so need to change this to true when you
-                 * press it, as otherwise no keyboard will show even with keyboardController
-                 * */
-                showKeyboardOnFocus = if (isTv) isWritable else true
+                 * We do not want to pull up the keyboard automatically when navigating to or focusing
+                 * the search bar via D-pad, keyboard, or back navigation; unlock on explicit press/tap.
+                 */
+                showKeyboardOnFocus = isWritable
             ),
             lineLimits = TextFieldLineLimits.SingleLine,
             modifier = Modifier
@@ -417,14 +430,15 @@ object SettingsFragmentScreen : Screen {
                 .focusOutline(enabled = isTv, CircleShape)
                 .onFocusChanged { newFocus ->
                     hasFocus = newFocus.hasFocus
-                    /** Loss of focus -> readonly */
+                    /** Loss of focus -> readonly and dismiss IME */
                     if (!newFocus.hasFocus) {
                         isWritable = false
+                        keyboardController?.hide()
                     }
                 }
                 .focusRequester(focusRequester)
                 .onPreviewKeyEvent { keyEvent ->
-                    if (isWritable || !isTv || !hasFocus || keyEvent.type != KeyEventType.KeyUp) {
+                    if (isWritable || !hasFocus || keyEvent.type != KeyEventType.KeyUp) {
                         return@onPreviewKeyEvent false
                     }
 
@@ -432,6 +446,7 @@ object SettingsFragmentScreen : Screen {
                     return@onPreviewKeyEvent when (keyEvent.key) {
                         Key.Enter, Key.DirectionCenter, Key.NumPadEnter, Key.Spacebar -> {
                             isWritable = true
+                            keyboardController?.show()
                             true
                         }
 
@@ -472,7 +487,9 @@ object SettingsFragmentScreen : Screen {
                         }
                     } else {
                         IconButton(onClick = {
+                            isWritable = true
                             focusRequester.requestFocus()
+                            keyboardController?.show()
                         }) {
                             Icon(
                                 painter = painterResource(R.drawable.search_icon),
@@ -501,7 +518,6 @@ object SettingsFragmentScreen : Screen {
             },
         )
 
-        val keyboardController = LocalSoftwareKeyboardController.current
         DisposableEffect(Unit) {
             onDispose {
                 keyboardController?.hide()

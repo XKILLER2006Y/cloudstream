@@ -331,6 +331,12 @@ object SettingsPlayerScreen : SearchableSettings {
                 title = stringResource(R.string.pref_category_android_tv),
                 enabled = isLayout(TV or EMULATOR),
                 preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = settings.player.tunneledPlayback,
+                        title = stringResource(R.string.tunneled_playback_title),
+                        subtitle = stringResource(R.string.tunneled_playback_summary),
+                        icon = painterResource(R.drawable.high_res_24px),
+                    ),
                     Preference.PreferenceItem.SliderPreference(
                         preference = settings.player.tvSeekOnTime,
                         title = stringResource(R.string.android_tv_interface_on_seek_settings),

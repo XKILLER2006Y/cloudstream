@@ -178,6 +178,8 @@ class CS3IPlayer : IPlayer {
 
     private var currentLink: ExtractorLink? = null
     private var currentDownloadedFile: ExtractorUri? = null
+    @Volatile
+    private var isCurrentStreamLive: Boolean = false
     private var hasUsedFirstRender = false
 
     private var currentWindow: Int = 0
@@ -662,6 +664,7 @@ class CS3IPlayer : IPlayer {
 
         currentTextRenderer = null
         currentSubtitleDecoder = null
+        isCurrentStreamLive = false
         val assToRelease = activeAssHandler
         activeAssHandler = null
         LibAssHelper.detachAssOverlays(subtitleHelper.subtitleView)
@@ -748,11 +751,20 @@ class CS3IPlayer : IPlayer {
         }
     }
 
+    internal fun isTvTunnelingPreferenceEnabled(context: Context?): Boolean {
+        if (context == null) return true
+        return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(
+            context.getString(R.string.tunneled_playback_key),
+            true
+        )
+    }
+
     internal fun canUseTvTunneling(
         speed: Float = playBackSpeed,
         compressorActive: Boolean = compressor != null,
         volumeBoost: Float = getKey<Float>(PlayerGestureHelper.PLAYER_VOLUME_BOOST_KEY) ?: 1.0f,
-    ): Boolean = isLayout(TV) && !compressorActive && speed == 1.0f && volumeBoost <= 1.0f
+        preferenceEnabled: Boolean = isTvTunnelingPreferenceEnabled(currentContext),
+    ): Boolean = isLayout(TV) && preferenceEnabled && !compressorActive && speed == 1.0f && volumeBoost <= 1.0f
 
     fun setTunnelingEnabled(enabled: Boolean) {
         val selector = exoPlayer?.trackSelector as? DefaultTrackSelector ?: return
@@ -1015,9 +1027,13 @@ class CS3IPlayer : IPlayer {
         /** External audio tracks to merge with the video */
         audioSources: List<MediaSource> = emptyList()
     ): ExoPlayer {
-        val bandwidthMeter = DefaultBandwidthMeter.getSingletonInstance(context)
         val connManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val isMetered = connManager?.isActiveNetworkMetered == true
+        val initialBitrateEstimate = if (isMetered) 4_000_000L else 20_000_000L
+        val bandwidthMeter = DefaultBandwidthMeter.Builder(context)
+            .setInitialBitrateEstimate(initialBitrateEstimate)
+            .setResetOnNetworkTypeChange(true)
+            .build()
         val memBudget = DeviceMemoryProfile.inspect(context, isLayout(TV), isMetered)
 
         val assRenderType = LibAssHelper.resolveRenderType(
@@ -1048,9 +1064,14 @@ class CS3IPlayer : IPlayer {
             context.getString(R.string.compressor_enabled_key),
             false
         )
+        val isTvTunnelingPrefEnabled = settingsManagerForBuild.getBoolean(
+            context.getString(R.string.tunneled_playback_key),
+            true
+        )
         val enableTvTunneling = canUseTvTunneling(
             speed = playBackSpeed,
             compressorActive = isCompressorEnabledForBuild,
+            preferenceEnabled = isTvTunnelingPrefEnabled,
         )
 
         val exoPlayerBuilder =
@@ -1310,7 +1331,7 @@ class CS3IPlayer : IPlayer {
                         DefaultLoadControl.Builder()
                             .setTargetBufferBytes(targetBytes)
                             .setBackBuffer(backBuffer, true)
-                            .setPrioritizeTimeOverSizeThresholds(true)
+                            .setPrioritizeTimeOverSizeThresholds(!isLowRam)
                             .setBufferDurationsMs(
                                 minBuffer,
                                 maxBuffer,
@@ -1370,6 +1391,7 @@ class CS3IPlayer : IPlayer {
                                 (dataSpec.length == androidx.media3.common.C.LENGTH_UNSET.toLong() || dataSpec.length > simpleCacheSize)
                             val bypassCache =
                                 dataSpec.httpMethod != androidx.media3.datasource.DataSpec.HTTP_METHOD_GET ||
+                                    isCurrentStreamLive ||
                                     isLiveManifest ||
                                     isRemoteSeekJump ||
                                     isOversizedTvStream
@@ -1623,6 +1645,14 @@ class CS3IPlayer : IPlayer {
             LiveHelper.registerPlayer(exoPlayer)
 
             exoPlayer?.addListener(object : Player.Listener {
+                override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                    isCurrentStreamLive = exoPlayer?.isCurrentMediaItemLive == true
+                }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    isCurrentStreamLive = exoPlayer?.isCurrentMediaItemLive == true
+                }
+
                 override fun onTracksChanged(tracks: Tracks) {
                     safe {
                         val textTracks = tracks.groups.filter { it.type == TRACK_TYPE_TEXT }
@@ -2029,6 +2059,7 @@ class CS3IPlayer : IPlayer {
     private fun loadOnlinePlayer(context: Context, link: ExtractorLink, retry: Boolean = false) {
         Log.i(TAG, "loadOnlinePlayer $link")
         currentContext = context
+        isCurrentStreamLive = false
         try {
             // Dynamic stream protocol sniffing: if marked as generic VIDEO, inspect the URL and path
             // to promote HLS or DASH manifests properly so ExoPlayer creates the appropriate MediaSource.
