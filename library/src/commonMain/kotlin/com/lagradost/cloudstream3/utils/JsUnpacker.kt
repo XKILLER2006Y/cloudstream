@@ -3,6 +3,11 @@ package com.lagradost.cloudstream3.utils
 import com.lagradost.cloudstream3.mvvm.logError
 import kotlin.math.pow
 
+private val PACKER_DETECT_REGEX = Regex("""eval\(function\(p,a,c,k,e,[rd]""")
+private val PACKER_UNPACK_REGEX =
+    Regex("""(?s)\}\s*\('(.*?)',\s*(.*?),\s*(\d+),\s*'(.*?)'\.split\('\|'\)""")
+private val PACKER_WORD_REGEX = Regex("""\b[a-zA-Z0-9_]+\b""")
+
 // https://github.com/cylonu87/JsUnpacker
 class JsUnpacker(packedJS: String?) {
     private var packedJS: String? = null
@@ -14,7 +19,7 @@ class JsUnpacker(packedJS: String?) {
      */
     fun detect(): Boolean {
         val js = packedJS?.replace(" ", "") ?: return false
-        return Regex("eval\\(function\\(p,a,c,k,e,[rd]").containsMatchIn(js)
+        return PACKER_DETECT_REGEX.containsMatchIn(js)
     }
 
     /**
@@ -25,32 +30,21 @@ class JsUnpacker(packedJS: String?) {
     fun unpack(): String? {
         val js = packedJS ?: return null
         try {
-            val match = Regex(
-                """(?s)\}\s*\('(.*?)',\s*(.*?),\s*(\d+),\s*'(.*?)'\.split\('\|'\)"""
-            ).find(js)
+            val match = PACKER_UNPACK_REGEX.find(js)
             if (match != null && match.groupValues.size == 5) {
                 val payload = match.groupValues[1].replace("\\'", "'")
                 val radixStr = match.groupValues[2]
                 val countStr = match.groupValues[3]
                 val symtab = match.groupValues[4].split("|").toTypedArray()
-                var radix = 36
-                var count = 0
-                try {
-                    radix = radixStr.toIntOrNull() ?: radix
-                } catch (_: Exception) {
-                }
-                try {
-                    count = countStr.toIntOrNull() ?: 0
-                } catch (_: Exception) {
-                }
+                val radix = radixStr.toIntOrNull() ?: 36
+                val count = countStr.toIntOrNull() ?: 0
                 if (symtab.size != count) {
                     throw Exception("Unknown p.a.c.k.e.r. encoding")
                 }
                 val unbase = Unbase(radix)
-                val wordRegex = Regex("""\b[a-zA-Z0-9_]+\b""")
                 val decoded = StringBuilder(payload)
                 var replaceOffset = 0
-                wordRegex.findAll(payload).forEach { wordMatch ->
+                PACKER_WORD_REGEX.findAll(payload).forEach { wordMatch ->
                     val word = wordMatch.value
                     val x = unbase.unbase(word)
                     val value = if (x in symtab.indices) symtab[x] else null

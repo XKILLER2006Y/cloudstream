@@ -1,11 +1,9 @@
 package com.lagradost.cloudstream4.compose
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,15 +39,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.check
+import com.lagradost.cloudstream4.theme.LocalGlassEnabled
 import com.mihon.material.padding
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
 
-
 val LiquidGlassDialogShape: Shape = RoundedCornerShape(26.dp)
-val LiquidGlassDialogBackground: Color = Color(0xDE121824)
+val LiquidGlassDialogBackground: Color = Color(0xFA101726)
 val LiquidGlassBorderBrush: Brush = Brush.verticalGradient(
     listOf(
         Color(0x99FFFFFF), // Top specular reflection
@@ -62,12 +60,19 @@ val LiquidGlassDialogBorder: BorderStroke = BorderStroke(1.5.dp, LiquidGlassBord
 
 @Composable
 fun getLiquidGlassDialogBackground(): Color {
+    if (!LocalGlassEnabled.current) {
+        return MaterialTheme.colorScheme.surfaceContainer
+    }
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    return if (isLight) Color(0xF2F6F8FB) else Color(0xDE121824)
+    return if (isLight) Color(0xFAF7F9FC) else LiquidGlassDialogBackground
 }
 
 @Composable
 fun getLiquidGlassBorderBrush(): Brush {
+    if (!LocalGlassEnabled.current) {
+        val subtle = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        return Brush.verticalGradient(listOf(subtle, subtle))
+    }
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     return if (isLight) {
         Brush.verticalGradient(
@@ -97,10 +102,16 @@ fun ActionDialog(
 ) {
     val bg = getLiquidGlassDialogBackground()
     val borderBrush = getLiquidGlassBorderBrush()
+    val glassOn = LocalGlassEnabled.current
+    val dialogShape = if (glassOn) LiquidGlassDialogShape else RoundedCornerShape(20.dp)
+    val elev = if (glassOn) 24.dp else 8.dp
+    val borderW = if (glassOn) 1.25.dp else 1.dp
     AlertDialog(
         containerColor = bg,
-        shape = LiquidGlassDialogShape,
-        modifier = Modifier.shadow(24.dp, LiquidGlassDialogShape, spotColor = Color(0x66000000)).border(BorderStroke(1.5.dp, borderBrush), LiquidGlassDialogShape),
+        titleContentColor = MaterialTheme.colorScheme.onBackground,
+        textContentColor = MaterialTheme.colorScheme.onBackground,
+        shape = dialogShape,
+        modifier = Modifier.shadow(elev, dialogShape, spotColor = Color(0x66000000)).border(BorderStroke(borderW, borderBrush), dialogShape),
         onDismissRequest = dismiss,
         title = {
             if (icon == null) {
@@ -187,16 +198,20 @@ fun <T> SingleSelectDialog(
     var selected by remember { mutableStateOf(selectedKey) }
     val selectedPainter = painterResource(Res.drawable.check)
     val (dismissFocus, confirmFocus) = remember { FocusRequester.createRefs() }
+    val glassOn = LocalGlassEnabled.current
+    val resolvedShape = if (glassOn) shape else RoundedCornerShape(20.dp)
     val resolvedBg = if (containerColor == LiquidGlassDialogBackground) getLiquidGlassDialogBackground() else containerColor
     val borderBrush = getLiquidGlassBorderBrush()
 
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier.shadow(24.dp, shape, spotColor = Color(0x66000000)).border(BorderStroke(1.5.dp, borderBrush), shape),
+        modifier = modifier.shadow(if (glassOn) 24.dp else 8.dp, resolvedShape, spotColor = Color(0x66000000)).border(BorderStroke(if (glassOn) 1.25.dp else 1.dp, borderBrush), resolvedShape),
         icon = icon,
-        shape = shape,
+        shape = resolvedShape,
         iconContentColor = iconContentColor,
+        titleContentColor = MaterialTheme.colorScheme.onBackground,
+        textContentColor = MaterialTheme.colorScheme.onBackground,
         containerColor = resolvedBg,
         onDismissRequest = dismiss,
         title = title?.let { { Text(text = it) } },
@@ -245,93 +260,6 @@ fun <T> SingleSelectDialog(
         }
     )
 }
-
-/*
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun <T> SinglePairSelectDialog(
-    modifier: Modifier = Modifier,
-    shape: Shape = AlertDialogDefaults.shape,
-    containerColor: Color = colors.background,
-    iconContentColor: Color = AlertDialogDefaults.iconContentColor,
-    tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
-    icon: @Composable (() -> Unit)? = null,
-    title: String? = null,
-    properties: DialogProperties = DialogProperties(),
-    /* key - visual */
-    entries: Map<Pair<T, T>, String>,
-    /* Selected keys used in entries */
-    selectedKey: T,
-    confirmText: String? = null,
-    dismissText: String? = null,
-    dismiss: () -> Unit,
-    confirm: (T) -> Unit,
-    iconProvider: (@Composable (key: T, value: String) -> Unit)? = null
-) {
-    val selected = remember { mutableStateOf(selectedKey) }
-
-    AlertDialog(
-        properties = properties,
-        tonalElevation = tonalElevation,
-        modifier = modifier,
-        icon = icon,
-        shape = shape,
-        iconContentColor = iconContentColor,
-        containerColor = containerColor,
-        onDismissRequest = dismiss,
-        title = title?.let { { Text(text = it) } },
-        text = {
-            LazyColumn {
-                entries.forEach { (keyPair, value) ->
-                    item(key = keyPair) {
-                        val (a, b) = keyPair
-                        val isSelected = selected.value == a || selected.value == b
-
-                        val painter = if (a == b)  {
-                            R.drawable.ic_baseline_check_24_listview
-                        } else if(selected.value == a) {
-                            R.drawable.ic_baseline_arrow_downward_24
-                        } else {
-                            R.drawable.ic_baseline_arrow_upward_24
-                        }
-
-                        val nextKey = if (selected.value != a) a else b
-                        SingleSelectionItem(
-                            isSelected = isSelected,
-                            key = nextKey,
-                            text = value,
-                            iconProvider = iconProvider,
-                            selectIcon = painter
-                        ) {
-                            if (confirmText == null) {
-                                confirm(nextKey)
-                            } else {
-                                selected.value = nextKey
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (confirmText != null) {
-                Button(
-                    onClick = {
-                        confirm(selected.value)
-                    },
-                    colors = Colors.whiteButton
-                ) { Text(text = confirmText) }
-            }
-        },
-        dismissButton = {
-            if (dismissText != null) {
-                Button(
-                    onClick = dismiss, colors = Colors.blackButton
-                ) { Text(text = dismissText) }
-            }
-        }
-    )
-}*/
 
 @Composable
 fun <T> SingleSelectionItem(
@@ -410,16 +338,20 @@ fun <T> MultiSelectDialog(
 
     val selectedPainter = painterResource(Res.drawable.check)
     val (dismissFocus, confirmFocus) = remember { FocusRequester.createRefs() }
+    val glassOn = LocalGlassEnabled.current
+    val resolvedShape = if (glassOn) shape else RoundedCornerShape(20.dp)
     val resolvedBg = if (containerColor == LiquidGlassDialogBackground) getLiquidGlassDialogBackground() else containerColor
     val borderBrush = getLiquidGlassBorderBrush()
 
     AlertDialog(
         properties = properties,
         tonalElevation = tonalElevation,
-        modifier = modifier.shadow(24.dp, shape, spotColor = Color(0x66000000)).border(BorderStroke(1.5.dp, borderBrush), shape),
+        modifier = modifier.shadow(if (glassOn) 24.dp else 8.dp, resolvedShape, spotColor = Color(0x66000000)).border(BorderStroke(if (glassOn) 1.25.dp else 1.dp, borderBrush), resolvedShape),
         icon = icon,
-        shape = shape,
+        shape = resolvedShape,
         iconContentColor = iconContentColor,
+        titleContentColor = MaterialTheme.colorScheme.onBackground,
+        textContentColor = MaterialTheme.colorScheme.onBackground,
         containerColor = resolvedBg,
         onDismissRequest = {
             if (confirmText == null) {

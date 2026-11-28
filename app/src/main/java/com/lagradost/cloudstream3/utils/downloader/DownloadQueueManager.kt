@@ -8,7 +8,6 @@ import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeys
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.removeKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
-import com.lagradost.cloudstream3.MainActivity.Companion.lastError
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.plugins.PluginManager
 import com.lagradost.cloudstream3.services.DownloadQueueService
@@ -256,7 +255,6 @@ object DownloadQueueManager {
             startQueueService(context)
         }
     }
-
 
     /** Refreshes the queue flow with the same value, but copied.
      * Good to run if the downloads are affected by some outside value change. */

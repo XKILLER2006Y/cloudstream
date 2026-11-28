@@ -47,7 +47,6 @@ import com.lagradost.cloudstream3.utils.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Callable
-import java.util.concurrent.FutureTask
 
 object VideoClickActionHolder {
     val allVideoClickActions = atomicListOf(
@@ -95,7 +94,6 @@ object VideoClickActionHolder {
         .mapIndexed { id, it -> it to id + ACTION_ID_OFFSET }
         .filter { it.first.shouldShowSafe(activity, video) }
         .map { it.first.name to it.second }
-
 
     fun getActionById(id: Int): VideoClickAction? = allVideoClickActions.getOrNull(id - ACTION_ID_OFFSET)
 

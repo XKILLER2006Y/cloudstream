@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.Dialog
 import androidx.annotation.StyleRes
 import androidx.core.view.isVisible
-import androidx.fragment.app.FragmentActivity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.databinding.PlayerQualityProfileDialogBinding
 import com.lagradost.cloudstream3.ui.player.source_priority.QualityDataHelper.getAllSourcePriorityNames
@@ -24,7 +23,6 @@ data class LinkSource(
 ) {
     constructor(extractorLink: ExtractorLink) : this(extractorLink.source)
 }
-
 
 class QualityProfileDialog private constructor(
     val activity: Activity,
@@ -93,7 +91,6 @@ class QualityProfileDialog private constructor(
                     }.show()
                 }
             }
-
 
             setDefaultBtt.setOnClickListener {
                 val currentProfile = getCurrentProfile() ?: return@setOnClickListener

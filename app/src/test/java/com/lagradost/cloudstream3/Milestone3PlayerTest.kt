@@ -6,8 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.min
 
 /**

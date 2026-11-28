@@ -58,7 +58,7 @@ object SearchHelper {
             SEARCH_ACTION_SHOW_METADATA -> {
                 (activity as? MainActivity?)?.apply {
                     loadPopup(callback.card)
-                } ?: kotlin.run {
+                } ?: run {
                     showToast(callback.card.name, Toast.LENGTH_SHORT)
                 }
             }

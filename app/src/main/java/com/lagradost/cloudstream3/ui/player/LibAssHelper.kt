@@ -1,9 +1,11 @@
 package com.lagradost.cloudstream3.ui.player
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mkv.UpdatedMatroskaExtractor
@@ -82,13 +84,32 @@ object LibAssHelper {
         baseFactory: ExtractorsFactory,
         assParserFactory: AssSubtitleParserFactory,
         assHandler: AssHandler,
-    ): ExtractorsFactory = ExtractorsFactory {
-        val extractors = baseFactory.createExtractors()
-        extractors.forEachIndexed { index, extractor ->
-            if (extractor is MatroskaExtractor || extractor is UpdatedMatroskaExtractor) {
-                extractors[index] = AssMatroskaExtractor(assParserFactory, assHandler)
+    ): ExtractorsFactory {
+        fun wrap(extractors: Array<Extractor>): Array<Extractor> {
+            extractors.forEachIndexed { index, extractor ->
+                when (extractor) {
+                    // Preserve UpdatedMatroskaExtractor (end-of-file SeekHead/Cues HTTP seeking)
+                    // while feeding embedded ASS fonts, video size, and dialogues to AssHandler.
+                    is UpdatedMatroskaExtractor -> {
+                        extractors[index] = UpdatedMatroskaExtractor(assParserFactory, 0, assHandler)
+                    }
+                    is MatroskaExtractor -> {
+                        extractors[index] = AssMatroskaExtractor(assParserFactory, assHandler)
+                    }
+                }
             }
+            return extractors
         }
-        extractors
+
+        return object : ExtractorsFactory {
+            override fun createExtractors(): Array<Extractor> =
+                wrap(baseFactory.createExtractors())
+
+            override fun createExtractors(
+                uri: Uri,
+                responseHeaders: Map<String, List<String>>,
+            ): Array<Extractor> =
+                wrap(baseFactory.createExtractors(uri, responseHeaders))
+        }
     }
 }

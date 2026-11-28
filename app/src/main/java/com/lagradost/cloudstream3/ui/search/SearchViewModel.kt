@@ -9,8 +9,6 @@ import com.lagradost.cloudstream3.APIHolder.apis
 import com.lagradost.cloudstream3.AnimeSearchResponse
 import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getAllInFolder
-import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
-import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeys
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
 import com.lagradost.cloudstream3.HomePageList
 import com.lagradost.cloudstream3.MovieSearchResponse
@@ -27,7 +25,6 @@ import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.ui.home.HomeViewModel
 import com.lagradost.cloudstream3.network.GhostScanner
 import com.lagradost.cloudstream3.utils.ProviderHealthHelper
-import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.Coroutines.ioWorkSafe
 import com.lagradost.cloudstream3.utils.DataStoreHelper.currentAccount
 import com.lagradost.cloudstream3.utils.DeviceMemoryProfile
@@ -35,10 +32,8 @@ import com.lagradost.cloudstream3.ui.settings.Globals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-
 
 data class ExpandableSearchList(
     var list: List<SearchResponse>,
@@ -203,17 +198,17 @@ class SearchViewModel : ViewModel() {
     /**
      * Fetches search suggestions with debouncing.
      * Waits 300ms before making the API call to avoid too many requests.
-     * 
+     *
      * @param query The search query to get suggestions for
      */
     fun fetchSuggestions(query: String) {
         suggestionJob?.cancel()
-        
+
         if (query.isBlank() || query.length < 2) {
             _searchSuggestions.postValue(emptyList())
             return
         }
-        
+
         suggestionJob = viewModelScope.launchSafe {
             delay(300) // Debounce
             val suggestions = ioWorkSafe { SearchSuggestionApi.getSuggestions(query) } ?: emptyList()

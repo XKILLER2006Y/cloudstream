@@ -9,7 +9,6 @@ import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.exp
-import kotlin.math.ln
 import kotlin.math.pow
 
 /**
@@ -277,6 +276,4 @@ class DynamicRangeCompressor : AudioProcessor {
     }
 
     private fun dbToLinear(db: Float): Float = 10f.pow(db / 20f)
-    private fun linearToDb(linear: Float): Float =
-        if (linear <= 0f) -120f else (20.0 * ln(linear.toDouble()) / ln(10.0)).toFloat()
 }

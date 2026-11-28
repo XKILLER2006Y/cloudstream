@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.ProviderHealthHelper
 import com.lagradost.cloudstream3.utils.ProviderHealthHelper.HealthStatus
 import com.lagradost.cloudstream3.utils.Qualities
+import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -44,15 +45,15 @@ class StreamProberTest {
         name: String,
         url: String,
         quality: Int
-    ): ExtractorLink {
-        return ExtractorLink(
+    ): ExtractorLink = runBlocking {
+        newExtractorLink(
             source = source,
             name = name,
             url = url,
-            referer = "",
-            quality = quality,
             type = ExtractorLinkType.VIDEO
-        )
+        ) {
+            this.quality = quality
+        }
     }
 
     // =========================================================================
@@ -229,16 +230,17 @@ class StreamProberTest {
     // =========================================================================
 
     @Test
-    fun format_extractor_link_indicates_source_quality_protocol_and_latency() {
+    fun format_extractor_link_indicates_source_quality_protocol_and_latency() = runBlocking {
         // Link 1: Unprobed M3U8 link with distinct source hoster
-        val link1 = ExtractorLink(
+        val link1 = newExtractorLink(
             source = "Vidplay",
             name = "Hindi",
             url = "https://vidplay.online/hls/1080.m3u8",
-            referer = "https://vidplay.online",
-            quality = Qualities.P1080.value,
             type = ExtractorLinkType.M3U8
-        )
+        ) {
+            this.referer = "https://vidplay.online"
+            this.quality = Qualities.P1080.value
+        }
         val formattedUnprobed = GhostScanner.formatExtractorLink(link1)
         assertEquals("Vidplay • Hindi 1080p [HLS] [⏳]", formattedUnprobed)
 
@@ -251,14 +253,14 @@ class StreamProberTest {
         assertEquals("Vidplay • Hindi 1080p [HLS] [⚡ 85ms 🟢]", formattedProbed)
 
         // Link 2: Dead progressive MP4 link where source == name
-        val link2 = ExtractorLink(
+        val link2 = newExtractorLink(
             source = "Streamtape",
             name = "Streamtape",
             url = "https://streamtape.com/v/dead404",
-            referer = "",
-            quality = Qualities.P720.value,
             type = ExtractorLinkType.VIDEO
-        )
+        ) {
+            this.quality = Qualities.P720.value
+        }
         GhostScanner.putProbeResult(
             link2.url,
             StreamProbeResult(link2.url, 1500L, 404, true, 100000, -96000)

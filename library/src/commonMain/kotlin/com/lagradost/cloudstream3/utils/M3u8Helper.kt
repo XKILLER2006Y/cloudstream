@@ -84,6 +84,9 @@ object M3u8Helper2 {
         Regex("""#EXT-X-STREAM-INF:(?:(?:.*?(?:RESOLUTION=\d+x(\d+)).*?\s+(.*))|(?:.*?\s+(.*)))""")
     private val TS_EXTENSION_REGEX =
         Regex("""#EXTINF:(([0-9]*[.])?[0-9]+|).*\n(.+?\n)""") // fuck it we ball, who cares about the type anyways
+    private val KEY_METHOD_REGEX = Regex("""METHOD=([^,]+)""")
+    private val KEY_URI_REGEX = Regex("""URI="?([^",]+)"?""")
+    private val KEY_IV_REGEX = Regex("""IV=([^,\s]+)""")
 
     private fun absoluteExtensionDetermination(url: String): String? {
         val split = url.split("/")
@@ -382,9 +385,9 @@ object M3u8Helper2 {
         val encryptionState: Boolean
 
         if (keyLine != null && !keyLine.contains("METHOD=NONE")) {
-            val method = Regex("""METHOD=([^,]+)""").find(keyLine)?.groupValues?.getOrNull(1)
-            val uri = Regex("""URI="?([^",]+)"?""").find(keyLine)?.groupValues?.getOrNull(1)
-            val rawIv = Regex("""IV=([^,\s]+)""").find(keyLine)?.groupValues?.getOrNull(1)
+            val method = KEY_METHOD_REGEX.find(keyLine)?.groupValues?.getOrNull(1)
+            val uri = KEY_URI_REGEX.find(keyLine)?.groupValues?.getOrNull(1)
+            val rawIv = KEY_IV_REGEX.find(keyLine)?.groupValues?.getOrNull(1)
 
             if (!method.isNullOrBlank() && !uri.isNullOrBlank()) {
                 encryptionState = true

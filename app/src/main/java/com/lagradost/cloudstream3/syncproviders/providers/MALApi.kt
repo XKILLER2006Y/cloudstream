@@ -37,6 +37,8 @@ import java.util.Locale
 
 /** max 100 via https://myanimelist.net/apiconfig/references/api/v2#tag/anime */
 const val MAL_MAX_SEARCH_LIMIT = 25
+private val MAL_ANIME_PATH_REGEX = Regex("""/anime/([^/?#]+)""")
+private val MAL_OFFSET_REGEX = Regex("""offset=(\d+)""")
 
 class MALApi : SyncAPI() {
     override var name = "MAL"
@@ -134,7 +136,7 @@ class MALApi : SyncAPI() {
     }
 
     override fun urlToId(url: String): String? =
-        Regex("""/anime/([^/?#]+)""").find(url)?.groupValues?.getOrNull(1)
+        MAL_ANIME_PATH_REGEX.find(url)?.groupValues?.getOrNull(1)
 
     override suspend fun updateStatus(
         auth: AuthData?,
@@ -558,12 +560,11 @@ class MALApi : SyncAPI() {
     private suspend fun getMalAnimeList(token: AuthToken): Array<Data>? {
         var offset = 0
         val fullList = mutableListOf<Data>()
-        val offsetRegex = Regex("""offset=(\d+)""")
         while (true) {
             val data: MalList = getMalAnimeListSlice(token, offset) ?: return null
             fullList.addAll(data.data)
             offset =
-                data.paging.next?.let { offsetRegex.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+                data.paging.next?.let { MAL_OFFSET_REGEX.find(it)?.groupValues?.get(1)?.toIntOrNull() }
                     ?: break
         }
         return fullList.toTypedArray()

@@ -168,10 +168,6 @@ class SubSourceApi : SubtitleAPI() {
     @Serializable
     data class DownloadRoot(
         @JsonProperty("subtitle") @SerialName("subtitle") var subtitle: Subtitle,
-        //@SerializedName("movie"         ) var movie         : Movie?         = Movie(),
-        //@SerializedName("donationLinks" ) var donationLinks : DonationLinks? = DonationLinks(),
-        //@SerializedName("isDownloaded"  ) var isDownloaded  : Boolean?       = null,
-        //@SerializedName("user_rated"    ) var userRated     : String?        = null
     )
 
     @Serializable
@@ -181,9 +177,7 @@ class SubSourceApi : SubtitleAPI() {
         @JsonProperty("uploaded_at") @SerialName("uploaded_at") var uploadedAt: String? = null,
         @JsonProperty("language") @SerialName("language") var language: String? = null,
         @JsonProperty("rating") @SerialName("rating") var rating: String? = null,
-        //SerialName("rates"            ) var rates           : Rates?              = Rates(),
         @JsonProperty("uploaded_by") @SerialName("uploaded_by") var uploadedBy: Int? = null,
-        //@SerialName("contribs"         ) var contribs        : ArrayList<Contribs> = arrayListOf(),
         @JsonProperty("release_info") @SerialName("release_info") var releaseInfo: ArrayList<String> = arrayListOf(),
         @JsonProperty("commentary") @SerialName("commentary") var commentary: String? = null,
         @JsonProperty("files") @SerialName("files") var files: String? = null,

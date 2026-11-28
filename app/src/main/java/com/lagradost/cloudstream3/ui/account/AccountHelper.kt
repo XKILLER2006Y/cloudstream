@@ -14,24 +14,17 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.core.widget.doOnTextChanged
-import androidx.lifecycle.ViewModelProvider
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import coil3.ImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getActivity
 import com.lagradost.cloudstream3.CommonActivity.showToast
 import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.databinding.AccountEditDialogBinding
-import com.lagradost.cloudstream3.databinding.AccountSelectLinearBinding
 import com.lagradost.cloudstream3.databinding.BottomInputDialogBinding
 import com.lagradost.cloudstream3.databinding.LockPinDialogBinding
 import com.lagradost.cloudstream3.mvvm.logError
-import com.lagradost.cloudstream3.mvvm.observe
-import com.lagradost.cloudstream3.ui.result.setLinearListLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.setDefaultFocus
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getDefaultAccount
@@ -291,9 +284,9 @@ object AccountHelper {
             // they don't get completely locked out
             builder.setNeutralButton(R.string.use_default_account) { _, _ ->
                 val activity = context.getActivity()
-                if (activity is AccountSelectActivity) {
+                if (activity is AccountSelectActivity2) {
                     isPinValid = true
-                    activity.accountViewModel.handleAccountSelect(getDefaultAccount(context), activity)
+                    activity.loginDefaultAccount()
                 }
             }
         }
@@ -377,64 +370,5 @@ object AccountHelper {
             R.id.accountSelectActivity,
             Bundle().apply { putBoolean(AccountSelectActivity2.IS_FROM_MAIN_ACTIVITY, true) }
         )
-        /*
-        val viewModel = ViewModelProvider(activity)[AccountViewModel::class.java]
-
-        val binding: AccountSelectLinearBinding = AccountSelectLinearBinding.inflate(
-            LayoutInflater.from(activity)
-        )
-
-        val builder = BottomSheetDialog(activity)
-        builder.setContentView(binding.root)
-        builder.show()
-
-        binding.manageAccountsButton.setOnClickListener {
-            activity.navigate(
-                R.id.accountSelectActivity,
-                Bundle().apply { putBoolean("isEditingFromMainActivity", true) }
-            )
-            builder.dismissSafe()
-        }
-
-        val recyclerView: RecyclerView = binding.accountRecyclerView
-
-        val itemSize = recyclerView.resources.getDimensionPixelSize(
-            R.dimen.account_select_linear_item_size
-        )
-
-        recyclerView.addItemDecoration(AccountSelectLinearItemDecoration(itemSize))
-
-        recyclerView.setLinearListLayout(isHorizontal = true)
-
-        val currentAccount = DataStoreHelper.accounts.firstOrNull {
-            it.keyIndex == DataStoreHelper.selectedKeyIndex
-        } ?: getDefaultAccount(activity)
-
-        // We want to make sure the accounts are up-to-date
-        viewModel.handleAccountSelect(
-            currentAccount,
-            activity,
-            reloadForActivity = true
-        )
-
-        activity.observe(viewModel.accounts) { liveAccounts ->
-            recyclerView.adapter = AccountAdapter(
-                accountSelectCallback = { account ->
-                    viewModel.handleAccountSelect(account, activity)
-                    builder.dismissSafe()
-                },
-                accountCreateCallback = { viewModel.handleAccountUpdate(it, activity) },
-                accountEditCallback = { viewModel.handleAccountUpdate(it, activity) },
-                accountDeleteCallback = { viewModel.handleAccountDelete(it, activity) }
-            ).apply {
-                submitList(liveAccounts)
-            }
-
-            activity.observe(viewModel.selectedKeyIndex) { selectedKeyIndex ->
-                // Scroll to current account (which is focused by default)
-                val layoutManager = recyclerView.layoutManager as LinearLayoutManager
-                layoutManager.scrollToPositionWithOffset(selectedKeyIndex, 0)
-            }
-        }*/
     }
 }

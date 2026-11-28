@@ -24,8 +24,8 @@
         tools:ignore="QueryAllPackagesPermission" />
 
     <queries>
-        <!-- 
-            QUERY_ALL_PACKAGES does not work on some devices running Android 11+ (like Google TV 14), 
+        <!--
+            QUERY_ALL_PACKAGES does not work on some devices running Android 11+ (like Google TV 14),
             so we must explicitly specify the packages and intent patterns we query to ensure visibility.
         -->
         <!-- For external video players -->
@@ -63,7 +63,7 @@
         <package android:name="com.gianlu.aria2android" />
         <package android:name="org.xbmc.kodi" />
         <package android:name="org.courville.nova" />
-        
+
         <!-- Torrent clients -->
         <package android:name="org.proninyaroslav.libretorrent" />
         <package android:name="com.biglybt.android.client" />
@@ -313,5 +313,5 @@
                 android:resource="@xml/provider_paths" />
         </provider>
     </application>
-    
+
 </manifest>

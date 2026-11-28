@@ -7,8 +7,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
 import com.lagradost.cloudstream4.compose.LiquidGlassCard
+import com.lagradost.cloudstream4.theme.LocalGlassEnabled
 import com.mihon.presentation.settings.widget.PreferenceGroupHeader
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
@@ -63,17 +65,35 @@ fun PreferenceScreen(
                     if (!preference.enabled) return@fastForEachIndexed
 
                     item {
-                        LiquidGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Column {
+                        if (LocalGlassEnabled.current) {
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Column {
+                                    PreferenceGroupHeader(title = preference.title)
+                                    preference.preferenceItems.forEach { item ->
+                                        PreferenceItem(
+                                            item = item,
+                                            highlightKey = activeHighlightKey,
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 PreferenceGroupHeader(title = preference.title)
                                 preference.preferenceItems.forEach { item ->
                                     PreferenceItem(
                                         item = item,
                                         highlightKey = activeHighlightKey,
+                                    )
+                                }
+                                if (i < items.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                                     )
                                 }
                             }

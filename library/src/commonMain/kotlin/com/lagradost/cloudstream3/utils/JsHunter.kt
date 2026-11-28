@@ -3,6 +3,11 @@ package com.lagradost.cloudstream3.utils
 import com.lagradost.cloudstream3.mvvm.logError
 import kotlin.math.pow
 
+private val HUNTER_DETECT_REGEX =
+    Regex("""eval\s*\(\s*function\s*\(\s*h\s*,\s*u\s*,\s*n\s*,\s*t\s*,\s*e\s*,\s*r\s*\)""")
+private val HUNTER_DEHUNT_REGEX =
+    Regex("""(?s)\}\(\s*["']([^"']+)["']\s*,\s*[^,]+\s*,\s*["']([^"']+)["']\s*,\s*(\d+)\s*,\s*(\d+)""")
+
 // author: https://github.com/daarkdemon
 class JsHunter(private val hunterJS: String) {
 
@@ -12,8 +17,7 @@ class JsHunter(private val hunterJS: String) {
      * @return true if it's H.U.N.T.E.R coded.
      */
     fun detect(): Boolean {
-        val regex = Regex("""eval\s*\(\s*function\s*\(\s*h\s*,\s*u\s*,\s*n\s*,\s*t\s*,\s*e\s*,\s*r\s*\)""")
-        return regex.containsMatchIn(hunterJS)
+        return HUNTER_DETECT_REGEX.containsMatchIn(hunterJS)
     }
 
     /**
@@ -23,8 +27,7 @@ class JsHunter(private val hunterJS: String) {
      */
     fun dehunt(): String? {
         try {
-            val regex = Regex("""(?s)\}\(\s*["']([^"']+)["']\s*,\s*[^,]+\s*,\s*["']([^"']+)["']\s*,\s*(\d+)\s*,\s*(\d+)""")
-            val match = regex.find(hunterJS)
+            val match = HUNTER_DEHUNT_REGEX.find(hunterJS)
             if (match != null && match.groupValues.size >= 5) {
                 val h = match.groupValues[1]
                 val n = match.groupValues[2]

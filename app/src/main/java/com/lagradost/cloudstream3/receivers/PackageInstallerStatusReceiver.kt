@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.util.Log
 import com.lagradost.cloudstream3.utils.getSafeParcelableExtra
 
 /** https://medium.com/@solrudev/painless-building-of-an-android-package-installer-app-d5a09b5df432 */
@@ -16,7 +17,7 @@ class PackageInstallerStatusReceiver : BroadcastReceiver() {
                         userAction.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         context.startActivity(userAction)
                     } catch (e: Exception) {
-                        println("PackageInstallerStatusReceiver: failed to start activity: ${e.message}")
+                        Log.e("PackageInstallerStatus", "Failed to start activity: ${e.message}", e)
                     }
                 }
             }
@@ -25,7 +26,7 @@ class PackageInstallerStatusReceiver : BroadcastReceiver() {
             }
             else -> {
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                println("PackageInstallerStatusReceiver: status=$status, message=$message")
+                Log.w("PackageInstallerStatus", "status=$status, message=$message")
             }
         }
     }

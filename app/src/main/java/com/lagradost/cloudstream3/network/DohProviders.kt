@@ -1,7 +1,5 @@
 package com.lagradost.cloudstream3.network
 
-import android.os.Build
-import android.util.Log
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient

@@ -116,7 +116,7 @@ open class XStreamCdn : ExtractorApi() {
 
             val userData = sources?.player?.posterFile?.split("/")?.getOrNull(2)
             if (userData != null) {
-                sources?.captions?.map {
+                sources.captions?.forEach {
                     subtitleCallback.invoke(
                         newSubtitleFile(
                             it?.language.toString(),

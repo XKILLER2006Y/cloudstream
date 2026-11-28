@@ -23,7 +23,6 @@ import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.services.PackageInstallerService
 import com.lagradost.cloudstream3.utils.AppContextUtils.setDefaultFocus
-import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.GitInfo.currentCommitHash
@@ -32,7 +31,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import okio.BufferedSink
 import okio.buffer
 import okio.sink
 import java.io.BufferedReader
@@ -46,6 +44,9 @@ object InAppUpdater {
 
     private const val PRERELEASE_PACKAGE_NAME = "com.lagradost.cloudstream3.prerelease"
     private const val LOG_TAG = "InAppUpdater"
+    private val RELEASE_VERSION_REGEX = Regex("""(.*?((\d+)\.(\d+)\.(\d+))\.apk)$""")
+    private val LOCAL_VERSION_REGEX = Regex("""(.*?((\d+)\.(\d+)\.(\d+)).*)""")
+    private val CHANGELOG_LINK_REGEX = Regex("\\[(.*?)]\\((.*?)\\)")
 
     @Serializable
     private data class GithubAsset(
@@ -108,13 +109,11 @@ object InAppUpdater {
         val response = tryParseJson<Array<GithubRelease>>(req.text)?.toList()
             ?: return Update(false, null, null, null, null)
 
-        val versionRegex = Regex("""(.*?((\d+)\.(\d+)\.(\d+))\.apk)$""")
-        val versionRegexLocal = Regex("""(.*?((\d+)\.(\d+)\.(\d+)).*)""")
         val foundList = response.filter { rel ->
             !rel.prerelease
         }.sortedWith(compareBy { release ->
             release.assets.firstOrNull { it.contentType == "application/vnd.android.package-archive" }?.name?.let { it1 ->
-                versionRegex.find(it1)?.groupValues?.let {
+                RELEASE_VERSION_REGEX.find(it1)?.groupValues?.let {
                     (it.getOrNull(3)?.toIntOrNull() ?: 0) * 100_000_000 +
                     (it.getOrNull(4)?.toIntOrNull() ?: 0) * 10_000 +
                     (it.getOrNull(5)?.toIntOrNull() ?: 0)
@@ -126,7 +125,7 @@ object InAppUpdater {
         val foundAsset = found?.assets?.firstOrNull {
             it.contentType == "application/vnd.android.package-archive" || it.name.endsWith(".apk", ignoreCase = true)
         }
-        val foundVersion = foundAsset?.name?.let { versionRegex.find(it) }
+        val foundVersion = foundAsset?.name?.let { RELEASE_VERSION_REGEX.find(it) }
 
         if (foundVersion == null) {
             return Update(false, null, null, null, null)
@@ -140,7 +139,7 @@ object InAppUpdater {
             false
         } else {
             val localScore = currentVersion?.versionName?.let { versionName ->
-                versionRegexLocal.find(versionName)?.groupValues?.let {
+                LOCAL_VERSION_REGEX.find(versionName)?.groupValues?.let {
                     (it.getOrNull(3)?.toIntOrNull() ?: 0) * 100_000_000 +
                     (it.getOrNull(4)?.toIntOrNull() ?: 0) * 10_000 +
                     (it.getOrNull(5)?.toIntOrNull() ?: 0)
@@ -297,7 +296,6 @@ object InAppUpdater {
         }
     }
 
-
     /**
      * @param checkAutoUpdate if the update check was launched automatically
      * @param installPrerelease if we want to install the pre-release version
@@ -341,8 +339,7 @@ object InAppUpdater {
                     )
                 )
 
-                val logRegex = Regex("\\[(.*?)]\\((.*?)\\)")
-                val sanitizedChangelog = update.changelog?.replace(logRegex) { matchResult ->
+                val sanitizedChangelog = update.changelog?.replace(CHANGELOG_LINK_REGEX) { matchResult ->
                     matchResult.groupValues[1]
                 } // Sanitized because it looks cluttered
 

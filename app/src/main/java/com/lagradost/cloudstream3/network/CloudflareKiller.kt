@@ -3,10 +3,8 @@ package com.lagradost.cloudstream3.network
 import android.util.Log
 import android.webkit.CookieManager
 import androidx.annotation.AnyThread
-import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.mvvm.debugWarning
 import com.lagradost.cloudstream3.mvvm.safe
-import com.lagradost.nicehttp.Requests.Companion.await
 import com.lagradost.nicehttp.cookies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -18,7 +16,6 @@ import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
 import java.util.concurrent.ConcurrentHashMap
-
 
 @AnyThread
 class CloudflareKiller : Interceptor {

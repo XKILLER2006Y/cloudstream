@@ -67,7 +67,6 @@ import com.lagradost.cloudstream3.ui.subtitles.SaveCaptionStyle
 import com.lagradost.cloudstream3.ui.subtitles.SubtitlesFragment
 import com.lagradost.cloudstream3.utils.AppContextUtils
 import com.lagradost.cloudstream3.utils.AppContextUtils.abandonLocalAudioFocus
-import com.lagradost.cloudstream3.utils.AppContextUtils.requestLocalAudioFocus
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.UIHelper.hideKeyboard
 import com.lagradost.cloudstream3.utils.UIHelper.hideSystemUI
@@ -889,10 +888,15 @@ class PlayerView @JvmOverloads constructor(
      * Host fragments call this from [Callbacks.playerDimensionsLoaded] to apply rotation.
      */
     fun dynamicOrientation(): Int {
-        if (isLayout(TV or EMULATOR)) return ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        return if (autoPlayerRotateEnabled && isVerticalOrientation)
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (isLayout(TV)) return ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (autoPlayerRotateEnabled && isVerticalOrientation) {
+            return ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        }
+        val metrics = resources.displayMetrics
+        if (isLayout(EMULATOR) && metrics.heightPixels > metrics.widthPixels) {
+            return ActivityInfo.SCREEN_ORIENTATION_USER
+        }
+        return ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     /** Event dispatch */

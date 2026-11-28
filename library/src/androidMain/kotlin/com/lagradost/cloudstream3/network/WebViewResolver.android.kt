@@ -3,7 +3,6 @@ package com.lagradost.cloudstream3.network
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.http.SslError
-import android.os.Looper
 import android.webkit.*
 import com.lagradost.api.Log
 import com.lagradost.api.getContext
@@ -13,14 +12,12 @@ import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.utils.Coroutines.atomicListOf
 import com.lagradost.cloudstream3.utils.Coroutines.main
-import com.lagradost.cloudstream3.utils.Coroutines.mainWork
 import com.lagradost.cloudstream3.utils.Coroutines.runOnMainThread
 import com.lagradost.nicehttp.requestCreator
 import io.ktor.http.Url
 import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Interceptor
@@ -287,6 +284,25 @@ actual class WebViewResolver actual constructor(
                         destroyWebView()
                         deferred.complete(null)
                         return true
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?
+                    ) {
+                        if (request?.isForMainFrame == true && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                            when (error?.errorCode) {
+                                ERROR_HOST_LOOKUP,
+                                ERROR_CONNECT,
+                                ERROR_FAILED_SSL_HANDSHAKE,
+                                ERROR_BAD_URL -> {
+                                    Log.e(TAG, "Terminal WebView error ${error.errorCode} on $url")
+                                    destroyWebView()
+                                    deferred.complete(null)
+                                }
+                            }
+                        }
                     }
 
                     override fun onReceivedSslError(

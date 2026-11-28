@@ -12,7 +12,7 @@ class AlwaysAskAction : VideoClickAction() {
 
     // Only show in settings, not on a video
     override fun shouldShow(context: Context?, video: ResultEpisode?): Boolean = video == null
-    
+
     override suspend fun runAction(
         context: Context?,
         video: ResultEpisode,

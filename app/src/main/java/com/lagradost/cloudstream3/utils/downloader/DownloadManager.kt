@@ -1,23 +1,11 @@
 package com.lagradost.cloudstream3.utils.downloader
 
 
-import android.Manifest
-import android.annotation.SuppressLint
 import android.app.Notification
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import android.os.Build.VERSION.SDK_INT
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.DrawableRes
-import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.PendingIntentCompat
-import androidx.core.net.toUri
 import androidx.preference.PreferenceManager
 import com.lagradost.cloudstream3.APIHolder.getApiFromNameNull
 import com.lagradost.cloudstream3.BuildConfig
@@ -26,14 +14,12 @@ import com.lagradost.cloudstream3.CommonActivity.showToast
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.removeKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
 import com.lagradost.cloudstream3.IDownloadableMinimum
-import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.mvvm.launchSafe
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.safe
-import com.lagradost.cloudstream3.services.VideoDownloadService
 import com.lagradost.cloudstream3.sortUrls
 import com.lagradost.cloudstream3.ui.download.DOWNLOAD_NAVIGATE_TO
 import com.lagradost.cloudstream3.ui.player.LOADTYPE_INAPP_DOWNLOAD
@@ -44,7 +30,6 @@ import com.lagradost.cloudstream3.ui.player.source_priority.QualityDataHelper.ge
 import com.lagradost.cloudstream3.ui.result.ExtractorSubtitleLink
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
 import com.lagradost.cloudstream3.ui.subtitles.SubtitlesFragment
-import com.lagradost.cloudstream3.utils.AppContextUtils.createNotificationChannel
 import com.lagradost.cloudstream3.utils.AppContextUtils.sortSubs
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.Coroutines.main
@@ -60,7 +45,6 @@ import com.lagradost.cloudstream3.utils.M3u8Helper
 import com.lagradost.cloudstream3.utils.M3u8Helper2
 import com.lagradost.cloudstream3.utils.SubtitleHelper.fromTagToEnglishLanguageName
 import com.lagradost.cloudstream3.utils.SubtitleUtils.deleteMatchingSubtitles
-import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.downloader.DownloadFileManagement.getBasePath
 import com.lagradost.cloudstream3.utils.downloader.DownloadFileManagement.getDefaultDir
 import com.lagradost.cloudstream3.utils.downloader.DownloadFileManagement.getFileName
@@ -80,8 +64,6 @@ import com.lagradost.cloudstream3.utils.downloader.DownloadObjects.DownloadQueue
 import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.appendAndDontOverride
 import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.cancel
 import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.downloadSubtitle
-import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.getEstimatedTimeLeft
-import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.getImageBitmapFromUrl
 import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.join
 import com.lagradost.cloudstream3.utils.txt
 import com.lagradost.safefile.SafeFile
@@ -123,7 +105,6 @@ object VideoDownloadManager {
     val currentDownloads: StateFlow<Set<Int>> = _currentDownloads
 
     const val TAG = "VDM"
-    private const val DOWNLOAD_NOTIFICATION_TAG = "FROM_DOWNLOADER"
 
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Safari/537.36"
@@ -201,281 +182,14 @@ object VideoDownloadManager {
      * [KEY_RESUME_PACKAGES] can store keys which should not be automatically queued, unlike this key.
      */
     const val KEY_RESUME_IN_QUEUE = "download_resume_queue_key"
-//    private const val KEY_RESUME_QUEUE_PACKAGES = "download_q_resume"
 
     val downloadStatus: MutableMap<Int, DownloadType> = java.util.concurrent.ConcurrentHashMap<Int, DownloadType>()
     val downloadStatusEvent = Event<Pair<Int, DownloadType>>()
     val downloadDeleteEvent = Event<Int>()
     val downloadEvent = Event<Pair<Int, DownloadActionType>>()
     val downloadProgressEvent = Event<Triple<Int, Long, Long>>()
-//    val downloadQueue = LinkedList<DownloadResumePackage>()
 
-    private var hasCreatedNotChannel = false
-
-    private fun Context.createNotificationChannel() {
-        hasCreatedNotChannel = true
-
-        this.createNotificationChannel(
-            DOWNLOAD_CHANNEL_ID,
-            DOWNLOAD_CHANNEL_NAME,
-            DOWNLOAD_CHANNEL_DESCRIPT
-        )
-    }
-
-    fun cancelAllDownloadNotifications(context: Context) {
-        val manager = NotificationManagerCompat.from(context)
-        manager.activeNotifications.forEach { notification ->
-            if (notification.tag == DOWNLOAD_NOTIFICATION_TAG) {
-                manager.cancel(DOWNLOAD_NOTIFICATION_TAG, notification.id)
-            }
-        }
-    }
-
-
-    /**
-     * @param hlsProgress will together with hlsTotal display another notification if used, to lessen the confusion about estimated size.
-     * */
-    @SuppressLint("StringFormatInvalid")
-    private suspend fun createDownloadNotification(
-        context: Context,
-        source: String?,
-        linkName: String?,
-        ep: DownloadEpisodeMetadata,
-        state: DownloadType,
-        progress: Long,
-        total: Long,
-        notificationCallback: (Int, Notification) -> Unit,
-        hlsProgress: Long? = null,
-        hlsTotal: Long? = null,
-        bytesPerSecond: Long
-    ): Notification? {
-        try {
-            if (total <= 0) return null// crash, invalid data
-
-            val builder = NotificationCompat.Builder(context, DOWNLOAD_CHANNEL_ID)
-                .setAutoCancel(true)
-                .setColorized(true)
-                .setOnlyAlertOnce(true)
-                .setShowWhen(false)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                .setColor(context.colorFromAttribute(R.attr.colorPrimary))
-                .setContentTitle(ep.mainName)
-                .setSmallIcon(
-                    when (state) {
-                        DownloadType.IsDone -> imgDone
-                        DownloadType.IsDownloading -> imgDownloading
-                        DownloadType.IsPaused -> imgPaused
-                        DownloadType.IsFailed -> imgError
-                        DownloadType.IsStopped -> imgStopped
-                        DownloadType.IsPending -> imgDownloading
-                    }
-                )
-
-            if (ep.sourceApiName != null) {
-                builder.setSubText(ep.sourceApiName)
-            }
-
-            if (source != null) {
-                val intent = Intent(context, MainActivity::class.java).apply {
-                    data = source.toUri()
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                }
-                val pendingIntent =
-                    PendingIntentCompat.getActivity(context, 0, intent, 0, false)
-                builder.setContentIntent(pendingIntent)
-            }
-
-            if (state == DownloadType.IsDownloading || state == DownloadType.IsPaused) {
-                builder.setProgress((total / 1000).toInt(), (progress / 1000).toInt(), false)
-            } else if (state == DownloadType.IsPending) {
-                builder.setProgress(0, 0, true)
-            }
-
-            val rowTwoExtra = if (ep.name != null) " - ${ep.name}\n" else ""
-            val rowTwo = if (ep.season != null && ep.episode != null) {
-                "${context.getString(R.string.season_short)}${ep.season}:${context.getString(R.string.episode_short)}${ep.episode}" + rowTwoExtra
-            } else if (ep.episode != null) {
-                "${context.getString(R.string.episode)} ${ep.episode}" + rowTwoExtra
-            } else {
-                (ep.name ?: "") + ""
-            }
-            val downloadFormat = context.getString(R.string.download_format)
-
-            if (SDK_INT >= Build.VERSION_CODES.O) {
-                if (ep.poster != null) {
-                    val poster = withContext(Dispatchers.IO) {
-                        context.getImageBitmapFromUrl(ep.poster)
-                    }
-                    if (poster != null)
-                        builder.setLargeIcon(poster)
-                }
-
-                val progressPercentage: Long
-                val progressMbString: String
-                val totalMbString: String
-                val suffix: String
-
-                val mbFormat = "%.1f MB"
-
-                if (hlsProgress != null && hlsTotal != null) {
-                    progressPercentage = hlsProgress * 100 / hlsTotal
-                    progressMbString = hlsProgress.toString()
-                    totalMbString = hlsTotal.toString()
-                    suffix = " - $mbFormat".format(progress / 1000000f)
-                } else {
-                    progressPercentage = progress * 100 / total
-                    progressMbString = mbFormat.format(progress / 1000000f)
-                    totalMbString = mbFormat.format(total / 1000000f)
-                    suffix = ""
-                }
-
-                val mbPerSecondString =
-                    if (state == DownloadType.IsDownloading) {
-                        " ($mbFormat/s)".format(bytesPerSecond.toFloat() / 1000000f)
-                    } else ""
-
-                val remainingTime =
-                    if (state == DownloadType.IsDownloading) {
-                        getEstimatedTimeLeft(context, bytesPerSecond, progress, total)
-                    } else ""
-
-                val bigText =
-                    when (state) {
-                        DownloadType.IsDownloading, DownloadType.IsPaused -> {
-                            (if (linkName == null) "" else "$linkName\n") + "$rowTwo\n$progressPercentage % ($progressMbString/$totalMbString)$suffix$mbPerSecondString $remainingTime"
-                        }
-
-                        DownloadType.IsPending -> {
-                            (if (linkName == null) "" else "$linkName\n") + rowTwo
-                        }
-
-                        DownloadType.IsFailed -> {
-                            downloadFormat.format(
-                                context.getString(R.string.download_failed),
-                                rowTwo
-                            )
-                        }
-
-                        DownloadType.IsDone -> {
-                            downloadFormat.format(context.getString(R.string.download_done), rowTwo)
-                        }
-
-                        DownloadType.IsStopped -> {
-                            downloadFormat.format(
-                                context.getString(R.string.download_canceled),
-                                rowTwo
-                            )
-                        }
-                    }
-
-                val bodyStyle = NotificationCompat.BigTextStyle()
-                bodyStyle.bigText(bigText)
-                builder.setStyle(bodyStyle)
-            } else {
-                val txt =
-                    when (state) {
-                        DownloadType.IsDownloading, DownloadType.IsPaused, DownloadType.IsPending -> {
-                            rowTwo
-                        }
-
-                        DownloadType.IsFailed -> {
-                            downloadFormat.format(
-                                context.getString(R.string.download_failed),
-                                rowTwo
-                            )
-                        }
-
-                        DownloadType.IsDone -> {
-                            downloadFormat.format(context.getString(R.string.download_done), rowTwo)
-                        }
-
-                        DownloadType.IsStopped -> {
-                            downloadFormat.format(
-                                context.getString(R.string.download_canceled),
-                                rowTwo
-                            )
-                        }
-                    }
-
-                builder.setContentText(txt)
-            }
-
-            if ((state == DownloadType.IsDownloading || state == DownloadType.IsPaused || state == DownloadType.IsPending) && SDK_INT >= Build.VERSION_CODES.O) {
-                val actionTypes: MutableList<DownloadActionType> = ArrayList()
-                // INIT
-                if (state == DownloadType.IsDownloading) {
-                    actionTypes.add(DownloadActionType.Pause)
-                    actionTypes.add(DownloadActionType.Stop)
-                }
-
-                if (state == DownloadType.IsPaused) {
-                    actionTypes.add(DownloadActionType.Resume)
-                    actionTypes.add(DownloadActionType.Stop)
-                }
-                if (state == DownloadType.IsPending) {
-                    actionTypes.add(DownloadActionType.Stop)
-                }
-
-                // ADD ACTIONS
-                for ((index, i) in actionTypes.withIndex()) {
-                    val actionResultIntent = Intent(context, VideoDownloadService::class.java)
-
-                    actionResultIntent.putExtra(
-                        "type", when (i) {
-                            DownloadActionType.Resume -> "resume"
-                            DownloadActionType.Pause -> "pause"
-                            DownloadActionType.Stop -> "stop"
-                        }
-                    )
-
-                    actionResultIntent.putExtra("id", ep.id)
-
-                    val pending: PendingIntent = PendingIntent.getBroadcast(
-                        // BECAUSE episodes lying near will have the same id +1, index will give the same requested as the previous episode, *100000 fixes this
-                        context, (4337 + index * 1000000 + ep.id),
-                        actionResultIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-
-                    builder.addAction(
-                        NotificationCompat.Action(
-                            when (i) {
-                                DownloadActionType.Resume -> pressToResumeIcon
-                                DownloadActionType.Pause -> pressToPauseIcon
-                                DownloadActionType.Stop -> pressToStopIcon
-                            }, when (i) {
-                                DownloadActionType.Resume -> context.getString(R.string.resume)
-                                DownloadActionType.Pause -> context.getString(R.string.pause)
-                                DownloadActionType.Stop -> context.getString(R.string.cancel)
-                            }, pending
-                        )
-                    )
-                }
-            }
-
-            if (!hasCreatedNotChannel) {
-                context.createNotificationChannel()
-            }
-
-            val notification = builder.build()
-            notificationCallback(ep.id, notification)
-            with(NotificationManagerCompat.from(context)) {
-                // notificationId is a unique int for each notification that you must define
-                if (ActivityCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.POST_NOTIFICATIONS
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    return null
-                }
-                notify(DOWNLOAD_NOTIFICATION_TAG, ep.id, notification)
-            }
-            return notification
-        } catch (e: Exception) {
-            logError(e)
-            return null
-        }
-    }
+    fun cancelAllDownloadNotifications(context: Context) = DownloadNotificationHelper.cancelAll(context)
 
 
     @Throws(IOException::class)
@@ -569,8 +283,8 @@ object VideoDownloadManager {
             DOWNLOAD_FAILED
 
         val approxTotalBytes: Long
-            get() = totalBytes ?: hlsTotal?.let { total ->
-                (bytesDownloaded * (total / hlsProgress.toFloat())).toLong()
+            get() = totalBytes ?: hlsTotal?.takeIf { hlsProgress > 0 }?.let { total ->
+                (bytesDownloaded * (total.toFloat() / hlsProgress)).toLong()
             } ?: bytesDownloaded
 
         private var stopListener: (() -> Unit)? = null
@@ -676,7 +390,6 @@ object VideoDownloadManager {
             if (id != null)
                 downloadDeleteEvent(id)
 
-            //internalType = DownloadType.IsStopped
             notify()
         }
 
@@ -1041,7 +754,6 @@ object VideoDownloadManager {
         }
 
         var fileStream: OutputStream? = null
-        //var requestStream: InputStream? = null
         val metadata = DownloadMetaData(
             totalBytes = 0,
             bytesDownloaded = 0,
@@ -1275,7 +987,6 @@ object VideoDownloadManager {
             }
 
             if (metadata.type == DownloadType.IsStopped) {
-                // we need to close before delete
                 fileStream.closeQuietly()
                 metadata.onDelete()
                 stream.delete()
@@ -1385,6 +1096,14 @@ object VideoDownloadManager {
 
             val items = M3u8Helper2.hslLazy(m3u8, selectBest = true, requireAudio = true)
 
+            fun abortStopped(): DownloadStatus {
+                // We need to close before deleting the underlying stream file
+                fileStream.closeQuietly()
+                metadata.onDelete()
+                stream.delete()
+                return DOWNLOAD_STOPPED
+            }
+
             if (metadata.type == DownloadType.IsStopped) {
                 fileStream.closeQuietly()
                 metadata.onDelete()
@@ -1393,14 +1112,7 @@ object VideoDownloadManager {
             }
 
             metadata.hlsTotal = items.size
-            if (metadata.type != DownloadType.IsStopped) {
-                metadata.type = DownloadType.IsDownloading
-            } else {
-                fileStream.closeQuietly()
-                metadata.onDelete()
-                stream.delete()
-                return@withContext DOWNLOAD_STOPPED
-            }
+            metadata.type = DownloadType.IsDownloading
 
             val currentMutex = Mutex()
             val current = (startAt until items.size).iterator()
@@ -1532,7 +1244,6 @@ object VideoDownloadManager {
             }
 
             if (metadata.type == DownloadType.IsStopped) {
-                // we need to close before delete
                 fileStream.closeQuietly()
                 metadata.onDelete()
                 stream.delete()
@@ -1590,7 +1301,7 @@ object VideoDownloadManager {
             if (isTerminal || now - lastNotificationTime >= 500L) {
                 lastNotificationTime = now
                 ioSafe {
-                    createDownloadNotification(
+                    DownloadNotificationHelper.createDownloadNotification(
                         context,
                         source,
                         link.name,
@@ -1854,16 +1565,8 @@ object VideoDownloadManager {
             }
 
         companion object {
-            private fun displayNotification(context: Context, id: Int, notification: Notification) {
-                safe {
-                    if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED
-                    ) return@safe
-
-                    NotificationManagerCompat.from(context)
-                        .notify(DOWNLOAD_NOTIFICATION_TAG, id, notification)
-                }
-            }
+            private fun displayNotification(context: Context, id: Int, notification: Notification) =
+                DownloadNotificationHelper.displayNotification(context, id, notification)
         }
 
         private suspend fun downloadFromResume(
@@ -2130,7 +1833,7 @@ object VideoDownloadManager {
                     downloadItem.resultType
                 )
 
-            createDownloadNotification(
+            DownloadNotificationHelper.createDownloadNotification(
                 context,
                 downloadItem.apiName,
                 txt(R.string.loading).asString(context),
@@ -2166,8 +1869,7 @@ object VideoDownloadManager {
             linkLoadingJob?.join()
 
             // Remove link loading notification
-            NotificationManagerCompat.from(context)
-                .cancel(DOWNLOAD_NOTIFICATION_TAG, downloadItem.episode.id)
+            DownloadNotificationHelper.cancelById(context, downloadItem.episode.id)
 
             if (linkLoadingJob?.isCancelled == true) {
                 // Same as if no links, but no toast.

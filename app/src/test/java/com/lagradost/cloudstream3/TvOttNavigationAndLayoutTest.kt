@@ -3,7 +3,6 @@ package com.lagradost.cloudstream3
 import com.lagradost.cloudstream3.ui.search.SEARCH_HISTORY_CLEAR
 import com.lagradost.cloudstream3.ui.search.SEARCH_HISTORY_OPEN
 import com.lagradost.cloudstream3.ui.search.SEARCH_HISTORY_REMOVE
-import com.lagradost.cloudstream3.ui.search.SearchHistoryAdaptor
 import com.lagradost.cloudstream3.utils.ProviderHealthHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

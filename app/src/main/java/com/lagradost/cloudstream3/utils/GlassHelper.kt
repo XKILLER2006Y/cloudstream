@@ -131,9 +131,13 @@ object GlassHelper {
                     return
                 }
                 val wm = window.windowManager
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setDimAmount(0.62f)
                 if (wm != null && wm.isCrossWindowBlurEnabled) {
                     val safeRadius = blurRadius.coerceIn(0, 48)
                     window.setBackgroundBlurRadius(safeRadius)
+                } else {
+                    window.setBackgroundBlurRadius(0)
                 }
             } catch (_: Throwable) {}
         }

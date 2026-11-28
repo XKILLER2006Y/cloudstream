@@ -132,6 +132,8 @@ fun Throwable.getAllMessages(): String {
     return (this.message ?: "") + (this.cause?.getAllMessages()?.let { "\n$it" } ?: "")
 }
 
+private val TRAILING_PARENS_REGEX = Regex("""\(([^)]+)\)$""")
+
 fun Throwable.getStackTracePretty(showMessage: Boolean = true): String {
     val prefix = if (showMessage) this.message?.let { "$it\n" } ?: "" else ""
     return prefix + this.stackTraceToString()
@@ -140,7 +142,7 @@ fun Throwable.getStackTracePretty(showMessage: Boolean = true): String {
             val trimmed = line.trim()
             if (!trimmed.startsWith("at ")) return@mapNotNull null
             // pull "File.kt:42" out of "at com.pkg.Class.method(File.kt:42)"
-            Regex("""\(([^)]+)\)$""").find(trimmed)?.groupValues?.get(1)
+            TRAILING_PARENS_REGEX.find(trimmed)?.groupValues?.get(1)
                 ?.replace(":", " ")
         }
         .joinToString("\n")
@@ -179,7 +181,7 @@ fun <T> throwAbleToResource(
             val traceLine = throwable.stackTraceToString()
                 .lines()
                 .firstOrNull { it.contains("provider.kt", ignoreCase = true) }
-                ?.let { Regex("""\(([^)]+)\)$""").find(it)?.groupValues?.get(1) }
+                ?.let { TRAILING_PARENS_REGEX.find(it)?.groupValues?.get(1) }
             if (traceLine != null) {
                 return Resource.Failure(
                     false,

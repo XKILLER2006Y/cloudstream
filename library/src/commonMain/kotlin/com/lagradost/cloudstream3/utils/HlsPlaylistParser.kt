@@ -15,7 +15,7 @@
  */
 
 /*
- NOTE: This is a simplified and more portable kotlin media3 hls parser. 
+ NOTE: This is a simplified and more portable kotlin media3 hls parser.
  */
 package com.lagradost.cloudstream3.utils
 
@@ -280,7 +280,6 @@ object HlsPlaylistParser {
         fun resolveToUrl(baseUrl: String?, referenceUrl: String?): Url {
             return Url(resolve(baseUrl, referenceUrl))
         }
-
 
         /** The length of arrays returned by [.getUrlIndices].  */
         private
@@ -559,7 +558,6 @@ object HlsPlaylistParser {
          */
         val PLAYREADY_UUID = Uuid.fromLongs(-0x65fb0f8667bfbd7aL, -0x546d19a41f77a06bL)
 
-
         /** "cenc" scheme type name as defined in ISO/IEC 23001-7:2016.  */
         const val CENC_TYPE_cenc: String = "cenc"
 
@@ -571,7 +569,6 @@ object HlsPlaylistParser {
 
         /** "cbcs" scheme type name as defined in ISO/IEC 23001-7:2016.  */
         const val CENC_TYPE_cbcs: String = "cbcs"
-
 
         // LINT.IfChange(role_flags)
         /** Indicates a main track.  */
@@ -634,7 +631,6 @@ object HlsPlaylistParser {
         /** Indicates the track is intended for trick play.  */
         const val ROLE_FLAG_TRICK_PLAY: Int = 1 shl 14
 
-
         /** A type constant for a fake or empty track.  */
         const val TRACK_TYPE_NONE: Int = -2
 
@@ -662,7 +658,6 @@ object HlsPlaylistParser {
         /** A type constant for camera motion tracks.  */
         const val TRACK_TYPE_CAMERA_MOTION: Int = 6
 
-
         // LINT.IfChange(selection_flags)
         /** Indicates that the track should be selected if user preferences do not state otherwise.  */
         const val SELECTION_FLAG_DEFAULT: Int = 1
@@ -684,7 +679,6 @@ object HlsPlaylistParser {
          */
         const val SELECTION_FLAG_AUTOSELECT: Int = 1 shl 2 // 4
     }
-
 
     object MimeTypes {
         const val BASE_TYPE_VIDEO: String = "video"
@@ -721,7 +715,6 @@ object HlsPlaylistParser {
         const val VIDEO_MV_HEVC: String = "$BASE_TYPE_VIDEO/mv-hevc"
         const val VIDEO_RAW: String = "$BASE_TYPE_VIDEO/raw"
         const val VIDEO_UNKNOWN: String = "$BASE_TYPE_VIDEO/x-unknown"
-
 
         // audio/ MIME types
         const val AUDIO_MP4: String = "$BASE_TYPE_AUDIO/mp4"
@@ -762,12 +755,10 @@ object HlsPlaylistParser {
 
         const val AUDIO_UNKNOWN: String = "$BASE_TYPE_AUDIO/x-unknown"
 
-
         // text/ MIME types
         const val TEXT_VTT: String = "$BASE_TYPE_TEXT/vtt"
         const val TEXT_SSA: String = "$BASE_TYPE_TEXT/x-ssa"
         const val TEXT_UNKNOWN: String = "$BASE_TYPE_TEXT/x-unknown"
-
 
         // application/ MIME types
         const val APPLICATION_MP4: String = "$BASE_TYPE_APPLICATION/mp4"
@@ -786,7 +777,6 @@ object HlsPlaylistParser {
         const val APPLICATION_TX3G: String = "$BASE_TYPE_APPLICATION/x-quicktime-tx3g"
         const val APPLICATION_MP4VTT: String = "$BASE_TYPE_APPLICATION/x-mp4-vtt"
         const val APPLICATION_MP4CEA608: String = "$BASE_TYPE_APPLICATION/x-mp4-cea-608"
-
 
         const val APPLICATION_VOBSUB: String = "$BASE_TYPE_APPLICATION/vobsub"
         const val APPLICATION_PGS: String = "$BASE_TYPE_APPLICATION/pgs"
@@ -808,7 +798,6 @@ object HlsPlaylistParser {
 
         /** MIME type for an image URL loaded from an external image management framework.  */
         const val APPLICATION_EXTERNALLY_LOADED_IMAGE: String = "$BASE_TYPE_APPLICATION/x-image-uri"
-
 
         // image/ MIME types
         const val IMAGE_JPEG: String = "$BASE_TYPE_IMAGE/jpeg"
@@ -1021,11 +1010,10 @@ object HlsPlaylistParser {
                 || APPLICATION_MP4VTT == mimeType
                 || APPLICATION_VOBSUB == mimeType
                 || APPLICATION_PGS == mimeType
-                || APPLICATION_DVBSUBS == mimeType;
+                || APPLICATION_DVBSUBS == mimeType
 
         fun isImage(mimeType: String?): Boolean = BASE_TYPE_IMAGE == getTopLevelType(mimeType)
-                || APPLICATION_EXTERNALLY_LOADED_IMAGE == mimeType;
-
+                || APPLICATION_EXTERNALLY_LOADED_IMAGE == mimeType
 
         fun getTrackType(mimeType: String?): Int {
             return if (mimeType.isNullOrEmpty()) {
@@ -1143,7 +1131,6 @@ object HlsPlaylistParser {
             "Couldn't match $pattern in $line",  /* cause= */null
         )
 
-
     /**@PolyNull*/
     private fun parseOptionalStringAttr(
         line: String,
@@ -1166,7 +1153,6 @@ object HlsPlaylistParser {
             val varName = matchResult.groupValues.getOrNull(1)
             (if (varName != null) variableDefinitions?.get(varName) else null) ?: matchResult.value
         }
-
 
     private fun parseOptionalStringAttr(
         line: String, pattern: Regex, variableDefinitions: Map<String, String>?
@@ -1226,7 +1212,6 @@ object HlsPlaylistParser {
         else
             C.CENC_TYPE_cbcs
     }
-
 
     //@SelectionFlags
     private fun parseSelectionFlags(line: String): Int {
@@ -1289,7 +1274,7 @@ object HlsPlaylistParser {
         val subtitleGroupId: String?,
         val captionGroupId: String?,
     ) {
-        /** This is unfortunately impossible to do 100%, given that audio detection is hard without TS inspection, 
+        /** This is unfortunately impossible to do 100%, given that audio detection is hard without TS inspection,
          * however this is a generous safety abstraction */
         fun isPlayableStandalone(playlist: HlsMultivariantPlaylist): Boolean =
             mustContainAudio(playlist) && !isTrickPlay()
@@ -1371,7 +1356,6 @@ object HlsPlaylistParser {
 
         /** The closed caption renditions declared by the playlist. */
         val closedCaptions: List<Rendition>,
-
 
         /**
          * The format of the audio muxed in the variants. May be null if the playlist does not declare any
@@ -1728,7 +1712,6 @@ object HlsPlaylistParser {
         return true
     }
 
-
     fun parse(baseUri: String, text: String): HlsMultivariantPlaylist? {
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.any { it.startsWith(TAG_STREAM_INF) }) {
@@ -1925,23 +1908,6 @@ object HlsPlaylistParser {
 
         // TODO: Don't deduplicate variants by URL.
         val deduplicatedVariants = variants.distinctBy { it.url }
-        /*val deduplicatedVariants: ArrayList<Variant> = ArrayList<Variant>()
-        val urlsInDeduplicatedVariants = HashSet<Url>()
-        for (i in variants.indices) {
-            val variant: Variant = variants[i]
-            if (urlsInDeduplicatedVariants.add(variant.url)) {
-                Assertions.checkState(variant.format.metadata == null)
-                val hlsMetadataEntry: HlsTrackMetadataEntry =
-                    HlsTrackMetadataEntry( /* groupId= */
-                        null,  /* name= */
-                        null,
-                        checkNotNull(urlToVariantInfos[variant.url])
-                    )
-                val metadata = Metadata(hlsMetadataEntry)
-                val format: Format = variant.format.buildUpon().setMetadata(metadata).build()
-                deduplicatedVariants.add(variant.copyWithFormat(format))
-            }
-        }*/
 
         for (i in mediaTags.indices) {
             line = mediaTags[i]

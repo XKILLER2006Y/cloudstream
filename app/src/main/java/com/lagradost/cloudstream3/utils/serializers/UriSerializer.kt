@@ -29,7 +29,7 @@ import kotlinx.serialization.encoding.Encoder
  */
 @InternalAPI
 object UriSerializer : KSerializer<Uri> {
-    override val descriptor: SerialDescriptor = 
+    override val descriptor: SerialDescriptor =
         PrimitiveSerialDescriptor("Uri", PrimitiveKind.STRING)
 
     override fun serialize(encoder: Encoder, value: Uri) {

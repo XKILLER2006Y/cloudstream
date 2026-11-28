@@ -103,7 +103,7 @@ class AniListApi : SyncAPI() {
     }
 
     override suspend fun load(auth: AuthData?, id: String): SyncAPI.SyncResult? {
-        val internalId = (Regex("anilist\\.co/anime/(\\d*)").find(id)?.groupValues?.getOrNull(1)
+        val internalId = (ANILIST_ID_REGEX.find(id)?.groupValues?.getOrNull(1)
             ?: id).toIntOrNull() ?: throw ErrorLoadingException("Invalid internalId")
         val season = getSeason(internalId).data.media
         return SyncAPI.SyncResult(
@@ -195,11 +195,27 @@ class AniListApi : SyncAPI() {
         private val aniListStatusString =
             arrayOf("CURRENT", "COMPLETED", "PAUSED", "DROPPED", "PLANNING", "REPEATING")
 
+        private val ANILIST_ID_REGEX = Regex("anilist\\.co/anime/(\\d*)")
+        private val NON_ALNUM_REGEX = Regex("[^a-zA-Z0-9]")
+        private val BLACKLIST_TITLE_REGEX = Regex(
+            """ (${
+                listOf(
+                    "TV Dubbed",
+                    "(Dub)",
+                    "Subbed",
+                    "(TV)",
+                    "(Uncensored)",
+                    "(Censored)",
+                    "(\\d+)"
+                ).joinToString(separator = "|").replace("(", "\\(").replace(")", "\\)")
+            })"""
+        )
+
         const val ANILIST_CACHED_LIST: String = "anilist_cached_list"
 
         private fun fixName(name: String): String {
             return name.lowercase(Locale.ROOT).replace(" ", "")
-                .replace("[^a-zA-Z0-9]".toRegex(), "")
+                .replace(NON_ALNUM_REGEX, "")
         }
 
         private suspend fun searchShows(name: String): GetSearchRoot? {
@@ -287,25 +303,7 @@ class AniListApi : SyncAPI() {
 
         // Should use https://gist.github.com/purplepinapples/5dc60f15f2837bf1cea71b089cfeaa0a
         suspend fun getShowId(malId: String?, name: String, year: Int?): GetSearchMedia? {
-            // Strips these from the name
-            val blackList = listOf(
-                "TV Dubbed",
-                "(Dub)",
-                "Subbed",
-                "(TV)",
-                "(Uncensored)",
-                "(Censored)",
-                "(\\d+)" // year
-            )
-            val blackListRegex =
-                Regex(
-                    """ (${
-                        blackList.joinToString(separator = "|").replace("(", "\\(")
-                            .replace(")", "\\)")
-                    })"""
-                )
-            // println("NAME $name NEW NAME ${name.replace(blackListRegex, "")}")
-            val shows = searchShows(name.replace(blackListRegex, ""))
+            val shows = searchShows(name.replace(BLACKLIST_TITLE_REGEX, ""))
 
             shows?.data?.page?.media?.find {
                 (malId ?: "NONE") == it.idMal.toString()
@@ -692,7 +690,7 @@ class AniListApi : SyncAPI() {
         val mediaType = "ANIME"
         val query = """
                 query (${'$'}userID: Int = $userID, ${'$'}MEDIA: MediaType = $mediaType) {
-                    MediaListCollection (userId: ${'$'}userID, type: ${'$'}MEDIA) { 
+                    MediaListCollection (userId: ${'$'}userID, type: ${'$'}MEDIA) {
                         lists {
                             status
                             entries

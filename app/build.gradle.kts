@@ -87,6 +87,9 @@ android {
         }
     }
 
+    // Reads local.properties once for signing and BuildConfig keys
+    val localProperties = gradleLocalProperties(rootDir, project.providers)
+
     signingConfigs {
         // We just use SIGNING_KEY_ALIAS here since it won't change
         // so won't kill the configuration cache.
@@ -99,6 +102,23 @@ android {
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
                 keyAlias = System.getenv("SIGNING_KEY_ALIAS")
                 keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        }
+
+        val releaseStoreFile = (System.getenv("RELEASE_STORE_FILE") ?: localProperties["release.storeFile"] ?: "").toString()
+        val releaseStorePassword = (System.getenv("RELEASE_STORE_PASSWORD") ?: localProperties["release.storePassword"] ?: "").toString()
+        val releaseKeyAlias = (System.getenv("RELEASE_KEY_ALIAS") ?: localProperties["release.keyAlias"] ?: "").toString()
+        val releaseKeyPassword = (System.getenv("RELEASE_KEY_PASSWORD") ?: localProperties["release.keyPassword"] ?: "").toString()
+        if (releaseStoreFile.isNotBlank() &&
+            releaseStorePassword.isNotBlank() &&
+            releaseKeyAlias.isNotBlank() &&
+            releaseKeyPassword.isNotBlank()
+        ) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -118,9 +138,6 @@ android {
         versionName = libs.versions.versionName.get()
 
         manifestPlaceholders["target_sdk_version"] = libs.versions.targetSdk.get()
-
-        // Reads local.properties
-        val localProperties = gradleLocalProperties(rootDir, project.providers)
 
         buildConfigField(
             "long",
@@ -169,6 +186,9 @@ android {
     buildTypes {
         release {
             isDebuggable = false
+            if (signingConfigs.names.contains("release")) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             // CloudStream hosts external .cs3 DexClassLoader plugins that resolve host Kotlin stdlib,
             // coroutine, and library symbols dynamically at runtime; R8 stripping breaks plugin loading.
             isMinifyEnabled = false

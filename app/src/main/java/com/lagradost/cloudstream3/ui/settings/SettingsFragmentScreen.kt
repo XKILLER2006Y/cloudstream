@@ -91,6 +91,7 @@ import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.TV
 import com.lagradost.cloudstream4.compose.circleBorder
 import com.lagradost.cloudstream4.compose.focusOutline
+import com.lagradost.cloudstream4.theme.GlassAuroraBackdrop
 import com.lagradost.cloudstream4.theme.GlassSurfaceRole
 import com.lagradost.cloudstream4.theme.LocalGlassEnabled
 import com.lagradost.cloudstream4.theme.frostedGlassSurface
@@ -230,7 +231,12 @@ object SettingsFragmentScreen : Screen {
             }
         }
 
-        Scaffold { _ ->
+        val glassOn = LocalGlassEnabled.current
+        GlassAuroraBackdrop(enabled = glassOn) {
+        Scaffold(
+            containerColor = if (glassOn) Color.Transparent else MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground
+        ) { _ ->
             Column(modifier = Modifier.verticalScroll(outerListState)) {
                 Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
 
@@ -366,6 +372,7 @@ object SettingsFragmentScreen : Screen {
                     })
 
             }
+        }
         }
     }
 

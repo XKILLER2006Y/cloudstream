@@ -2,7 +2,6 @@ package com.lagradost.cloudstream3.ui.search
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.ColorStateList
 import android.view.View
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -15,21 +14,19 @@ import com.lagradost.cloudstream3.AnimeSearchResponse
 import com.lagradost.cloudstream3.DubStatus
 import com.lagradost.cloudstream3.LiveSearchResponse
 import com.lagradost.cloudstream3.R
-import com.lagradost.cloudstream3.SearchQuality
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.isMovieType
 import com.lagradost.cloudstream3.syncproviders.SyncAPI
 import com.lagradost.cloudstream3.ui.WatchType
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
-import com.lagradost.cloudstream3.utils.AppContextUtils.getNameFull
+import com.lagradost.cloudstream3.ui.settings.SettingsUIScreen.toStringRes
 import com.lagradost.cloudstream3.utils.AppContextUtils.getShortSeasonText
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.DataStoreHelper.fixVisual
 import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
 import com.lagradost.cloudstream3.utils.SubtitleHelper
-import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.UIHelper.toPx
 import com.lagradost.cloudstream3.utils.getImageFromDrawable
 import androidx.core.content.ContextCompat
@@ -137,25 +134,7 @@ object SearchResultBuilder {
 
         shadow?.isVisible = showTitle
 
-        when (card.quality) {
-            SearchQuality.BlueRay -> R.string.quality_blueray
-            SearchQuality.Cam -> R.string.quality_cam
-            SearchQuality.CamRip -> R.string.quality_cam_rip
-            SearchQuality.DVD -> R.string.quality_dvd
-            SearchQuality.HD -> R.string.quality_hd
-            SearchQuality.HQ -> R.string.quality_hq
-            SearchQuality.HdCam -> R.string.quality_cam_hd
-            SearchQuality.Telecine -> R.string.quality_tc
-            SearchQuality.Telesync -> R.string.quality_ts
-            SearchQuality.WorkPrint -> R.string.quality_workprint
-            SearchQuality.SD -> R.string.quality_sd
-            SearchQuality.FourK -> R.string.quality_4k
-            SearchQuality.UHD -> R.string.quality_uhd
-            SearchQuality.SDR -> R.string.quality_sdr
-            SearchQuality.HDR -> R.string.quality_hdr
-            SearchQuality.WebRip -> R.string.quality_webrip
-            null -> null
-        }?.let { textRes ->
+        card.quality?.toStringRes()?.let { textRes ->
             textQuality?.setText(textRes)
             textQuality?.isVisible = showHd
         } ?: run {
@@ -288,16 +267,6 @@ object SearchResultBuilder {
                 bg.nextFocusLeftId = -1
             }
         }*/
-
-        /*if (nextFocusUp != null) {
-            bg.nextFocusUpId = nextFocusUp
-        }
-
-        if (nextFocusDown != null) {
-            bg.nextFocusDownId = nextFocusDown
-        }
-
-        */
 
         if (isLayout(TV)) {
             // bg.isFocusable = true

@@ -38,10 +38,10 @@ class SearchHistoryAdaptor(
 ) : NoStateAdapter<SearchHistoryItem>(diffCallback = BaseDiffCallback(itemSame = { a,b ->
     a.searchedAt == b.searchedAt && a.searchText == b.searchText
 })) {
-    
+
     // Add footer for all layouts
     override val footers = 1
-    
+
     override fun submitList(list: Collection<SearchHistoryItem>?, commitCallback: Runnable?) {
         super.submitList(list, commitCallback)
         // Notify footer to rebind when list changes to update visibility
@@ -49,7 +49,7 @@ class SearchHistoryAdaptor(
             notifyItemChanged(itemCount - 1)
         }
     }
-    
+
     override fun onCreateContent(parent: ViewGroup): ViewHolderState<Any> {
         return ViewHolderState(
             SearchHistoryItemBinding.inflate(LayoutInflater.from(parent.context), parent, false),
@@ -102,13 +102,13 @@ class SearchHistoryAdaptor(
             }
         }
     }
-    
+
     override fun onCreateFooter(parent: ViewGroup): ViewHolderState<Any> {
         return ViewHolderState(
             SearchHistoryFooterBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         )
     }
-    
+
     override fun onBindFooter(holder: ViewHolderState<Any>) {
         val binding = holder.view as? SearchHistoryFooterBinding ?: return
         // Hide footer when list is empty

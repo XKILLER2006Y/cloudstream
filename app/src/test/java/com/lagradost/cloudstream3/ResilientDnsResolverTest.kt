@@ -1,6 +1,5 @@
 package com.lagradost.cloudstream3
 
-import com.lagradost.cloudstream3.network.CachedDnsRecord
 import com.lagradost.cloudstream3.network.ResilientDnsResolver
 import okhttp3.Dns
 import org.junit.Assert.*

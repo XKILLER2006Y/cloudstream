@@ -82,7 +82,6 @@ import com.lagradost.cloudstream3.ui.settings.extensions.PluginsFragment
 import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.Coroutines.main
-import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getAllResumeStateIds
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getLastWatched
 import com.lagradost.cloudstream3.utils.FillerEpisodeCheck.toClassDir
@@ -94,8 +93,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Cache
 import java.io.File
-import java.util.concurrent.Executor
-import java.util.concurrent.Executors
 
 object AppContextUtils {
     fun RecyclerView.isRecyclerScrollable(): Boolean {
@@ -909,7 +906,7 @@ object AppContextUtils {
                 task.result
             }
         } catch (e: Exception) {
-            println(e)
+            logError(e)
             // Track non-fatal
             return false
         }
@@ -958,7 +955,6 @@ object AppContextUtils {
             connectionManager.activeNetworkInfo?.type == ConnectivityManager.TYPE_MOBILE
         }
     }
-
 
     private fun Activity?.cacheClass(clazz: String?) {
         clazz?.let { c ->

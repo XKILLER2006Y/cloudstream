@@ -3,7 +3,6 @@ package com.lagradost.cloudstream3.network
 import androidx.annotation.AnyThread
 import com.lagradost.cloudstream3.app
 import com.lagradost.nicehttp.Requests
-import com.lagradost.nicehttp.Requests.Companion.await
 import com.lagradost.nicehttp.cookies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking

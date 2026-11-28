@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.extractors
 
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.lagradost.api.Log
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.base64Decode
@@ -75,7 +76,7 @@ open class Voe : ExtractorApi() {
             ?.substringBeforeLast("\"]")
 
         if (encodedString == null) {
-            println("encoded string not found.")
+            Log.w(name, "Encoded string not found.")
             return
         }
 
@@ -117,7 +118,7 @@ open class Voe : ExtractorApi() {
             val vAtob = base64Decode(vF6)
             parseJson<VoeDecrypted>(vAtob)
         } catch (e: Exception) {
-            println("Decryption error: ${e.message}")
+            Log.e(name, "Decryption error: ${e.message}")
             null
         }
     }

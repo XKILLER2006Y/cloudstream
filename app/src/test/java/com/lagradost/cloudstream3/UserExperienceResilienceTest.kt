@@ -3,12 +3,10 @@ package com.lagradost.cloudstream3
 import com.lagradost.cloudstream3.plugins.RepositoryManager
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
-import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.ui.result.VideoWatchState
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
 import com.lagradost.cloudstream3.ui.result.getWatchProgress
@@ -24,7 +22,6 @@ import com.lagradost.cloudstream3.utils.BackupUtils
 import com.lagradost.cloudstream3.utils.DataStoreHelper.PosDur
 import com.lagradost.cloudstream3.utils.DataStoreHelper.fixVisual
 import org.junit.Assert.assertThrows
-
 
 /**
  * Validates resilience against common user mistakes, malformed inputs,

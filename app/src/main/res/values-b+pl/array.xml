@@ -22,7 +22,6 @@
         <item>Beta</item>
     </string-array>
 
-
     <array name="title_info_pref_names">
         <item>@string/source_name</item>
         <item>@string/resolution</item>
@@ -34,8 +33,6 @@
         <item>@string/show_resolution_key</item>
         <item>@string/show_media_info_key</item>
     </array>
-
-
 
     <array name="limit_title_pref_names">
         <item>@string/none</item>
@@ -227,7 +224,6 @@
         <item>Monet</item>
         <item>Monet2</item>
     </string-array>
-
 
     <string-array name="themes_names">
         <item>Ciemny</item>

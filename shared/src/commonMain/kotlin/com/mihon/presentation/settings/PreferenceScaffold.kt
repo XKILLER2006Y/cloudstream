@@ -2,6 +2,7 @@ package com.mihon.presentation.settings
 
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -10,6 +11,9 @@ import androidx.compose.ui.focus.FocusRequester.Companion.FocusRequesterFactory.
 import androidx.compose.ui.focus.FocusRequester.Companion.FocusRequesterFactory.component2
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import com.lagradost.cloudstream4.theme.GlassAuroraBackdrop
+import com.lagradost.cloudstream4.theme.LocalGlassEnabled
 import com.mihon.material.AppBar
 import com.mihon.material.Scaffold
 
@@ -21,29 +25,35 @@ fun PreferenceScaffold(
     itemsProvider: @Composable () -> List<Preference>,
 ) {
     val (top, bottom) = remember { FocusRequester.createRefs() }
+    val glassOn = LocalGlassEnabled.current
 
-    Scaffold(
-        // TODO @WindowInsets remove this when we have converted everything to compose
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            AppBar(
-                modifier = Modifier.focusRequester(top).focusProperties {
-                    down = bottom
-                },
-                title = title,
-                navigateUp = onBackPressed,
-                actions = actions,
-                scrollBehavior = it,
-            )
-        },
-        content = { contentPadding ->
-            PreferenceScreen(
-                modifier = Modifier.focusRequester(bottom).focusProperties {
-                    up = top
-                },
-                items = itemsProvider(),
-                contentPadding = contentPadding,
-            )
-        },
-    )
+    GlassAuroraBackdrop(enabled = glassOn) {
+        Scaffold(
+            // TODO @WindowInsets remove this when we have converted everything to compose
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = if (glassOn) Color.Transparent else MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            topBar = {
+                AppBar(
+                    modifier = Modifier.focusRequester(top).focusProperties {
+                        down = bottom
+                    },
+                    backgroundColor = if (glassOn) Color.Transparent else null,
+                    title = title,
+                    navigateUp = onBackPressed,
+                    actions = actions,
+                    scrollBehavior = it,
+                )
+            },
+            content = { contentPadding ->
+                PreferenceScreen(
+                    modifier = Modifier.focusRequester(bottom).focusProperties {
+                        up = top
+                    },
+                    items = itemsProvider(),
+                    contentPadding = contentPadding,
+                )
+            },
+        )
+    }
 }

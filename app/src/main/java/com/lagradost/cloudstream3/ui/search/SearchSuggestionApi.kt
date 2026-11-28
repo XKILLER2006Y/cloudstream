@@ -15,12 +15,12 @@ import kotlinx.serialization.Serializable
 object SearchSuggestionApi {
     private const val TMDB_API_URL = "https://api.themoviedb.org/3/search/multi"
     private val TMDB_API_KEY = com.lagradost.cloudstream3.BuildConfig.TMDB_API_KEY
-    
+
     @Serializable
     data class TmdbSearchResult(
         @JsonProperty("results") @SerialName("results") val results: List<TmdbSearchItem>?,
     )
-    
+
     @Serializable
     data class TmdbSearchItem(
         @JsonProperty("media_type") @SerialName("media_type") val mediaType: String?,
@@ -29,17 +29,17 @@ object SearchSuggestionApi {
         @JsonProperty("original_title") @SerialName("original_title") val originalTitle: String?,
         @JsonProperty("original_name") @SerialName("original_name") val originalName: String?,
     )
-    
+
     /**
      * Fetches search suggestions from TheMovieDB multi search API.
      * Returns suggestions for movies, TV series, and anime.
-     * 
+     *
      * @param query The search query to get suggestions for
      * @return List of suggestion strings, empty list on failure
      */
     suspend fun getSuggestions(query: String): List<String> {
         if (query.isBlank() || query.length < 2) return emptyList()
-        
+
         return try {
             val response = app.get(
                 TMDB_API_URL,
@@ -50,7 +50,7 @@ object SearchSuggestionApi {
                 ),
                 cacheTime = 60 * 24  // Cache for 1 day (cacheUnit default is Minutes)
             )
-            
+
             parseSuggestions(response)
         } catch (e: CancellationException) {
             throw e
@@ -59,7 +59,7 @@ object SearchSuggestionApi {
             emptyList()
         }
     }
-    
+
     /**
      * Parses the TMDB search response and extracts movie/TV show titles.
      * Filters to only include movies, TV shows, and anime.

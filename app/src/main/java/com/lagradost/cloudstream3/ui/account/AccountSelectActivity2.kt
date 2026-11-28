@@ -1,6 +1,5 @@
 package com.lagradost.cloudstream3.ui.account
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -25,7 +24,6 @@ import com.lagradost.cloudstream3.utils.BiometricAuthenticator.startBiometricAut
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.DataStoreHelper.Account
 import com.lagradost.cloudstream3.utils.UIHelper.enableEdgeToEdgeCompat
-import com.lagradost.cloudstream3.utils.UIHelper.openActivity
 import com.lagradost.cloudstream3.utils.UIHelper.setNavigationBarColorCompat
 import com.lagradost.cloudstream4.AppSettings
 import com.lagradost.cloudstream4.compose.CloudStreamThemeAppSettings
@@ -183,6 +181,11 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
         return target
     }
 
+    internal fun loginDefaultAccount() {
+        DataStoreHelper.setAccount(DataStoreHelper.getDefaultAccount(this))
+        navigateToMainActivity()
+    }
+
     private fun navigateToMainActivity() {
         hasLoggedIn = true
         startActivity(sanitizeIntentForMainActivity(intent))
@@ -190,7 +193,7 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
     }
 
     override fun onAuthenticationSuccess() {
-        Log.i(BiometricAuthenticator.TAG, "Authentication successful in AccountSelectActivity")
+        Log.i(BiometricAuthenticator.TAG, "Authentication successful in AccountSelectActivity2")
         val settings = AppSettings(this)
         val skipAccountSelection = settings.security.skipAccountSelection.get()
         val accounts = DataStoreHelper.getAccounts(this)

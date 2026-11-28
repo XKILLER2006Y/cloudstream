@@ -86,7 +86,7 @@ class Addic7ed : SubtitleAPI() {
                 referer = "$HOST/"
             ).document
 
-            // get direct subtitles links from list
+            // get direct subtitles links from list
             return doc.select("#season tbody tr").mapNotNull { node ->
                 if (node.select("td:eq(1)").text().toIntOrNull() == epNum)
                     newSubtitleEntity(

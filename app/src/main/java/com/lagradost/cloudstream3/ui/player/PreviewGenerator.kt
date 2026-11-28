@@ -96,16 +96,6 @@ private fun rescale(image: Bitmap, params: ImageParams): Bitmap {
 
 /** rescale to not take up as much memory */
 private fun MediaMetadataRetriever.image(timeUs: Long, params: ImageParams): Bitmap? {
-    /*if (timeUs <= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        try {
-            val primary = this.primaryImage
-            if (primary != null) {
-                return rescale(primary, params)
-            }
-        } catch (t: Throwable) {
-            logError(t)
-        }
-    }*/
 
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
         this.getScaledFrameAtTime(
@@ -252,7 +242,6 @@ private class M3u8PreviewGenerator(override var params: ImageParams) : IPreviewG
     companion object {
         private const val TAG = "PreviewImgM3u8"
     }
-
 
     // prefixSum[i] = sum(hsl.ts[0..i].time)
     // where [0] = 0, [1] = hsl.ts[0].time aka time at start of segment, do [b] - [a] for range a,b

@@ -35,7 +35,7 @@ open class Vidmoly : ExtractorApi() {
             "user-agent" to USER_AGENT,
             "Sec-Fetch-Dest" to "iframe"
         )
-        
+
         val vidmolyId = url.removeSuffix("/").substringAfterLast("/").removePrefix("embed-").substringBefore(".html")
         val iframeUrl ="${downloadUrl}/embed-${vidmolyId}.html"
 

@@ -882,9 +882,9 @@ class LiquidGlassNavBar @JvmOverloads constructor(
                     float rimAlpha = mix(0.75, 0.42, verticalNorm) * rimBand;
                     glassRgb = mix(glassRgb, rimColor, rimAlpha);
                 } else {
-                    glassRgb += half3(0.22) * (topFactor * topFactor * 0.55) + half3(0.18, 0.28, 0.36) * tabGlow;
-                    half3 rimColor = mix(half3(0.95, 0.98, 1.0), half3(0.22, 0.74, 0.97), verticalNorm);
-                    float rimAlpha = mix(0.55, 0.28, verticalNorm) * rimBand;
+                    glassRgb += half3(0.30) * (topFactor * topFactor * 0.62) + half3(0.22, 0.34, 0.44) * tabGlow;
+                    half3 rimColor = mix(half3(0.96, 0.99, 1.0), half3(0.22, 0.74, 0.97), verticalNorm);
+                    float rimAlpha = mix(0.72, 0.38, verticalNorm) * rimBand;
                     glassRgb = mix(glassRgb, rimColor, rimAlpha);
                 }
 

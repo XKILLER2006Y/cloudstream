@@ -23,7 +23,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.isGone
-import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import androidx.core.widget.doOnTextChanged
@@ -35,7 +34,6 @@ import com.discord.panels.PanelState
 import com.discord.panels.PanelsChildGestureRegionObserver
 import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.CommonActivity.showToast
@@ -50,7 +48,6 @@ import com.lagradost.cloudstream3.databinding.FragmentResultBinding
 import com.lagradost.cloudstream3.databinding.FragmentResultSwipeBinding
 import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.UIHelper.toPx
-import androidx.core.content.ContextCompat
 import com.lagradost.cloudstream3.databinding.ResultRecommendationsBinding
 import com.lagradost.cloudstream3.databinding.ResultSyncBinding
 import com.lagradost.cloudstream3.databinding.TrailerCustomLayoutBinding
@@ -74,7 +71,12 @@ import com.lagradost.cloudstream3.ui.player.PlayerView
 import com.lagradost.cloudstream3.ui.player.source_priority.QualityProfileDialog
 import com.lagradost.cloudstream3.ui.quicksearch.QuickSearchFragment
 import com.lagradost.cloudstream3.ui.result.ResultFragment.bindLogo
+import com.lagradost.cloudstream3.ui.result.ResultFragment.bindResultMetadataHeader
 import com.lagradost.cloudstream3.ui.result.ResultFragment.getStoredData
+import com.lagradost.cloudstream3.ui.result.ResultFragment.loadResultData
+import com.lagradost.cloudstream3.ui.result.ResultFragment.reloadResultViewModel
+import com.lagradost.cloudstream3.ui.result.ResultFragment.renderLoadedLinksDialog
+import com.lagradost.cloudstream3.ui.result.ResultFragment.renderSelectPopup
 import com.lagradost.cloudstream3.ui.result.ResultFragment.updateUIEvent
 import com.lagradost.cloudstream3.ui.search.SearchAdapter
 import com.lagradost.cloudstream3.ui.search.SearchHelper
@@ -93,7 +95,6 @@ import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialog
-import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialogInstant
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showDialog
 import com.lagradost.cloudstream3.utils.UIHelper.clipboardHelper
 import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
@@ -250,6 +251,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
     var currentTrailers: List<Pair<ExtractorLink, String>> = emptyList()
     var currentTrailerIndex = 0
+    private var hasTrailerVideoReady = false
 
     override fun nextMirror() {
         currentTrailerIndex++
@@ -264,12 +266,62 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
         if (player.getIsPlaying()) { // because we don't want random toasts in player
             playerHostView?.playerError(exception)
         } else {
+            hasTrailerVideoReady = false
+            updateTrailerVisibility(showTrailer = false)
             nextMirror()
         }
     }
 
-    private fun loadTrailer(index: Int? = null) {
+    override fun playerDimensionsLoaded(width: Int, height: Int) {
+        super.playerDimensionsLoaded(width, height)
+        if (width > 0 && height > 0 && currentTrailers.isNotEmpty() && LoadResponse.isTrailersEnabled) {
+            hasTrailerVideoReady = true
+            updateTrailerVisibility(showTrailer = true)
+        }
+    }
 
+    private fun updateTrailerVisibility(showTrailer: Boolean) {
+        val showPoster = !showTrailer && !isFullScreenPlayer
+        resultBinding?.apply {
+            if (showTrailer) {
+                bindLogo(
+                    url = null,
+                    headers = null,
+                    logoView = backgroundPosterWatermarkBadge,
+                    titleView = resultTitle
+                )
+            }
+            resultSmallscreenHolder.isVisible = showTrailer && !isFullScreenPlayer
+            resultPosterBackgroundHolder.apply {
+                if (showPoster && alpha < 1f) {
+                    val fadeIn: Animation = AlphaAnimation(alpha, 1.0f).apply {
+                        interpolator = DecelerateInterpolator()
+                        duration = 200
+                        fillAfter = true
+                    }
+                    clearAnimation()
+                    startAnimation(fadeIn)
+                } else if (!showPoster && alpha > 0f) {
+                    val fadeOut: Animation = AlphaAnimation(alpha, 0.0f).apply {
+                        interpolator = DecelerateInterpolator()
+                        duration = 200
+                        fillAfter = true
+                    }
+                    clearAnimation()
+                    startAnimation(fadeOut)
+                }
+            }
+            resultSmallscreenHolder.descendantFocusability = if (showTrailer) {
+                ViewGroup.FOCUS_AFTER_DESCENDANTS
+            } else {
+                ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            }
+            binding?.resultFullscreenHolder?.isVisible = showTrailer && isFullScreenPlayer
+        }
+    }
+
+    private fun loadTrailer(index: Int? = null) {
+        hasTrailerVideoReady = false
         val isSuccess =
             currentTrailers.getOrNull(index ?: currentTrailerIndex)
                 ?.let { (extractedTrailerLink, _) ->
@@ -293,56 +345,8 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                 } ?: run {
                 false
             }
-        //result_trailer_thumbnail?.setImageBitmap(result_poster_background?.drawable?.toBitmap())
-
-
-        // result_trailer_loading?.isVisible = isSuccess
-        val showPoster = !isSuccess && !isFullScreenPlayer
-        resultBinding?.apply {
-            // If we load a trailer, then cancel the big logo and only show the small title
-            if (isSuccess) {
-                // This is still a bit of a race condition, but it should work if we have the
-                // trailers observe after the page observe!
-                bindLogo(
-                    url = null,
-                    headers = null,
-                    logoView = backgroundPosterWatermarkBadge,
-                    titleView = resultTitle
-                )
-            }
-            resultSmallscreenHolder.isVisible = isSuccess && !isFullScreenPlayer
-            resultPosterBackgroundHolder.apply {
-                val fadeIn: Animation = AlphaAnimation(alpha, if (showPoster) 1.0f else 0.0f).apply {
-                    interpolator = DecelerateInterpolator()
-                    duration = 200
-                    fillAfter = true
-                }
-                clearAnimation()
-                startAnimation(fadeIn)
-            }
-
-            // We don't want the trailer to be focusable if it's not visible
-            resultSmallscreenHolder.descendantFocusability = if (isSuccess) {
-                ViewGroup.FOCUS_AFTER_DESCENDANTS
-            } else {
-                ViewGroup.FOCUS_BLOCK_DESCENDANTS
-            }
-            binding?.resultFullscreenHolder?.isVisible = isSuccess && isFullScreenPlayer
-        }
-        //player_view?.apply {
-        //alpha = 0.0f
-        //ObjectAnimator.ofFloat(player_view, "alpha", 1f).apply {
-        //    duration = 200
-        //    start()
-        //}
-
-        //val fadeIn: Animation = AlphaAnimation(0.0f, 1f).apply {
-        //    interpolator = DecelerateInterpolator()
-        //    duration = 2000
-        //    fillAfter = true
-        //}
-        //startAnimation(fadeIn)
-        //}
+        // Keep the poster cleanly visible instead of flashing an empty black box until a trailer frame actually loads.
+        updateTrailerVisibility(showTrailer = isSuccess && hasTrailerVideoReady)
     }
 
     private fun setTrailers(trailers: List<Pair<ExtractorLink, String>>?) {
@@ -428,19 +432,8 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
         }
     }
 
-    private fun reloadViewModel(forceReload: Boolean) {
-        if (!viewModel.hasLoaded() || forceReload) {
-            val storedData = getStoredData() ?: return
-            viewModel.load(
-                activity,
-                storedData.url,
-                storedData.apiName,
-                storedData.showFillers,
-                storedData.dubStatus,
-                storedData.start
-            )
-        }
-    }
+    private fun reloadViewModel(forceReload: Boolean) =
+        reloadResultViewModel(viewModel, forceReload)
 
     override fun onResume() {
         afterPluginsLoadedEvent += onReloadViewModelCallback
@@ -449,6 +442,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
             playerHostView?.onResume(ctx)
             playerHostView?.setupKeyEventListener()
         }
+        updateTrailerVisibility(showTrailer = hasTrailerVideoReady && currentTrailers.isNotEmpty() && LoadResponse.isTrailersEnabled)
         super.onResume()
         PanelsChildGestureRegionObserver.Provider.get()
             .addGestureRegionsUpdateListener(gestureRegionsListener)
@@ -570,14 +564,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
         resultBinding?.apply {
             resultReloadConnectionerror.setOnClickListener {
-                viewModel.load(
-                    activity,
-                    storedData.url,
-                    storedData.apiName,
-                    storedData.showFillers,
-                    storedData.dubStatus,
-                    storedData.start
-                )
+                loadResultData(viewModel, storedData)
             }
 
             resultCastItems.setLinearListLayout(
@@ -585,25 +572,6 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                 nextLeft = FOCUS_SELF,
                 nextRight = FOCUS_SELF
             )
-            /*resultCastItems.layoutManager = object : LinearListLayout(view.context) {
-                override fun onRequestChildFocus(
-                    parent: RecyclerView,
-                    state: RecyclerView.State,
-                    child: View,
-                    focused: View?
-                ): Boolean {
-                    // Make the cast always focus the first visible item when focused
-                    // from somewhere else. Otherwise, it jumps to the last item.
-                    return if (parent.focusedChild == null) {
-                        scrollToPosition(this.findFirstCompletelyVisibleItemPosition())
-                        true
-                    } else {
-                        super.onRequestChildFocus(parent, state, child, focused)
-                    }
-                }
-            }.apply {
-                this.orientation = RecyclerView.HORIZONTAL
-            }*/
             resultCastItems.setRecycledViewPool(ActorAdaptor.sharedPool)
             resultCastItems.adapter = ActorAdaptor()
             resultEpisodes.setRecycledViewPool(EpisodeAdapter.sharedPool)
@@ -686,18 +654,6 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                 } else resultOverlappingPanels.closePanels()
             }
 
-            /*
-            resultMiniSync.setRecycledViewPool(ImageAdapter.sharedPool)
-            resultMiniSync.adapter = ImageAdapter(
-                nextFocusDown = R.id.result_sync_set_score,
-                clickCallback = { action ->
-                    if (action == IMAGE_CLICK || action == IMAGE_LONG_CLICK) {
-                        if (resultOverlappingPanels.getSelectedPanel().ordinal == 1) {
-                            resultOverlappingPanels.openStartPanel()
-                        } else resultOverlappingPanels.closePanels()
-                    }
-                })
-            */
             resultSubscribe.setOnClickListener {
                 viewModel.toggleSubscriptionStatus(context) { newStatus: Boolean? ->
                     if (newStatus == null) return@toggleSubscriptionStatus
@@ -791,7 +747,6 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                     }
             }
         }
-
 
         /*
         result_bookmark_button?.setOnClickListener {
@@ -1013,26 +968,23 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                     register(resultCastItems)
                 }
                 (data as? Resource.Success)?.value?.let { d ->
-                    resultVpn.setText(d.vpnText)
-                    resultInfo.setText(d.metaText)
-                    resultNoEpisodes.setText(d.noEpisodesFoundText)
-                    resultTitle.setText(d.titleText)
-                    val rawApiName = d.apiName.asStringNull(resultMetaSite.context) ?: ""
-                    val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(rawApiName)
-                    if (healthBadge.isNotBlank()) {
-                        resultMetaSite.text = "$rawApiName $healthBadge"
-                    } else {
-                        resultMetaSite.setText(d.apiName)
-                    }
-                    resultMetaType.setText(d.typeText)
-                    resultMetaYear.setText(d.yearText)
-                    resultMetaDuration.setText(d.durationText)
-                    resultMetaRating.setText(d.ratingText)
-                    resultMetaStatus.setText(d.onGoingText)
-                    resultMetaContentRating.setText(d.contentRatingText)
+                    bindResultMetadataHeader(
+                        data = d,
+                        vpnView = resultVpn,
+                        infoView = resultInfo,
+                        noEpisodesView = resultNoEpisodes,
+                        titleView = resultTitle,
+                        siteView = resultMetaSite,
+                        typeView = resultMetaType,
+                        yearView = resultMetaYear,
+                        durationView = resultMetaDuration,
+                        ratingView = resultMetaRating,
+                        statusView = resultMetaStatus,
+                        contentRatingView = resultMetaContentRating,
+                        nextAiringView = resultNextAiring,
+                        nextAiringTimeView = resultNextAiringTime,
+                    )
                     resultCastText.setText(d.actorsText)
-                    resultNextAiring.setText(d.nextAiringEpisode)
-                    resultNextAiringTime.setText(d.nextAiringDate)
                     resultPoster.loadImage(d.posterImage, headers = d.posterHeaders) {
                         error {
                             getImageFromDrawable(
@@ -1211,36 +1163,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
         }
 
         observeNullable(viewModel.selectPopup) { popup ->
-            if (popup == null) {
-                popupDialog?.setOnDismissListener(null)
-                popupDialog?.dismissSafe(activity)
-                popupDialog = null
-                return@observeNullable
-            }
-            popupDialog?.setOnDismissListener(null)
-            popupDialog?.dismissSafe(activity)
-
-            popupDialog = activity?.let { act ->
-                val options = popup.getOptions(act)
-                val title = popup.getTitle(act)
-                var handled = false
-
-                act.showBottomDialogInstant(
-                    options, title, {
-                        if (!handled) {
-                            handled = true
-                            popupDialog = null
-                            popup.callback(null)
-                        }
-                    }, {
-                        if (!handled) {
-                            handled = true
-                            popupDialog = null
-                            popup.callback(it)
-                        }
-                    }
-                )
-            }
+            renderSelectPopup(popup, popupDialog) { popupDialog = it }
         }
 
         observe(viewModel.trailers) { trailers ->
@@ -1255,7 +1178,6 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
             binding.resultMiniSync.isVisible = newList.isNotEmpty()
         }
-
 
         var currentSyncProgress = 0
         fun setSyncMaxEpisodes(totalEpisodes: Int?) {
@@ -1289,7 +1211,6 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                 else -> {}
             }
         }
-
 
         var isProgrammaticEpisodeUpdate = false
 
@@ -1443,42 +1364,8 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
             }
         }
 
-
         observeNullable(viewModel.loadedLinks) { load ->
-            if (load == null) {
-                loadingDialog?.setOnDismissListener(null)
-                loadingDialog?.dismissSafe(activity)
-                loadingDialog = null
-                return@observeNullable
-            }
-            if (loadingDialog?.isShowing != true) {
-                loadingDialog?.setOnDismissListener(null)
-                loadingDialog?.dismissSafe(activity)
-                loadingDialog = null
-            }
-            loadingDialog = loadingDialog ?: context?.let { ctx ->
-                val builder = BottomSheetDialog(ctx)
-                builder.setContentView(R.layout.bottom_loading)
-                builder.setOnDismissListener {
-                    loadingDialog = null
-                    viewModel.cancelLinks()
-                }
-                builder.setCanceledOnTouchOutside(true)
-                builder.show()
-                builder
-            }
-            loadingDialog?.findViewById<MaterialButton>(R.id.overlay_loading_skip_button)?.apply {
-                if (load.linksLoaded <= 0) {
-                    isInvisible = true
-                } else {
-                    setOnClickListener {
-                        viewModel.skipLoading()
-                    }
-                    isVisible = true
-                    @SuppressLint("SetTextI18n")
-                    text = "${context.getString(R.string.skip_loading)} (${load.linksLoaded})"
-                }
-            }
+            renderLoadedLinksDialog(load, viewModel, loadingDialog) { loadingDialog = it }
         }
 
         observeNullable(viewModel.selectedSeason) { text ->
@@ -1617,7 +1504,6 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                         {}) { itemId ->
                         viewModel.changeSeason(names[itemId].first)
                     }
-
 
                     //view.popupMenuNoIconsAndNoStringRes(names.mapIndexed { index, (_, name) ->
                     //    index to name

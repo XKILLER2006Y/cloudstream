@@ -8,7 +8,6 @@ import okhttp3.dnsoverhttps.DnsOverHttps
 import java.net.InetAddress
 import java.net.UnknownHostException
 
-
 import android.content.Context
 import androidx.annotation.WorkerThread
 import com.fasterxml.jackson.annotation.JsonProperty
@@ -30,7 +29,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.io.File
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -103,7 +101,6 @@ data class PluginWrapper(
     }
 }
 
-
 object RepositoryManager {
     const val ONLINE_PLUGINS_FOLDER = "Extensions"
     const val DEFAULT_REPOSITORY_CODE = "864"
@@ -156,7 +153,8 @@ object RepositoryManager {
         get() = getPrebuiltRepositories()
     private val GH_REGEX =
         Regex("^https://raw.githubusercontent.com/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)/(.*)$")
-
+    private val REPO_SCHEME_REGEX = Regex("^(cloudstreamrepo://)|(https?://cs\\.repo/\\??)")
+    private val REPO_SHORTCODE_REGEX = Regex("^[a-zA-Z0-9!_-]+$")
 
     /** Returns a SHA-256 string of the file content.
      * Example: "sha256-b70462c264cb7f90fc2860a8e58d7544ce747ff347d1d11fa093623901853573" **/
@@ -256,7 +254,7 @@ object RepositoryManager {
         }
 
         // Strip custom deep link schemes first
-        cleanUrl = cleanUrl.replace("^(cloudstreamrepo://)|(https?://cs\\.repo/\\??)".toRegex(), "")
+        cleanUrl = cleanUrl.replace(REPO_SCHEME_REGEX, "")
 
         // If it looks like a domain or URL path but lacks protocol, prepend https://
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
@@ -272,7 +270,7 @@ object RepositoryManager {
 
         return if (cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
             cleanUrl
-        } else if (cleanUrl.matches("^[a-zA-Z0-9!_-]+$".toRegex())) {
+        } else if (cleanUrl.matches(REPO_SHORTCODE_REGEX)) {
             safeAsync {
                 if (cleanUrl.startsWith("!")) {
                     val response = app.get("https://py.md/${cleanUrl.removePrefix("!")}", allowRedirects = false)

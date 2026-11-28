@@ -33,11 +33,11 @@ object SubtitleHelper {
     data class LanguageMetadata(
         val languageName: String,
         val nativeName: String,
-        val IETF_tag: String,       // Combine ISO 639-1, 639-3 and ISO 3166-1 (or numeric UN M49 / CLDR) for country / region
+        val IETF_tag: String,       // Combine ISO 639-1, 639-3 and ISO 3166-1 (or numeric UN M49 / CLDR) for country / region
         val ISO_639_1: String,
-        val ISO_639_2_B: String,    // ISO 639-2/T missing as it's a subset of ISO 639-3
-        val ISO_639_3: String,      // ISO 639-6 missing as it's intended to differentiate specific dialects and variants
-        val openSubtitles: String, // inconsistent codes that do not conform ISO 639
+        val ISO_639_2_B: String,    // ISO 639-2/T missing as it's a subset of ISO 639-3
+        val ISO_639_3: String,      // ISO 639-6 missing as it's intended to differentiate specific dialects and variants
+        val openSubtitles: String, // inconsistent codes that do not conform ISO 639
     ) {
         fun localizedName(localizedTo: String? = null): String =
             localizedLanguageName(this.IETF_tag, localizedTo ?: getCurrentLocale())
@@ -48,7 +48,7 @@ object SubtitleHelper {
             // fallback to [A][A] -> [?] question mak flag
             val flag = getFlagFromIso(this.IETF_tag) ?: "\ud83c\udde6\ud83c\udde6"
 
-            return "$flag\u00a0${localizedName(localizedTo)}" // \u00a0 non-breaking space
+            return "$flag\u00a0${localizedName(localizedTo)}" // \u00a0 non-breaking space
         }
     }
 
@@ -323,7 +323,7 @@ object SubtitleHelper {
     //   "am" to "ET" => Ethiopia flag for Amharic instead of Armenia flag
     // For country / region see
     // https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2
-    // https://en.wikipedia.org/wiki/UN_M49
+    // https://en.wikipedia.org/wiki/UN_M49
     private val lang2country = mapOf(
         "419" to "ES", // (?_?) Latin America Spanish -> ES or a L.A. country?
         "aa" to "ET",
@@ -355,7 +355,7 @@ object SubtitleHelper {
         "ca" to "ES",
         "cgg" to "UG",
         "chr" to "US",
-        "ckb" to "IQ", // (?_?) Central Kurdish -> IQ or IR
+        "ckb" to "IQ", // (?_?) Central Kurdish -> IQ or IR
         "cnr" to "ME",
         "cs" to "CZ",
         "cy" to "GB",

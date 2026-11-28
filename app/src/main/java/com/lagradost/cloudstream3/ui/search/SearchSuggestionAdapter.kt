@@ -24,18 +24,20 @@ data class SearchSuggestionCallback(
 class SearchSuggestionAdapter(
     private val clickCallback: (SearchSuggestionCallback) -> Unit,
 ) : NoStateAdapter<String>(diffCallback = BaseDiffCallback(itemSame = { a, b -> a == b })) {
-    
+
     // Add footer for all layouts
     override val footers = 1
-    
+
     override fun submitList(list: Collection<String>?, commitCallback: Runnable?) {
-        super.submitList(list, commitCallback)
-        // Notify footer to rebind when list changes to update visibility
-        if (footers > 0) {
-            notifyItemChanged(itemCount - 1)
+        super.submitList(list) {
+            // Rebind footer only after DiffUtil commits to eliminate ItemAnimator row overlap
+            if (footers > 0 && itemCount > 0) {
+                notifyItemChanged(itemCount - 1)
+            }
+            commitCallback?.run()
         }
     }
-    
+
     override fun onCreateContent(parent: ViewGroup): ViewHolderState<Any> {
         return ViewHolderState(
             SearchSuggestionItemBinding.inflate(LayoutInflater.from(parent.context), parent, false),
@@ -50,25 +52,25 @@ class SearchSuggestionAdapter(
         val binding = holder.view as? SearchSuggestionItemBinding ?: return
         binding.apply {
             suggestionText.text = item
-            
+
             // Click on the whole item to search
             suggestionItem.setOnClickListener {
                 clickCallback.invoke(SearchSuggestionCallback(item, SEARCH_SUGGESTION_CLICK))
             }
-            
+
             // Click on the arrow to fill the search box without searching
             suggestionFill.setOnClickListener {
                 clickCallback.invoke(SearchSuggestionCallback(item, SEARCH_SUGGESTION_FILL))
             }
         }
     }
-    
+
     override fun onCreateFooter(parent: ViewGroup): ViewHolderState<Any> {
         return ViewHolderState(
             SearchSuggestionFooterBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         )
     }
-    
+
     override fun onBindFooter(holder: ViewHolderState<Any>) {
         val binding = holder.view as? SearchSuggestionFooterBinding ?: return
         binding.clearSuggestionsButton.apply {

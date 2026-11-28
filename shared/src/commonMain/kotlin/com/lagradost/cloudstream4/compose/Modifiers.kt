@@ -19,23 +19,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/*
-@Composable
-fun Modifier.ripple(
-    interactionSource: MutableInteractionSource,
-    bounded: Boolean = true,
-): Modifier = indication(
-    interactionSource = interactionSource,
-    indication = ripple(bounded = bounded, color = MaterialTheme.colorScheme.onBackground),
-)*/
-
 // no dimens.xml allowed in compose :/
 fun RoundedShape() = RoundedCornerShape(10.dp)
 
 @Composable
 fun Modifier.rounded(): Modifier =
     clip(RoundedShape())
-
 
 @Composable
 fun Modifier.circle(): Modifier =
@@ -50,7 +39,6 @@ fun Modifier.circleBorder(size: Dp): Modifier =
             CircleShape
         )
         .circle()
-
 
 /**
  * If we should have outlines on items when focused by default, this should be false for desktop

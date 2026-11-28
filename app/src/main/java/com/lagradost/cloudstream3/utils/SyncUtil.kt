@@ -43,9 +43,9 @@ object SyncUtil {
                     matchList[site]?.let { realSite ->
                         getIdsFromSlug(slug, realSite)?.let {
                             return it
-                        } ?: kotlin.run {
+                        } ?: run {
                             if (slug.endsWith("-dub")) {
-                                println("testing non -dub slug $slug")
+                                Log.d(TAG, "Testing non -dub slug $slug")
                                 getIdsFromSlug(slug.removeSuffix("-dub"), realSite)?.let {
                                     return it
                                 }

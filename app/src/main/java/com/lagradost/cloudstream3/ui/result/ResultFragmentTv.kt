@@ -16,8 +16,6 @@ import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.button.MaterialButton
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.DubStatus
 import com.lagradost.cloudstream3.LoadResponse
@@ -37,7 +35,12 @@ import com.lagradost.cloudstream3.ui.player.GeneratorPlayer
 import com.lagradost.cloudstream3.ui.player.NEXT_WATCH_EPISODE_PERCENTAGE
 import com.lagradost.cloudstream3.ui.quicksearch.QuickSearchFragment
 import com.lagradost.cloudstream3.ui.result.ResultFragment.bindLogo
+import com.lagradost.cloudstream3.ui.result.ResultFragment.bindResultMetadataHeader
 import com.lagradost.cloudstream3.ui.result.ResultFragment.getStoredData
+import com.lagradost.cloudstream3.ui.result.ResultFragment.loadResultData
+import com.lagradost.cloudstream3.ui.result.ResultFragment.reloadResultViewModel
+import com.lagradost.cloudstream3.ui.result.ResultFragment.renderLoadedLinksDialog
+import com.lagradost.cloudstream3.ui.result.ResultFragment.renderSelectPopup
 import com.lagradost.cloudstream3.ui.result.ResultFragment.updateUIEvent
 import com.lagradost.cloudstream3.ui.search.SEARCH_ACTION_FOCUSED
 import com.lagradost.cloudstream3.ui.search.SearchAdapter
@@ -56,7 +59,6 @@ import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.attachBackPres
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.detachBackPressedCallback
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialog
-import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialogInstant
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.hideKeyboard
@@ -139,12 +141,6 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
         }
     }
 
-//    private fun hasNoFocus(): Boolean {
-//        val focus = activity?.currentFocus
-//        if (focus == null || !focus.isVisible) return true
-//        return focus == binding?.resultRoot
-//    }
-
     /**
      * Force focus any play button.
      * Note that this will steal any focus if the episode loading is too slow (unlikely).
@@ -203,19 +199,8 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
     var loadingDialog: Dialog? = null
     var popupDialog: Dialog? = null
 
-    private fun reloadViewModel(forceReload: Boolean) {
-        if (!viewModel.hasLoaded() || forceReload) {
-            val storedData = getStoredData() ?: return
-            viewModel.load(
-                activity,
-                storedData.url,
-                storedData.apiName,
-                storedData.showFillers,
-                storedData.dubStatus,
-                storedData.start
-            )
-        }
-    }
+    private fun reloadViewModel(forceReload: Boolean) =
+        reloadResultViewModel(viewModel, forceReload)
 
     private val reloadViewModelCallback: (Boolean) -> Unit = { reloadViewModel(it) }
 
@@ -267,6 +252,15 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
                 }
             } else {
                 activity?.detachBackPressedCallback(this@ResultFragmentTv.toString())
+                if (episodeHolderTv.isVisible) {
+                    val target = listOf(
+                        resultEpisodesShowButton,
+                        resultPlaySeriesButton,
+                        resultResumeSeriesButton,
+                        resultPlayMovieButton,
+                    ).firstOrNull { it.isVisible }
+                    target?.post { target.requestFocus() }
+                }
             }
             episodesShadow.fade(show)
             episodeHolderTv.fade(show)
@@ -413,21 +407,8 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
                 nextDown = FOCUS_SELF,
             )
 
-            /*.layoutManager =
-                LinearListLayout(resultEpisodes.context, resultEpisodes.isRtl()).apply {
-                    setVertical()
-                }*/
-
             resultReloadConnectionerror.setOnClickListener {
-                viewModel.load(
-                    activity,
-                    storedData.url,
-                    storedData.apiName,
-                    storedData.showFillers,
-                    storedData.dubStatus,
-                    storedData.start
-                )
-
+                loadResultData(viewModel, storedData)
             }
 
             resultMetaSite.isFocusable = false
@@ -731,73 +712,11 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
         }
 
         observeNullable(viewModel.selectPopup) { popup ->
-            if (popup == null) {
-                popupDialog?.setOnDismissListener(null)
-                popupDialog?.dismissSafe(activity)
-                popupDialog = null
-                return@observeNullable
-            }
-
-            popupDialog?.setOnDismissListener(null)
-            popupDialog?.dismissSafe(activity)
-
-            popupDialog = activity?.let { act ->
-                val options = popup.getOptions(act)
-                val title = popup.getTitle(act)
-                var handled = false
-
-                act.showBottomDialogInstant(
-                    options, title, {
-                        if (!handled) {
-                            handled = true
-                            popupDialog = null
-                            popup.callback(null)
-                        }
-                    }, {
-                        if (!handled) {
-                            handled = true
-                            popupDialog = null
-                            popup.callback(it)
-                        }
-                    }
-                )
-            }
+            renderSelectPopup(popup, popupDialog) { popupDialog = it }
         }
 
         observeNullable(viewModel.loadedLinks) { load ->
-            if (load == null) {
-                loadingDialog?.setOnDismissListener(null)
-                loadingDialog?.dismissSafe(activity)
-                loadingDialog = null
-                return@observeNullable
-            }
-            if (loadingDialog?.isShowing != true) {
-                loadingDialog?.setOnDismissListener(null)
-                loadingDialog?.dismissSafe(activity)
-                loadingDialog = null
-            }
-            loadingDialog = loadingDialog ?: context?.let { ctx ->
-                val builder = BottomSheetDialog(ctx)
-                builder.setContentView(R.layout.bottom_loading)
-                builder.setOnDismissListener {
-                    loadingDialog = null
-                    viewModel.cancelLinks()
-                }
-                builder.setCanceledOnTouchOutside(true)
-                builder.show()
-                builder
-            }
-            loadingDialog?.findViewById<MaterialButton>(R.id.overlay_loading_skip_button)?.apply {
-                if (load.linksLoaded <= 0) {
-                    isInvisible = true
-                } else {
-                    setOnClickListener {
-                        viewModel.skipLoading()
-                    }
-                    isVisible = true
-                    text = "${context.getString(R.string.skip_loading)} (${load.linksLoaded})"
-                }
-            }
+            renderLoadedLinksDialog(load, viewModel, loadingDialog) { loadingDialog = it }
         }
 
 
@@ -904,25 +823,22 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
                 when (data) {
                     is Resource.Success -> {
                         val d = data.value
-                        resultVpn.setText(d.vpnText)
-                        resultInfo.setText(d.metaText)
-                        resultNoEpisodes.setText(d.noEpisodesFoundText)
-                        resultTitle.setText(d.titleText)
-                        val rawApiName = d.apiName.asStringNull(resultMetaSite.context) ?: ""
-                        val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(rawApiName)
-                        if (healthBadge.isNotBlank()) {
-                            resultMetaSite.text = "$rawApiName $healthBadge"
-                        } else {
-                            resultMetaSite.setText(d.apiName)
-                        }
-                        resultMetaType.setText(d.typeText)
-                        resultMetaYear.setText(d.yearText)
-                        resultMetaDuration.setText(d.durationText)
-                        resultMetaRating.setText(d.ratingText)
-                        resultMetaStatus.setText(d.onGoingText)
-                        resultMetaContentRating.setText(d.contentRatingText)
-                        resultNextAiring.setText(d.nextAiringEpisode)
-                        resultNextAiringTime.setText(d.nextAiringDate)
+                        bindResultMetadataHeader(
+                            data = d,
+                            vpnView = resultVpn,
+                            infoView = resultInfo,
+                            noEpisodesView = resultNoEpisodes,
+                            titleView = resultTitle,
+                            siteView = resultMetaSite,
+                            typeView = resultMetaType,
+                            yearView = resultMetaYear,
+                            durationView = resultMetaDuration,
+                            ratingView = resultMetaRating,
+                            statusView = resultMetaStatus,
+                            contentRatingView = resultMetaContentRating,
+                            nextAiringView = resultNextAiring,
+                            nextAiringTimeView = resultNextAiringTime,
+                        )
                         resultPoster.loadImage(d.posterImage, headers = d.posterHeaders)
 
                         var isExpanded = false

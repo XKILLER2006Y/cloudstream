@@ -61,10 +61,6 @@
             tools:text="The Perfect Run" />
     </LinearLayout>
 
-
-
-
-
     <!--<View
             android:id="@+id/search_result_lang"
             android:layout_gravity="bottom"

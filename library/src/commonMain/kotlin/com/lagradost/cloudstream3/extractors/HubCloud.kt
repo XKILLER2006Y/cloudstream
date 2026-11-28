@@ -147,7 +147,7 @@ class HubCloud : ExtractorApi() {
                         ) { this.quality = quality }
                     )
                 }
-                
+
                 else -> {
                     loadExtractor(link, referer?.ifBlank { mainUrl } ?: mainUrl, subtitleCallback, callback)
                 }

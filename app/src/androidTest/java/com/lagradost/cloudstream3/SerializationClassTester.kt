@@ -2,7 +2,6 @@ package com.lagradost.cloudstream3
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.lagradost.cloudstream3.SkipSerializationTest
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
 import dalvik.system.DexFile
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -51,7 +50,7 @@ class SerializationClassTester {
 
                     Kotlinx:
                     $kotlinxJson
-                    
+
                     """.trimIndent()
                 )
                 println("Identical serialization for: ${kClass.jvmName}")
@@ -106,7 +105,7 @@ class SerializationClassTester {
 
                     Kotlinx:
                     $kotlinxJson
-                    
+
                     """.trimIndent()
                 )
                 println("Identical deserialization for: ${kClass.jvmName}")

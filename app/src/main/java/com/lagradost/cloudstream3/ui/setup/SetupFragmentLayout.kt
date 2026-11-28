@@ -12,6 +12,7 @@ import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.databinding.FragmentSetupLayoutBinding
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.ui.BaseFragment
+import com.lagradost.cloudstream3.ui.settings.Globals.updateTv
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 
 class SetupFragmentLayout : BaseFragment<FragmentSetupLayoutBinding>(
@@ -38,6 +39,8 @@ class SetupFragmentLayout : BaseFragment<FragmentSetupLayoutBinding>(
                 ArrayAdapter<String>(ctx, R.layout.sort_bottom_single_choice)
 
             arrayAdapter.addAll(prefNames.toList())
+            var layoutChanged = false
+
             binding.apply {
                 listview1.adapter = arrayAdapter
                 listview1.choiceMode = AbsListView.CHOICE_MODE_SINGLE
@@ -50,7 +53,9 @@ class SetupFragmentLayout : BaseFragment<FragmentSetupLayoutBinding>(
                     settingsManager.edit {
                         putInt(getString(R.string.app_layout_key), prefValues[position])
                     }
-                    activity?.recreate()
+                    listview1.setItemChecked(position, true)
+                    activity?.updateTv()
+                    layoutChanged = true
                 }
 
                 nextBtt.setOnClickListener {
@@ -60,6 +65,10 @@ class SetupFragmentLayout : BaseFragment<FragmentSetupLayoutBinding>(
                         .setLaunchSingleTop(true)
                         .build()
                     findNavController().navigate(R.id.navigation_home, null, navOptions)
+                    if (layoutChanged) {
+                        layoutChanged = false
+                        it.post { activity?.recreate() }
+                    }
                 }
 
                 prevBtt.setOnClickListener {

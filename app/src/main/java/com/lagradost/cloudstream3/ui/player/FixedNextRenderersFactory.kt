@@ -1,7 +1,6 @@
 package com.lagradost.cloudstream3.ui.player
 
 import android.content.Context
-import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Handler
 import android.os.Looper
@@ -147,9 +146,6 @@ object SmartDecoderPolicy {
     const val EXT_PREFER = 2
 
     private const val ERROR_CODE_DECODER_INIT_FAILED = 4001
-    private const val ERROR_CODE_DECODER_QUERY_FAILED = 4002
-    private const val ERROR_CODE_DECODING_FAILED = 4003
-    private const val ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES = 4004
     private const val ERROR_CODE_DECODING_FORMAT_UNSUPPORTED = 4005
 
     enum class FailedTrack {

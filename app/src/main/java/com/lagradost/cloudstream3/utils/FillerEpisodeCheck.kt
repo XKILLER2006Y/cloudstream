@@ -11,7 +11,6 @@ import com.lagradost.cloudstream3.LoadResponse.Companion.getTMDbId
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.ui.result.getId
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
-import com.lagradost.cloudstream3.utils.Coroutines.main
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.io.InputStream
@@ -82,7 +81,6 @@ object FillerEpisodeCheck {
     fun stripName(name: String): String =
         name.replace(strip, "").lowercase()
 
-
     @Synchronized
     @Throws
     @WorkerThread
@@ -90,7 +88,7 @@ object FillerEpisodeCheck {
         database?.let {
             return it
         }
-        
+
         /** The entire "database" is stored as a json file we can parse */
         val stream: InputStream = com.lagradost.AnimeDB.getDatabaseStream()!!
         val text = stream.bufferedReader().use { it.readText() }
@@ -141,6 +139,5 @@ object FillerEpisodeCheck {
             loadCache[id] = response
         }
     }
-
 
 }

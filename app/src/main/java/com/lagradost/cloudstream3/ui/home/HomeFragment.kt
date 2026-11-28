@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.content.DialogInterface
-import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -24,7 +23,6 @@ import androidx.core.content.ContextCompat
 import com.lagradost.cloudstream3.utils.GlassHelper
 import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AlertDialog
-import androidx.core.net.toUri
 import androidx.core.view.doOnLayout
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
@@ -41,7 +39,6 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.lagradost.api.Log
 import com.lagradost.cloudstream3.APIHolder
-import com.lagradost.cloudstream3.APIHolder.apis
 import com.lagradost.cloudstream3.APIHolder.getApiFromNameNull
 import com.lagradost.cloudstream3.AllLanguagesName
 import com.lagradost.cloudstream3.CommonActivity.showToast
@@ -95,7 +92,6 @@ import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
 import com.lagradost.cloudstream3.utils.UIHelper.navigate
-import com.lagradost.cloudstream3.utils.UIHelper.popupMenuNoIconsAndNoStringRes
 import com.lagradost.cloudstream3.utils.UIHelper.toPx
 
 private const val TAG = "HomeFragment"
@@ -222,7 +218,6 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             binding.homeExpandedDragDown.setOnClickListener {
                 bottomSheetDialogBuilder.dismissSafe(this)
             }
-
 
             // Span settings
             binding.homeExpandedRecycler.spanCount = context.getSpanCount(item.isHorizontalImages)
@@ -646,7 +641,10 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                     updateList()
                 }
                 updateList()
-                com.lagradost.cloudstream3.utils.ProviderHealthHelper.probeViewportProviders(validAPIs.take(6)) {
+                com.lagradost.cloudstream3.utils.ProviderHealthHelper.probeViewportProviders(
+                    currentValidApis.filter { it.mainUrl.startsWith("http") },
+                    limit = 20
+                ) {
                     updateList()
                 }
             }
@@ -729,13 +727,6 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
         view.context.selectHomepage(currentApiName) { api ->
             homeViewModel.loadAndCancel(api, forceReload = false, fromUI = true)
         }
-        /*val validAPIs = view.context?.filterProviderByPreferredMedia()?.toMutableList() ?: mutableListOf()
-
-        validAPIs.add(0, randomApi)
-        validAPIs.add(0, noneApi)
-        view.popupMenuNoIconsAndNoStringRes(validAPIs.mapIndexed { index, api -> Pair(index, api.name) }) {
-            homeViewModel.loadAndCancel(validAPIs[itemId].name)
-        }*/
     }
 
     private var currentApiName: String? = null
@@ -882,7 +873,6 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 }
             }
 
-
             homeMasterRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     if (isLayout(PHONE)) {
@@ -963,7 +953,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                         ?.sourcePlugin?.let { PluginManager.plugins[it] } as? Plugin
                     homePreviewSettingsButton.isGone = plugin?.openSettings == null
                 }
-                
+
                 when (data) {
                     is Resource.Success -> {
                         val d = data.value
@@ -1098,18 +1088,6 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
         // just in case
 
         //TODO READD THIS
-        /*for (syncApi in OAuth2Apis) {
-            val login = SyncAPI2.loginInfo()
-            val pic = login?.profilePicture
-            if (home_profile_picture?.setImage(
-                    pic,
-                    errorImageDrawable = errorProfilePic
-                ) == true
-            ) {
-                home_profile_picture_holder?.isVisible = true
-                break
-            }
-        }*/
     }
 
     private fun updateTvRailFocus() {
@@ -1156,24 +1134,25 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             parent = parent.parent
         }
         when {
-            // Case 1: Focus is within plugin content -> Move to plugin selector
-            isInsideRecycler -> {
-                binding?.homeMasterRecycler?.scrollToPosition(0)
-                // Defer focus request until after scroll ends
-                binding?.homeChangeApi?.post {
-                    binding?.homeChangeApi?.requestFocus()
-                }
-            }
-            // Case 2: Focus is on plugin selector or nearby buttons -> Move to home navigation
+            // 1-press Back from content or header controls straight back to the TV nav rail
+            isInsideRecycler ||
             currentFocus.id == R.id.home_change_api ||
             currentFocus.id == R.id.home_preview_reload_provider ||
             currentFocus.id == R.id.home_preview_settings_button ||
             currentFocus.id == R.id.home_random_button_tv ||
             currentFocus.id == R.id.home_switch_account ||
             currentFocus.id == R.id.home_preview_search_button -> {
-                activity?.findViewById<View>(R.id.navigation_home)?.requestFocus()
+                if (isInsideRecycler) {
+                    binding?.homeMasterRecycler?.scrollToPosition(0)
+                }
+                val navTarget = activity?.findViewById<View>(R.id.navigation_home)
+                if (navTarget != null) {
+                    navTarget.requestFocus()
+                } else {
+                    helper.runDefault()
+                }
             }
-            // Case 3: Any other location -> Use default back behavior
+            // Already on nav rail or root -> default back / exit confirmation in 1 press
             else -> helper.runDefault()
         }
     }

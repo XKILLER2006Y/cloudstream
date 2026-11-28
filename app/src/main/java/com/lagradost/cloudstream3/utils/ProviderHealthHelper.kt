@@ -8,9 +8,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 object ProviderHealthHelper {
     enum class HealthStatus {
@@ -159,12 +163,45 @@ object ProviderHealthHelper {
     fun getDetailedHealthBadge(apiName: String?): String {
         if (apiName.isNullOrBlank()) return ""
         val ghost = GhostScanner.getHealth(apiName)
-        if (ghost != null && ghost.latencyMs > 0 && ghost.isOnline) {
-            return when (ghost.statusTier) {
-                ProviderStatusTier.FAST -> "⚡ ${ghost.latencyMs}ms 🟢"
-                ProviderStatusTier.MEDIUM -> "${ghost.latencyMs}ms 🟢"
-                ProviderStatusTier.SLOW -> "${ghost.latencyMs}ms 🟡"
-                ProviderStatusTier.DEAD -> "${ghost.latencyMs}ms 🔴"
+        if (ghost != null) {
+            val playTotal = ghost.playbackSuccessCount + ghost.playbackFailureCount
+            if (playTotal > 0) {
+                val playRate = ghost.playbackSuccessCount.toFloat() / playTotal
+                if (getHealth(apiName) == HealthStatus.OFFLINE || (ghost.playbackFailureCount >= 2 && playRate < 0.30f)) {
+                    return "🔴"
+                }
+                val secLabel = if (ghost.avgPlaybackStartMs > 0L) {
+                    String.format(Locale.US, "%.1fs", ghost.avgPlaybackStartMs / 1000.0)
+                } else {
+                    ""
+                }
+                val resLabel = when {
+                    ghost.avgResolvedHeight >= 2160 -> "4K"
+                    ghost.avgResolvedHeight >= 1080 -> "1080p"
+                    ghost.avgResolvedHeight >= 720 -> "720p"
+                    ghost.avgResolvedHeight > 0 -> "${ghost.avgResolvedHeight}p"
+                    else -> ""
+                }
+                val metric = listOf(secLabel, resLabel).filter { it.isNotBlank() }.joinToString(" • ")
+                val isFastHd = ghost.avgPlaybackStartMs in 1L..3_500L &&
+                    playRate >= 0.60f &&
+                    (ghost.avgResolvedHeight == 0 || ghost.avgResolvedHeight >= 720)
+                val isHealthyPlay = playRate >= 0.50f && ghost.avgPlaybackStartMs <= 7_000L
+                return when {
+                    isFastHd && metric.isNotBlank() -> "⚡ $metric 🟢"
+                    isFastHd -> "⚡ 🟢"
+                    isHealthyPlay && metric.isNotBlank() -> "$metric 🟢"
+                    metric.isNotBlank() -> "$metric 🟡"
+                    else -> getHealthBadge(apiName)
+                }
+            }
+            if (ghost.latencyMs > 0 && ghost.isOnline) {
+                return when (ghost.statusTier) {
+                    ProviderStatusTier.FAST -> "⚡ ${ghost.latencyMs}ms 🟢"
+                    ProviderStatusTier.MEDIUM -> "${ghost.latencyMs}ms 🟢"
+                    ProviderStatusTier.SLOW -> "${ghost.latencyMs}ms 🟡"
+                    ProviderStatusTier.DEAD -> "${ghost.latencyMs}ms 🔴"
+                }
             }
         }
         return getHealthBadge(apiName)
@@ -186,34 +223,40 @@ object ProviderHealthHelper {
     private val lastProbeTime = ConcurrentHashMap<String, Long>()
 
     /**
-     * Viewport-scoped lazy micro-probing: probes only the visible/candidate providers
-     * with a 60-second cooldown cache. Does NOT flood the network or cause buffer bloat.
-     * Fires onUpdate on Dispatchers.Main after each probe resolves.
+     * Viewport-scoped lazy micro-probing: probes visible/candidate HTTP providers
+     * with bounded concurrency and a 60-second cooldown cache so list updates stay responsive.
+     * Fires onUpdate on Dispatchers.Main throttled during the batch and once on completion.
      */
     fun probeViewportProviders(
         apis: List<MainAPI>,
-        limit: Int = 6,
+        limit: Int = 18,
         onUpdate: (() -> Unit)? = null
     ) {
         val now = System.currentTimeMillis()
         val targets = apis
             .filter { api ->
+                val url = api.mainUrl.trim()
+                val isHttpApi = url.startsWith("http://") || url.startsWith("https://")
                 val last = lastProbeTime[api.name] ?: 0L
-                (now - last > 60_000L) && !activeProbes.contains(api.name)
+                isHttpApi && (now - last > 60_000L) && !activeProbes.contains(api.name)
             }
             .take(limit)
 
         if (targets.isEmpty()) return
 
         targets.forEach { activeProbes.add(it.name) }
+        val semaphore = Semaphore(4)
+        val lastNotifyMs = AtomicLong(0L)
 
         ioSafe {
             targets.map { api ->
                 async {
                     try {
-                        val health = GhostScanner.pingProvider(api)
-                        recordResult(api.name, health.isOnline)
-                        lastProbeTime[api.name] = System.currentTimeMillis()
+                        semaphore.withPermit {
+                            val health = GhostScanner.pingProvider(api)
+                            recordResult(api.name, health.isOnline)
+                            lastProbeTime[api.name] = System.currentTimeMillis()
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -222,12 +265,21 @@ object ProviderHealthHelper {
                         activeProbes.remove(api.name)
                     }
                     if (onUpdate != null) {
-                        withContext(Dispatchers.Main) {
-                            onUpdate.invoke()
+                        val tNow = System.currentTimeMillis()
+                        val prev = lastNotifyMs.get()
+                        if (tNow - prev >= 300L && lastNotifyMs.compareAndSet(prev, tNow)) {
+                            withContext(Dispatchers.Main) {
+                                onUpdate.invoke()
+                            }
                         }
                     }
                 }
             }.awaitAll()
+            if (onUpdate != null) {
+                withContext(Dispatchers.Main) {
+                    onUpdate.invoke()
+                }
+            }
         }
     }
 

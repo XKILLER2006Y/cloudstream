@@ -8,7 +8,7 @@
         </shape>
     </item>
 
-    <!-- 75% Dark OLED Glass Core with 1.2dp Specular Rim -->
+    <!-- High-Opacity Smoked Obsidian Glass Core with 1.2dp Specular Rim (Prevents Text Bleed When Backdrop Blur Is Unavailable) -->
     <item
         android:left="1dp"
         android:top="1dp"
@@ -18,14 +18,14 @@
             <corners android:radius="28dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#BF141A28"
-                android:centerColor="#BF0F1420"
-                android:endColor="#BF0A0C14"
+                android:startColor="#F5141B2B"
+                android:centerColor="#F50F1522"
+                android:endColor="#F50B0F1A"
                 android:type="linear" />
             <!-- Specular Rim Refraction Highlight -->
             <stroke
                 android:width="1.2dp"
-                android:color="#4DFFFFFF" />
+                android:color="#59FFFFFF" />
         </shape>
     </item>
 
@@ -43,7 +43,7 @@
                 android:bottomRightRadius="0dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#33FFFFFF"
+                android:startColor="#2EFFFFFF"
                 android:endColor="#00FFFFFF"
                 android:type="linear" />
         </shape>

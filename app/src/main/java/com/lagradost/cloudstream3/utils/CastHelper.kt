@@ -1,5 +1,6 @@
 package com.lagradost.cloudstream3.utils
 
+import android.util.Log
 import androidx.core.net.toUri
 import androidx.media3.common.MimeTypes
 import com.google.android.gms.cast.*
@@ -79,7 +80,7 @@ object CastHelper {
             when (res.status.statusCode) {
                 CastStatusCodes.FAILED -> {
                     callback.invoke(true)
-                    println("FAILED AND LOAD NEXT")
+                    Log.w("CastHelper", "Failed to load next item")
                 }
                 else -> Unit //IDK DO SMTH HERE
             }

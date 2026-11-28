@@ -65,7 +65,7 @@ private val sharedDispatcher by lazy {
 /** Only use ignoreSSL if you know what you are doing*/
 fun buildDefaultClient(context: Context, ignoreSSL: Boolean = false): OkHttpClient {
     conscryptInstalled
-    
+
     val settingsManager = PreferenceManager.getDefaultSharedPreferences(context)
     val dns = settingsManager.getInt(context.getString(R.string.dns_key), 2) // Default to Cloudflare DoH (2)
     val baseClient = OkHttpClient.Builder()

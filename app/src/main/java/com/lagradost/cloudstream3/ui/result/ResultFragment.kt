@@ -1,13 +1,18 @@
 package com.lagradost.cloudstream3.ui.result
 
+import android.annotation.SuppressLint
+import android.app.Dialog
 import android.os.Bundle
 import android.util.LruCache
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
 import coil3.dispose
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
 import com.lagradost.cloudstream3.DubStatus
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.Score
@@ -25,7 +30,11 @@ import com.lagradost.cloudstream3.utils.DataStoreHelper.getVideoWatchState
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getViewPos
 import com.lagradost.cloudstream3.utils.Event
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
+import com.lagradost.cloudstream3.utils.ProviderHealthHelper
+import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialogInstant
+import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UiImage
+import com.lagradost.cloudstream3.utils.setText
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -177,7 +186,6 @@ object ResultFragment {
             if (startValue != null)
                 putInt(START_VALUE_BUNDLE, startValue)
 
-
             putBoolean(RESTART_BUNDLE, true)
         }
     }
@@ -200,50 +208,10 @@ object ResultFragment {
     }
 
     fun updateUI(id: Int? = null) {
-        // updateUIListener?.invoke()
         updateUIEvent.invoke(id)
     }
 
     val updateUIEvent = Event<Int?>()
-
-    //private var updateUIListener: (() -> Unit)? = null
-
-
-    //protected open val resultLayout = R.layout.fragment_result_swipe
-
-    /* override var layout = R.layout.fragment_result_swipe
-
-     override fun onCreateView(
-         inflater: LayoutInflater,
-         container: ViewGroup?,
-         savedInstanceState: Bundle?,
-     ): View? {
-
-         return super.onCreateView(inflater, container, savedInstanceState)
-         //return inflater.inflate(resultLayout, container, false)
-     }
-
-     override fun onDestroyView() {
-         updateUIListener = null
-         super.onDestroyView()
-     }
-
-     override fun onResume() {
-         afterPluginsLoadedEvent += ::reloadViewModel
-         super.onResume()
-         activity?.setNavigationBarColorCompat(R.attr.primaryBlackBackground)
-     }
-
-     override fun onDestroy() {
-         afterPluginsLoadedEvent -= ::reloadViewModel
-         super.onDestroy()
-     }
-
-
-     private fun updateUI() {
-         syncModel.updateUserData()
-         viewModel.reloadEpisodes()
-     }*/
 
     data class StoredData(
         val url: String,
@@ -268,7 +236,7 @@ object ResultFragment {
         // Cancel any pending image load to avoid race conditions when scrolling fast
         logoView.dispose()
 
-        // Clean up the views completely before we do anything. 
+        // Clean up the views completely before we do anything.
         // This stops weird state bleeding when RecyclerView recycles these views.
         logoView.clearAnimation()
         titleView.clearAnimation()
@@ -382,68 +350,142 @@ object ResultFragment {
         return StoredData(url, apiName, name, showFillers, dubStatus, start, playerAction, restart, posterUrl, posterHeaders, transitionName)
     }
 
-    /*private fun reloadViewModel(forceReload: Boolean) {
-        if (!viewModel.hasLoaded() || forceReload) {
-            val storedData = getStoredData(activity ?: context ?: return) ?: return
+    fun Fragment.loadResultData(viewModel: ResultViewModel2, storedData: StoredData) {
+        viewModel.load(
+            activity,
+            storedData.url,
+            storedData.apiName,
+            storedData.showFillers,
+            storedData.dubStatus,
+            storedData.start
+        )
+    }
 
-            viewModel.load(
-                activity,
-                storedData.url ?: return,
-                storedData.apiName,
-                storedData.showFillers,
-                storedData.dubStatus,
-                storedData.start
-            )
+    fun Fragment.reloadResultViewModel(viewModel: ResultViewModel2, forceReload: Boolean) {
+        if (!viewModel.hasLoaded() || forceReload) {
+            val storedData = getStoredData() ?: return
+            loadResultData(viewModel, storedData)
         }
     }
 
-    @SuppressLint("SetTextI18n")
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-
-
-        updateUIListener = ::updateUI
-
-        val restart = arguments?.getBoolean(RESTART_BUNDLE) ?: false
-        if (restart) {
-            arguments?.putBoolean(RESTART_BUNDLE, false)
+    fun Fragment.renderSelectPopup(
+        popup: SelectPopup?,
+        currentDialog: Dialog?,
+        setDialog: (Dialog?) -> Unit
+    ) {
+        currentDialog?.setOnDismissListener(null)
+        currentDialog?.dismissSafe(activity)
+        if (popup == null) {
+            setDialog(null)
+            return
         }
 
-        activity?.window?.decorView?.clearFocus()
-        hideKeyboard()
-        context?.updateHasTrailers()
-        activity?.loadCache()
+        val dialog = activity?.let { act ->
+            val options = popup.getOptions(act)
+            val title = popup.getTitle(act)
+            var handled = false
 
-        /* val backParameter = result_back.layoutParams as FrameLayout.LayoutParams
-         backParameter.setMargins(
-             backParameter.leftMargin,
-             backParameter.topMargin + requireContext().getStatusBarHeight(),
-             backParameter.rightMargin,
-             backParameter.bottomMargin
-         )
-         result_back.layoutParams = backParameter*/
-
-        val storedData = (activity ?: context)?.let {
-            getStoredData(it)
+            act.showBottomDialogInstant(
+                options, title, {
+                    if (!handled) {
+                        handled = true
+                        setDialog(null)
+                        popup.callback(null)
+                    }
+                }, {
+                    if (!handled) {
+                        handled = true
+                        setDialog(null)
+                        popup.callback(it)
+                    }
+                }
+            )
         }
+        setDialog(dialog)
+    }
 
-        // This is to band-aid FireTV navigation
-        val isTv = isTvSettings()
-        result_season_button?.isFocusableInTouchMode = isTv
-        result_episode_select?.isFocusableInTouchMode = isTv
-        result_dub_select?.isFocusableInTouchMode = isTv
-            if (storedData?.url != null) {
-                if (restart || !viewModel.hasLoaded()) {
-                    //viewModel.clear()
-                    viewModel.load(
-                        activity,
-                        storedData.url,
-                        storedData.apiName,
-                        storedData.showFillers,
-                        storedData.dubStatus,
-                        storedData.start
-                    )
+    fun Fragment.renderLoadedLinksDialog(
+        load: LinkProgress?,
+        viewModel: ResultViewModel2,
+        currentDialog: Dialog?,
+        setDialog: (Dialog?) -> Unit
+    ) {
+        if (load == null) {
+            currentDialog?.setOnDismissListener(null)
+            currentDialog?.dismissSafe(activity)
+            setDialog(null)
+            return
+        }
+        var dialog = currentDialog
+        if (dialog?.isShowing != true) {
+            dialog?.setOnDismissListener(null)
+            dialog?.dismissSafe(activity)
+            dialog = null
+        }
+        if (dialog == null) {
+            dialog = context?.let { ctx ->
+                BottomSheetDialog(ctx).apply {
+                    setContentView(R.layout.bottom_loading)
+                    setOnDismissListener {
+                        setDialog(null)
+                        viewModel.cancelLinks()
+                    }
+                    setCanceledOnTouchOutside(true)
+                    show()
                 }
             }
-    }*/
+        }
+        setDialog(dialog)
+        dialog?.findViewById<MaterialButton>(R.id.overlay_loading_skip_button)?.apply {
+            if (load.linksLoaded <= 0) {
+                isInvisible = true
+            } else {
+                setOnClickListener {
+                    viewModel.skipLoading()
+                }
+                isVisible = true
+                @SuppressLint("SetTextI18n")
+                text = "${context.getString(R.string.skip_loading)} (${load.linksLoaded})"
+            }
+        }
+    }
+
+    fun bindResultMetadataHeader(
+        data: ResultData,
+        vpnView: TextView,
+        infoView: TextView,
+        noEpisodesView: TextView,
+        titleView: TextView,
+        siteView: TextView,
+        typeView: TextView,
+        yearView: TextView,
+        durationView: TextView,
+        ratingView: TextView,
+        statusView: TextView,
+        contentRatingView: TextView,
+        nextAiringView: TextView,
+        nextAiringTimeView: TextView
+    ) {
+        vpnView.setText(data.vpnText)
+        infoView.setText(data.metaText)
+        noEpisodesView.setText(data.noEpisodesFoundText)
+        titleView.setText(data.titleText)
+        val rawApiName = data.apiName.asStringNull(siteView.context) ?: ""
+        val healthBadge = ProviderHealthHelper.getHealthBadge(rawApiName)
+        if (healthBadge.isNotBlank()) {
+            @SuppressLint("SetTextI18n")
+            siteView.text = "$rawApiName $healthBadge"
+        } else {
+            siteView.setText(data.apiName)
+        }
+        typeView.setText(data.typeText)
+        yearView.setText(data.yearText)
+        durationView.setText(data.durationText)
+        ratingView.setText(data.ratingText)
+        statusView.setText(data.onGoingText)
+        contentRatingView.setText(data.contentRatingText)
+        nextAiringView.setText(data.nextAiringEpisode)
+        nextAiringTimeView.setText(data.nextAiringDate)
+    }
+
 }

@@ -3,14 +3,13 @@ package com.lagradost.cloudstream3.ui.player
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Dialog
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.Spanned
 import android.util.Log
 import android.view.LayoutInflater
@@ -27,8 +26,6 @@ import androidx.annotation.MainThread
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.core.animation.addListener
-import androidx.core.app.NotificationCompat
-import androidx.core.app.PendingIntentCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.text.toSpanned
@@ -40,26 +37,21 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Format.NO_VALUE
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerNotificationManager
-import androidx.media3.ui.PlayerNotificationManager.EXTRA_INSTANCE_ID
-import androidx.media3.ui.PlayerNotificationManager.MediaDescriptionAdapter
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.lagradost.cloudstream3.APIHolder.getApiFromNameNull
 import com.lagradost.cloudstream3.AllLanguagesName
 import com.lagradost.cloudstream3.CloudStreamApp
-import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
 import com.lagradost.cloudstream3.CommonActivity.showToast
 import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.LoadResponse.Companion.getAniListId
 import com.lagradost.cloudstream3.LoadResponse.Companion.getImdbId
 import com.lagradost.cloudstream3.LoadResponse.Companion.getMalId
 import com.lagradost.cloudstream3.LoadResponse.Companion.getTMDbId
-import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.amap
@@ -75,7 +67,6 @@ import com.lagradost.cloudstream3.isMovieType
 import com.lagradost.cloudstream3.mvvm.Resource
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.observe
-import com.lagradost.cloudstream3.mvvm.observeNullable
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.subtitles.AbstractSubtitleEntities
 import com.lagradost.cloudstream3.subtitles.AbstractSubtitleEntities.SubtitleSearch
@@ -85,7 +76,6 @@ import com.lagradost.cloudstream3.ui.player.CS3IPlayer.Companion.preferredAudioT
 import com.lagradost.cloudstream3.ui.player.CustomDecoder.Companion.updateForcedEncoding
 import com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper.Companion.toSubtitleMimeType
 import com.lagradost.cloudstream3.ui.player.source_priority.LinkSource
-import com.lagradost.cloudstream3.ui.player.source_priority.ProfileSettings
 import com.lagradost.cloudstream3.ui.player.source_priority.QualityDataHelper
 import com.lagradost.cloudstream3.ui.player.source_priority.QualityDataHelper.getLinkPriority
 import com.lagradost.cloudstream3.ui.player.source_priority.QualityProfileDialog
@@ -96,7 +86,6 @@ import com.lagradost.cloudstream3.ui.result.EpisodeAdapter
 import com.lagradost.cloudstream3.ui.result.EpisodeClickEvent
 import com.lagradost.cloudstream3.ui.result.FOCUS_SELF
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
-import com.lagradost.cloudstream3.ui.result.buildResultEpisode
 import com.lagradost.cloudstream3.ui.result.ResultFragment
 import com.lagradost.cloudstream3.ui.result.ResultFragment.bindLogo
 import com.lagradost.cloudstream3.ui.result.ResultViewModel2
@@ -108,8 +97,6 @@ import com.lagradost.cloudstream3.ui.settings.Globals.PHONE
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.ui.settings.SettingsFragmentScreen.launchSafe
-import com.lagradost.cloudstream3.ui.subtitles.SUBTITLE_AUTO_SELECT_KEY
-import com.lagradost.cloudstream3.ui.subtitles.SubtitlesFragment
 import com.lagradost.cloudstream3.ui.subtitles.SubtitlesFragment.Companion.getAutoSelectLanguageTagIETF
 import com.lagradost.cloudstream3.utils.AppContextUtils.getApiProviderLangSettings
 import com.lagradost.cloudstream3.ui.subtitles.SubtitlesFragmentDialog2
@@ -138,7 +125,6 @@ import com.lagradost.cloudstream3.utils.UIHelper.hideSystemUI
 import com.lagradost.cloudstream3.utils.UIHelper.popCurrentPage
 import com.lagradost.cloudstream3.utils.UIHelper.showProgress
 import com.lagradost.cloudstream3.utils.UIHelper.toPx
-import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.getImageBitmapFromUrl
 import com.lagradost.cloudstream3.utils.setText
 import com.lagradost.cloudstream3.utils.txt
 import com.lagradost.cloudstream3.utils.videoskip.VideoSkipStamp
@@ -150,7 +136,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.Serializable
-import java.lang.ref.WeakReference
 import java.util.Calendar
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -189,7 +174,6 @@ class GeneratorPlayer : FullScreenPlayer() {
         val subsProvidersIsActive
             get() = subsProviders.isNotEmpty()
     }
-
 
     private var limitTitle = 0
     private var showTitle = false
@@ -295,6 +279,8 @@ class GeneratorPlayer : FullScreenPlayer() {
     private var isSeamlessFailingOver = false
     private var hasStartedPlaying = false
     private var wasPreviouslyBuffering = false
+    private var linkLoadStartElapsedMs: Long = 0L
+    private var hasRecordedCurrentLinkTelemetry = false
 
     override fun playerStatusChanged() {
         super.playerStatusChanged()
@@ -405,6 +391,12 @@ class GeneratorPlayer : FullScreenPlayer() {
             ?: currentSelectedLink?.first?.source
         if (!apiName.isNullOrBlank()) {
             com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(apiName, success = false, isPlayback = true)
+            com.lagradost.cloudstream3.network.GhostScanner.recordPlaybackTelemetry(
+                providerName = apiName,
+                ttffMs = 15_000L,
+                resolvedHeight = 0,
+                success = false,
+            )
         }
 
         showToast(userNotice, Toast.LENGTH_SHORT)
@@ -458,172 +450,19 @@ class GeneratorPlayer : FullScreenPlayer() {
         }
     }
 
-    // https://github.com/androidx/media/blob/main/libraries/ui/src/main/java/androidx/media3/ui/PlayerNotificationManager.java#L1517
-    private fun createBroadcastIntent(
-        action: String,
-        context: Context,
-        instanceId: Int
-    ): PendingIntent {
-        val intent: Intent = Intent(action).setPackage(context.packageName)
-        intent.putExtra(EXTRA_INSTANCE_ID, instanceId)
-        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        } else PendingIntent.FLAG_UPDATE_CURRENT
-
-        return PendingIntent.getBroadcast(context, instanceId, intent, pendingFlags)
-    }
-
     private var cachedPlayerNotificationManager: PlayerNotificationManager? = null
 
     private fun getMediaNotification(context: Context): PlayerNotificationManager {
-        val cache = cachedPlayerNotificationManager
-        if (cache != null) return cache
-        return PlayerNotificationManager.Builder(
-            context,
-            NOTIFICATION_ID,
-            CHANNEL_ID.toString()
-        )
-            .setChannelNameResourceId(R.string.player_notification_channel_name)
-            .setChannelDescriptionResourceId(R.string.player_notification_channel_description)
-            .setMediaDescriptionAdapter(object : MediaDescriptionAdapter {
-                override fun getCurrentContentTitle(player: Player): CharSequence {
-                    return when (val meta = currentMeta) {
-                        is ResultEpisode -> {
-                            meta.headerName
-                        }
-
-                        is ExtractorUri -> {
-                            meta.headerName ?: meta.name
-                        }
-
-                        else -> null
-                    } ?: "Unknown"
-                }
-
-                override fun createCurrentContentIntent(player: Player): PendingIntent? {
-                    // Open the app without creating a new task to resume playback seamlessly
-                    return PendingIntentCompat.getActivity(
-                        context,
-                        0,
-                        Intent(context, MainActivity::class.java),
-                        0,
-                        false
-                    )
-                }
-
-                override fun getCurrentContentText(player: Player): CharSequence? {
-                    return when (val meta = currentMeta) {
-                        is ResultEpisode -> {
-                            meta.name
-                        }
-
-                        is ExtractorUri -> {
-                            if (meta.headerName == null) {
-                                null
-                            } else {
-                                meta.name
-                            }
-                        }
-
-                        else -> null
-                    }
-                }
-
-                override fun getCurrentLargeIcon(
-                    player: Player,
-                    callback: PlayerNotificationManager.BitmapCallback
-                ): Bitmap? {
-                    ioSafe {
-                        val url = when (val meta = currentMeta) {
-                            is ResultEpisode -> {
-                                meta.poster
-                            }
-
-                            else -> null
-                        }
-                        // if we have a poster url try with it first
-                        if (url != null) {
-                            val urlBitmap = context.getImageBitmapFromUrl(url)
-                            if (urlBitmap != null) {
-                                callback.onBitmap(urlBitmap)
-                                return@ioSafe
-                            }
-                        }
-
-                        // retry several times with a preview in case the preview generator is slow
-                        repeat(10) {
-                            val preview = this@GeneratorPlayer.player.getPreview(0.5f)
-                            if (preview != null) {
-                                callback.onBitmap(preview)
-                                return@repeat
-                            }
-                            delay(1000L)
-                        }
-                    }
-
-                    // return null as we want to use the callback
-                    return null
-                }
-            }).setCustomActionReceiver(object : PlayerNotificationManager.CustomActionReceiver {
-                // we have to use a custom action for stop if we want to exit the player instead of just stopping playback
-                override fun createCustomActions(
-                    context: Context,
-                    instanceId: Int
-                ): MutableMap<String, NotificationCompat.Action> {
-                    return mutableMapOf(
-                        STOP_ACTION to NotificationCompat.Action(
-                            R.drawable.baseline_stop_24,
-                            @SuppressLint("PrivateResource")
-                            context.getString(androidx.media3.ui.R.string.exo_controls_stop_description),
-                            createBroadcastIntent(STOP_ACTION, context, instanceId)
-                        )
-                    )
-                }
-
-                override fun getCustomActions(player: Player): MutableList<String> {
-                    return mutableListOf(STOP_ACTION)
-                }
-
-                override fun onCustomAction(player: Player, action: String, intent: Intent) {
-                    when (action) {
-                        STOP_ACTION -> {
-                            exitPlayer()
-                        }
-                    }
-                }
-            })
-            .setPlayActionIconResourceId(R.drawable.ic_baseline_play_arrow_24)
-            .setPauseActionIconResourceId(R.drawable.netflix_pause)
-            .setSmallIconResourceId(R.drawable.baseline_headphones_24)
-            .setStopActionIconResourceId(R.drawable.baseline_stop_24)
-            .setRewindActionIconResourceId(R.drawable.go_back_30)
-            .setFastForwardActionIconResourceId(R.drawable.go_forward_30)
-            .setNextActionIconResourceId(R.drawable.ic_baseline_skip_next_24)
-            .setPreviousActionIconResourceId(R.drawable.baseline_skip_previous_24)
-            .build().apply {
-                setColorized(true) // Color
-                setUseChronometer(true) // Seekbar
-
-                // Don't show the prev episode button
-                setUsePreviousAction(false)
-                setUsePreviousActionInCompactView(false)
-
-                // Don't show the next episode button
-                setUseNextAction(false)
-                setUseNextActionInCompactView(false)
-
-                // Show the skip 30s in both modes
-                setUseFastForwardAction(true)
-                setUseFastForwardActionInCompactView(true)
-
-                // Only show rewind in expanded
-                setUseRewindAction(true)
-                setUseRewindActionInCompactView(false)
-
-                // Use custom stop action
-                setUseStopAction(false)
-            }
-            .also { cachedPlayerNotificationManager = it }
+        cachedPlayerNotificationManager?.let { return it }
+        return PlayerNotificationFactory.create(
+            context = context,
+            notificationId = NOTIFICATION_ID,
+            channelId = CHANNEL_ID,
+            stopAction = STOP_ACTION,
+            currentMetaProvider = { currentMeta },
+            previewProvider = { position -> player.getPreview(position) },
+            onStop = ::exitPlayer,
+        ).also { cachedPlayerNotificationManager = it }
     }
 
     override fun playerUpdated(player: Any?) {
@@ -691,6 +530,8 @@ class GeneratorPlayer : FullScreenPlayer() {
         if (link == null) return
         hasStartedPlaying = false
         wasPreviouslyBuffering = false
+        linkLoadStartElapsedMs = SystemClock.elapsedRealtime()
+        hasRecordedCurrentLinkTelemetry = false
         resetBufferWatchdog()
         recentBufferEvents.clear()
         isSeamlessFailingOver = false
@@ -884,7 +725,6 @@ class GeneratorPlayer : FullScreenPlayer() {
         }
 
         var currentLanguageTagIETF: String = getAutoSelectLanguageTagIETF()
-
 
         fun setSubtitlesList(list: List<AbstractSubtitleEntities.SubtitleEntity>) {
             currentSubtitles = list
@@ -1155,7 +995,7 @@ class GeneratorPlayer : FullScreenPlayer() {
 
                 val file = SafeFile.fromUri(ctx, uri)
                 val fileName = file?.name()
-                println("Loaded subtitle file. Selected URI path: $uri - Name: $fileName")
+                Log.d(TAG, "Loaded subtitle file. Selected URI path: $uri - Name: $fileName")
                 // DO NOT REMOVE THE FILE EXTENSION FROM NAME, IT'S NEEDED FOR MIME TYPES
                 val name = fileName ?: uri.toString()
 
@@ -1243,7 +1083,6 @@ class GeneratorPlayer : FullScreenPlayer() {
             }
         }
 
-
     override fun showMirrorsDialogue() {
         try {
             currentSelectedSubtitles = player.getCurrentPreferredSubtitle()
@@ -1257,6 +1096,10 @@ class GeneratorPlayer : FullScreenPlayer() {
                 val binding =
                     PlayerSelectSourceAndSubsBinding.inflate(LayoutInflater.from(ctx), null, false)
                 sourceDialog.setContentView(binding.root)
+                sourceDialog.window?.setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
 
                 fixSystemBarsPadding(binding.root)
                 selectSourceDialog = sourceDialog
@@ -1447,7 +1290,6 @@ class GeneratorPlayer : FullScreenPlayer() {
                     if (shouldDismiss) dismiss()
                     selectSourceDialog = null
                 }
-
 
                 val subsArrayAdapter =
                     ArrayAdapter<Spanned>(ctx, R.layout.sort_bottom_single_choice)
@@ -1793,19 +1635,8 @@ class GeneratorPlayer : FullScreenPlayer() {
                                         ?: "Audio"
                                     ).replaceFirstChar { it.uppercaseChar() }
 
-                            val codec = audioCodecName(track.sampleMimeType)
-
-                            val channelCount = track.channelCount
-
-                            val channels = when {
-                                // May be below 1 or null when unknown
-                                channelCount == null || channelCount <= 0 -> ""
-                                channelCount == 1 -> "Mono"
-                                channelCount == 2 -> "Stereo"
-                                channelCount == 6 -> "5.1"
-                                channelCount == 8 -> "7.1"
-                                else -> "${channelCount}ch"
-                            }
+                            val codec = PlayerMediaFormatters.audioCodecName(track.sampleMimeType)
+                            val channels = PlayerMediaFormatters.audioChannelLabel(track.channelCount)
 
                             listOfNotNull(
                                 language.takeIf { it.isNotBlank() }
@@ -1813,7 +1644,6 @@ class GeneratorPlayer : FullScreenPlayer() {
                                 channels.takeIf { it.isNotBlank() },
                                 codec.takeIf { it.isNotBlank() }?.uppercase()
                             ).joinToString(" • ")
-
 
                         }
                     )
@@ -1919,6 +1749,12 @@ class GeneratorPlayer : FullScreenPlayer() {
             ?: currentSelectedLink?.first?.source
         if (!apiName.isNullOrBlank()) {
             com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(apiName, success = false, isPlayback = true)
+            com.lagradost.cloudstream3.network.GhostScanner.recordPlaybackTelemetry(
+                providerName = apiName,
+                ttffMs = 15_000L,
+                resolvedHeight = 0,
+                success = false,
+            )
         }
 
         val currentUrl =
@@ -2040,117 +1876,29 @@ class GeneratorPlayer : FullScreenPlayer() {
         activity?.popCurrentPage()
     }
 
-    private fun extractYear(title: String, explicitYear: Int?): Int? {
-        if (explicitYear != null && explicitYear in 1900..2099) return explicitYear
-        return Regex("""\b(19\d\d|20\d\d)\b""").find(title)?.groupValues?.get(1)?.toIntOrNull()
-    }
-
-    private fun sanitizeSearchQuery(raw: String): String {
-        return raw.replace(Regex("""\s*[\(\[]?(?:19\d\d|20\d\d)[\)\]]?"""), "")
-            .replace(Regex("""\b(?i)(4k|1080p|720p|hdr|web-dl|hdrip|bluray|remux)\b"""), "")
-            .trim()
-            .takeIf { it.isNotBlank() } ?: raw.trim()
-    }
-
-    private fun normalizeTitleForComparison(title: String): String {
-        return title.lowercase()
-            .replace(Regex("""\s*[\(\[]?(?:19\d\d|20\d\d)[\)\]]?"""), " ")
-            .replace(Regex("""\b(?i)(4k|1080p|720p|hdr|web-dl|hdrip|bluray|remux)\b"""), " ")
-            .replace(Regex("""\bii\b"""), "2")
-            .replace(Regex("""\biii\b"""), "3")
-            .replace(Regex("""\biv\b"""), "4")
-            .replace(Regex("""\bv\b"""), "5")
-            .replace(Regex("""\bvi\b"""), "6")
-            .replace(Regex("""[^a-z0-9\s]"""), " ")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
-    }
-
-    private fun extractNumbers(s: String): Set<String> {
-        return Regex("""\b\d+\b""").findAll(s).map { it.value }.toSet()
-    }
-
-    private fun scoreCandidateMatch(
-        candidate: com.lagradost.cloudstream3.SearchResponse,
-        targetTitle: String,
-        targetYear: Int?,
-        targetType: TvType?
-    ): Int {
-        // 1. Type compatibility: A Movie should never match a TV show or vice-versa
-        if (targetType != null && candidate.type != null) {
-            val targetIsMovie = targetType.isMovieType()
-            val candidateIsMovie = candidate.type?.isMovieType() == true
-            if (targetIsMovie != candidateIsMovie) {
-                return 0
-            }
-        }
-
-        // 2. Year validation: If both specify years, reject immediately on release year mismatch
-        @Suppress("DEPRECATION")
-        val candidateExplicitYear = (candidate as? com.lagradost.cloudstream3.MovieSearchResponse)?.year
-            ?: (candidate as? com.lagradost.cloudstream3.TvSeriesSearchResponse)?.year
-        val candidateYear = extractYear(candidate.name, candidateExplicitYear)
-        if (targetYear != null && candidateYear != null) {
-            val yearDiff = kotlin.math.abs(targetYear - candidateYear)
-            if (yearDiff > 1) {
-                return 0
-            }
-        }
-
-        // 3. Normalized string comparison
-        val normTarget = normalizeTitleForComparison(targetTitle)
-        val normCandidate = normalizeTitleForComparison(candidate.name)
-
-        if (normTarget.isEmpty() || normCandidate.isEmpty()) return 0
-        if (normTarget == normCandidate) {
-            return if (targetYear != null && candidateYear != null && targetYear == candidateYear) 100 else 95
-        }
-
-        // 4. Sequel / Edition number safety check (Avatar 1 vs Avatar 2, Iron Man 2 vs Iron Man 3)
-        val targetNums = extractNumbers(normTarget)
-        val candidateNums = extractNumbers(normCandidate)
-        if (targetNums != candidateNums) {
-            return 0
-        }
-
-        // 5. Levenshtein ratio and partial ratio scoring
-        val ratio = com.lagradost.cloudstream3.utils.Levenshtein.ratio(normTarget, normCandidate)
-        val partialRatio = com.lagradost.cloudstream3.utils.Levenshtein.partialRatio(normTarget, normCandidate)
-
-        val stopWords = setOf("the", "a", "an", "and", "or", "of", "in", "to", "for", "with", "on", "at")
-        val targetWords = normTarget.split(" ").filter { it.length > 2 && it !in stopWords }
-        val candidateWords = normCandidate.split(" ").filter { it.isNotBlank() }.toSet()
-        val allWordsPresent = targetWords.isNotEmpty() && targetWords.all { it in candidateWords }
-
-        var score = (ratio * 0.6 + partialRatio * 0.4).toInt()
-        if (allWordsPresent) {
-            score = maxOf(score, 85)
-        }
-        if (targetYear != null && candidateYear != null && targetYear == candidateYear) {
-            score = minOf(100, score + 10)
-        }
-
-        return score
-    }
-
     private fun attemptCrossProviderFailover(movieName: String, currentLoad: LoadResponse) {
         val curApiName = currentLoad.apiName
         showToast("No links on $curApiName. Searching alternative sources...", Toast.LENGTH_SHORT)
 
         ioSafe {
+            val sourceLang = getApiFromNameNull(curApiName)?.lang?.lowercase()
             val candidateApis: List<com.lagradost.cloudstream3.MainAPI> = try {
                 com.lagradost.cloudstream3.APIHolder.apis.withLock {
                     com.lagradost.cloudstream3.APIHolder.apis.filter { api ->
                         api.name != curApiName &&
                         api.supportedTypes.contains(currentLoad.type) &&
                         com.lagradost.cloudstream3.utils.ProviderHealthHelper.isHealthy(api.name)
-                    }.sortedByDescending { api ->
-                        com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealth(api.name) ==
-                            com.lagradost.cloudstream3.utils.ProviderHealthHelper.HealthStatus.ONLINE
-                    }.take(6)
+                    }.sortedWith(
+                        compareByDescending<com.lagradost.cloudstream3.MainAPI> { api ->
+                            val apiLang = api.lang.lowercase()
+                            sourceLang != null && (apiLang == sourceLang || apiLang == "en" || apiLang == "hi")
+                        }.thenByDescending { api ->
+                            com.lagradost.cloudstream3.network.GhostScanner.computePlaybackReadinessScore(api.name)
+                        }
+                    ).take(8)
                 }
             } catch (_: Throwable) {
-                emptyList<com.lagradost.cloudstream3.MainAPI>()
+                emptyList()
             }
 
             if (candidateApis.isEmpty()) {
@@ -2161,8 +1909,8 @@ class GeneratorPlayer : FullScreenPlayer() {
                 return@ioSafe
             }
 
-            val targetYear = extractYear(movieName, currentLoad.year)
-            val searchQuery = sanitizeSearchQuery(movieName)
+            val targetYear = PlayerTitleMatcher.extractYear(movieName, currentLoad.year)
+            val searchQuery = PlayerTitleMatcher.sanitizeSearchQuery(movieName)
             val curMeta = viewModel.state.generatorState?.meta as? ResultEpisode
             val curEpNum = curMeta?.episode
             val curSeasonNum = curMeta?.season ?: curMeta?.seasonIndex
@@ -2179,93 +1927,25 @@ class GeneratorPlayer : FullScreenPlayer() {
                     val items = if (searchResult is Resource.Success) searchResult.value.items else emptyList()
 
                     // Rank candidates with strict confidence threshold (minimum 75% score)
-                    val rankedCandidates = items.map { candidate ->
-                        candidate to scoreCandidateMatch(candidate, movieName, targetYear, currentLoad.type)
-                    }.filter { it.second >= 75 }
-                     .sortedByDescending { it.second }
-
-                    val bestMatch = rankedCandidates.firstOrNull()?.first ?: continue
+                    val bestMatch = items.asSequence()
+                        .map { candidate ->
+                            candidate to PlayerTitleMatcher.scoreCandidateMatch(candidate, movieName, targetYear, currentLoad.type)
+                        }
+                        .filter { it.second >= 75 }
+                        .maxByOrNull { it.second }
+                        ?.first ?: continue
 
                     val loadRes = repo.load(bestMatch.url)
                     if (loadRes is Resource.Success) {
                         val data = loadRes.value
-                        val episodes: List<ResultEpisode> = when (data) {
-                            is com.lagradost.cloudstream3.MovieLoadResponse -> {
-                                listOf(
-                                    buildResultEpisode(
-                                        data.name,
-                                        data.name,
-                                        null,
-                                        0,
-                                        null,
-                                        null,
-                                        data.dataUrl,
-                                        api.name,
-                                        id = 0,
-                                        index = 0,
-                                        tvType = data.type,
-                                        parentId = 0
-                                    )
-                                )
-                            }
-                            is com.lagradost.cloudstream3.TvSeriesLoadResponse -> {
-                                data.episodes.mapIndexed { i, ep ->
-                                    buildResultEpisode(
-                                        data.name,
-                                        ep.name,
-                                        ep.posterUrl,
-                                        ep.episode ?: (i + 1),
-                                        ep.season,
-                                        ep.season,
-                                        ep.data,
-                                        api.name,
-                                        id = i,
-                                        index = i,
-                                        tvType = data.type,
-                                        parentId = 0
-                                    )
-                                }
-                            }
-                            is com.lagradost.cloudstream3.AnimeLoadResponse -> {
-                                data.episodes.values.flatten().mapIndexed { i, ep ->
-                                    buildResultEpisode(
-                                        data.name,
-                                        ep.name,
-                                        ep.posterUrl,
-                                        ep.episode ?: (i + 1),
-                                        ep.season,
-                                        ep.season,
-                                        ep.data,
-                                        api.name,
-                                        id = i,
-                                        index = i,
-                                        tvType = data.type,
-                                        parentId = 0
-                                    )
-                                }
-                            }
-                            else -> emptyList()
-                        }
-
-                        if (episodes.isNotEmpty()) {
-                            // Strictly verify season and episode alignment for series / anime
-                            val matchedEpIndex = if (curSeasonNum != null && curEpNum != null) {
-                                episodes.indexOfFirst { it.season == curSeasonNum && it.episode == curEpNum }
-                                    .takeIf { it >= 0 }
-                                    ?: episodes.indexOfFirst { it.episode == curEpNum }.takeIf { it >= 0 }
-                            } else if (curEpNum != null) {
-                                episodes.indexOfFirst { it.episode == curEpNum }.takeIf { it >= 0 }
-                            } else {
-                                0
-                            }
-
-                            if (matchedEpIndex != null) {
-                                resolvedGenerator = RepoLinkGenerator(episodes, data)
-                                resolvedApiName = api.name
-                                resolvedMovieTitle = bestMatch.name
-                                targetIndex = matchedEpIndex
-                                break
-                            }
+                        val episodes = PlayerTitleMatcher.buildFailoverEpisodes(data, api.name)
+                        val matchedEpIndex = PlayerTitleMatcher.findMatchingEpisodeIndex(episodes, curSeasonNum, curEpNum)
+                        if (matchedEpIndex != null) {
+                            resolvedGenerator = RepoLinkGenerator(episodes, data)
+                            resolvedApiName = api.name
+                            resolvedMovieTitle = bestMatch.name
+                            targetIndex = matchedEpIndex
+                            break
                         }
                     }
                 } catch (t: Throwable) {
@@ -2413,7 +2093,6 @@ class GeneratorPlayer : FullScreenPlayer() {
 
         metaView.text = meta
         metaView.isVisible = meta.isNotBlank()
-
 
         val description = load.plot
 
@@ -2869,45 +2548,8 @@ class GeneratorPlayer : FullScreenPlayer() {
         updatePlayerInfo()
     }
 
-
-    private fun videoCodecName(mime: String?): String? {
-        val m = mime?.lowercase() ?: return null
-        return when {
-            m.contains("avc") || m.contains("h264") -> "AVC"
-            m.contains("hevc") || m.contains("h265") -> "HEVC"
-            m.contains("av1") -> "AV1"
-            m.contains("vp9") -> "VP9"
-            m.contains("vp8") -> "VP8"
-            "/" in m -> m.substringAfter("/").uppercase()
-            else -> m.uppercase()
-        }
-    }
-
-    private fun audioCodecName(mime: String?): String {
-        val m = mime?.lowercase()?.trim().orEmpty()
-        if (m.isBlank()) return ""
-        return when {
-            m.contains("eac3-joc") -> "Dolby Atmos"
-            m.contains("truehd") -> "TrueHD"
-            m.contains("eac3") -> "E-AC3"
-            m.contains("ac-3") || m.contains("ac3") -> "AC3"
-            m.contains("aac") || m.contains("mp4a") -> "AAC"
-            m.contains("opus") -> "Opus"
-            m.contains("vorbis") -> "Vorbis"
-            m.contains("mp3") -> "MP3"
-            m.contains("flac") -> "FLAC"
-            m.contains("dts") -> "DTS"
-            m.contains("pcm") -> "PCM"
-            m.contains("alac") -> "ALAC"
-            m.contains("amr") -> "AMR"
-            m.contains("/") -> m.substringAfter("/").uppercase().takeIf { it.isNotBlank() } ?: ""
-            else -> ""
-        }
-    }
-
     private fun updatePlayerInfo() {
         val tracks = player.getVideoTracks()
-
         val videoTrack = tracks.currentVideoTrack
         val audioTrack = tracks.currentAudioTrack
 
@@ -2915,52 +2557,17 @@ class GeneratorPlayer : FullScreenPlayer() {
         val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
         showMediaInfo = prefs.getBoolean(ctx.getString(R.string.show_media_info_key), false)
         val streamDiagnostics = prefs.getBoolean(ctx.getString(R.string.stream_diagnostics_key), false)
-
-        val videoCodec = videoCodecName(videoTrack?.sampleMimeType)
-        val audioCodec = audioCodecName(audioTrack?.sampleMimeType)
-        val languageName = fromTagToLanguageName(audioTrack?.language)
-        val label = audioTrack?.label
-
-        val channelCount = audioTrack?.channelCount
-
-        val channels = when {
-            // May be below 1 or null when unknown
-            channelCount == null || channelCount <= 0 -> ""
-            channelCount == 1 -> "Mono"
-            channelCount == 2 -> "Stereo"
-            channelCount == 6 -> "5.1"
-            channelCount == 8 -> "7.1"
-            else -> "${channelCount}ch"
-        }
-
-        val language = languageName?.takeIf { it.isNotBlank() }?.let { lang ->
-            label?.takeIf { it.isNotBlank() && !it.equals(lang, true) }
-                ?.let { lang }
-                ?: lang
-        } ?: label?.takeIf { it.isNotBlank() }
-
-        val stats = arrayOf(
-            videoCodec,
-            language,
-            channels,
-            audioCodec
-        ).filter { !it.isNullOrBlank() }.joinToString(" • ")
-
         val shouldShowDiagnostics = isDiagnosticHudActive || streamDiagnostics
-        val diagnosticText = if (shouldShowDiagnostics) {
-            val statsInfo = player.getPlayerStats()
-            if (statsInfo != null) {
-                val dec = statsInfo.videoDecoder?.substringAfterLast(".") ?: videoCodec ?: "Default"
-                val fpsStr = statsInfo.fps?.let { " @ ${it.toInt()}fps" } ?: ""
-                val resStr = statsInfo.resolution?.let { " • $it$fpsStr" } ?: ""
-                val bitStr = statsInfo.bitrate?.let { " • $it" } ?: ""
-                val bufStr = " • Buf: ${"%.1f".format(statsInfo.bufferHeadwayMs / 1000f)}s"
-                val dropStr = if (statsInfo.droppedFrames > 0) " • Drops: ${statsInfo.droppedFrames}" else ""
-                val speedStr = if (statsInfo.playbackSpeed != 1.0f) " • ${statsInfo.playbackSpeed}x" else ""
-                val header = if (stats.isNotBlank()) "$stats\n" else ""
-                "${header}[NERD STATS] Dec: $dec$resStr$bitStr$bufStr$dropStr$speedStr"
-            } else stats
-        } else stats
+
+        val diagnosticText = PlayerMediaFormatters.formatMediaInfo(
+            videoCodec = PlayerMediaFormatters.videoCodecName(videoTrack?.sampleMimeType),
+            audioCodec = PlayerMediaFormatters.audioCodecName(audioTrack?.sampleMimeType),
+            languageName = fromTagToLanguageName(audioTrack?.language),
+            label = audioTrack?.label,
+            channelCount = audioTrack?.channelCount,
+            statsInfo = if (shouldShowDiagnostics) player.getPlayerStats() else null,
+            showDiagnostics = shouldShowDiagnostics,
+        )
 
         playerBinding?.playerVideoInfo?.apply {
             text = diagnosticText
@@ -2981,6 +2588,25 @@ class GeneratorPlayer : FullScreenPlayer() {
             ?: currentSelectedLink?.first?.source
         if (!apiName.isNullOrBlank()) {
             com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(apiName, success = true, isPlayback = true)
+            if (!hasRecordedCurrentLinkTelemetry && width > 0 && height > 0) {
+                hasRecordedCurrentLinkTelemetry = true
+                val ttffMs = if (linkLoadStartElapsedMs > 0L) {
+                    (SystemClock.elapsedRealtime() - linkLoadStartElapsedMs).coerceAtLeast(1L)
+                } else {
+                    1_500L
+                }
+                val isCam = com.lagradost.cloudstream3.network.GhostScanner.isLowQualityCamLabel(
+                    currentSelectedLink?.first?.name,
+                    currentSelectedLink?.first?.url,
+                )
+                com.lagradost.cloudstream3.network.GhostScanner.recordPlaybackTelemetry(
+                    providerName = apiName,
+                    ttffMs = ttffMs,
+                    resolvedHeight = height,
+                    success = true,
+                    isCamQuality = isCam,
+                )
+            }
         }
         currentSelectedLink?.first?.url?.let { url ->
             val existing = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(url)
@@ -3029,9 +2655,6 @@ class GeneratorPlayer : FullScreenPlayer() {
         playerBinding?.skipChapterButton?.apply {
             val showWidth = 170.toPx
             val noShowWidth = 10.toPx
-            //if((show && width == showWidth) || (!show && width == noShowWidth)) {
-            //    return
-            //}
             val to = if (show) showWidth else noShowWidth
             val from = if (!show) showWidth else noShowWidth
 
@@ -3590,10 +3213,6 @@ class GeneratorPlayer : FullScreenPlayer() {
                 }
 
                 is Resource.Success -> {
-                    // provider returned false
-                    //if (it.value != true) {
-                    //    showToast(activity, R.string.unexpected_error, Toast.LENGTH_SHORT)
-                    //}
                     startPlayer()
                 }
 

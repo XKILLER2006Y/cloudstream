@@ -80,14 +80,6 @@ data class Editor(
         }
     }
 
-    private fun isStringSet(value: Any?): Boolean {
-        return when (value) {
-            is Collection<*> -> value.all { it is String }
-            is Array<*> -> value.all { it is String }
-            else -> false
-        }
-    }
-
     fun apply() {
         editor.apply()
         DataStore.invalidateKeyCache()

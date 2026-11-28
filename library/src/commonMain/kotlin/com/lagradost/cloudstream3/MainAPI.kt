@@ -32,7 +32,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.format.DateTimeComponents
@@ -359,58 +358,6 @@ object APIHolder {
 }
 
 /*
-// THIS IS WORK IN PROGRESS API
-interface ITag {
-    val name: UiText
-}
-
-data class SimpleTag(override val name: UiText, val data: String) : ITag
-
-enum class SelectType {
-    SingleSelect,
-    MultiSelect,
-    MultiSelectAndExclude,
-}
-
-enum class SelectValue {
-    Selected,
-    Excluded,
-}
-
-interface GenreSelector {
-    val title: UiText
-    val id : Int
-}
-
-data class TagSelector(
-    override val title: UiText,
-    override val id : Int,
-    val tags: Set<ITag>,
-    val defaultTags : Set<ITag> = setOf(),
-    val selectType: SelectType = SelectType.SingleSelect,
-) : GenreSelector
-
-data class BoolSelector(
-    override val title: UiText,
-    override val id : Int,
-
-    val defaultValue : Boolean = false,
-) : GenreSelector
-
-data class InputField(
-    override val title: UiText,
-    override val id : Int,
-
-    val hint : UiText? = null,
-) : GenreSelector
-
-// This response describes how a user might filter the homepage or search results
-data class GenreResponse(
-    val searchSelectors : List<GenreSelector>,
-    val filterSelectors: List<GenreSelector> = searchSelectors
-) */
-
-/*
 0 = Site not good
 1 = All good
 2 = Slow, heavy traffic
@@ -653,7 +600,6 @@ abstract class MainAPI {
      * Note that this is only a hint, and may not get respected if you request something too long.
      * */
     open val loadTimeoutMs: Long? = null
-
 
     /**
      * A set of which ids the provider can open with getLoadUrl()
@@ -916,14 +862,20 @@ suspend fun getRhinoContext(): org.mozilla.javascript.Context {
     }
 }
 
+private val IMDB_TITLE_PATH_REGEX = Regex("/title/(tt[0-9]*)")
+private val IMDB_ID_REGEX = Regex("tt[0-9]{5,}")
+private val DURATION_UNIT_REGEX = Regex("(\\d+\\shr)|(\\d+\\shour)|(\\d+\\smin)|(\\d+\\ssec)")
+private val DURATION_HM_REGEX = Regex("([0-9]*)h.*?([0-9]*)m")
+private val DURATION_M_REGEX = Regex("([0-9]*)m")
+
 /** https://www.imdb.com/title/tt2861424/ -> tt2861424
  * @param url Imdb Url you need to get the Id from.
  * @return imdb id formatted string
  * @see imdbUrlToIdNullable
  * */
 fun imdbUrlToId(url: String): String? {
-    return Regex("/title/(tt[0-9]*)").find(url)?.groupValues?.get(1)
-        ?: Regex("tt[0-9]{5,}").find(url)?.groupValues?.get(0)
+    return IMDB_TITLE_PATH_REGEX.find(url)?.groupValues?.get(1)
+        ?: IMDB_ID_REGEX.find(url)?.groupValues?.get(0)
 }
 
 /** https://www.imdb.com/title/tt2861424/ -> tt2861424
@@ -1438,7 +1390,6 @@ fun getQualityFromString(string: String?): SearchQuality? {
         else -> null
     }
 }
-
 
 /**
  * For APIs using the mainUrl in the prefix for `MainAPI::load`,
@@ -2062,37 +2013,7 @@ interface LoadResponse {
         ) {
             if (!isTrailersEnabled || trailerUrl.isNullOrBlank()) return
             this.trailers.add(TrailerData(trailerUrl, referer, addRaw))
-            /*val links = arrayListOf<ExtractorLink>()
-            val subs = arrayListOf<SubtitleFile>()
-            if (!loadExtractor(
-                    trailerUrl,
-                    referer,
-                    { subs.add(it) },
-                    { links.add(it) }) && addRaw
-            ) {
-                this.trailers.add(
-                    TrailerData(
-                        listOf(
-                            ExtractorLink(
-                                "",
-                                "Trailer",
-                                trailerUrl,
-                                referer ?: "",
-                                Qualities.Unknown.value,
-                                trailerUrl.contains(".m3u8")
-                            )
-                        ), listOf()
-                    )
-                )
-            } else {
-                this.trailers.add(TrailerData(links, subs))
-            }*/
         }
-
-        /*
-        fun LoadResponse.addTrailer(newTrailers: List<ExtractorLink>) {
-            trailers.addAll(newTrailers.map { TrailerData(listOf(it)) })
-        }*/
 
         @Suppress("RedundantSuspendModifier")
         suspend fun LoadResponse.addTrailer(
@@ -2113,30 +2034,6 @@ interface LoadResponse {
         ) {
             if (!isTrailersEnabled || trailerUrls == null) return
             trailers.addAll(trailerUrls.map { TrailerData(it, referer, addRaw) })
-            /*val trailers = trailerUrls.filter { it.isNotBlank() }.amap { trailerUrl ->
-                val links = arrayListOf<ExtractorLink>()
-                val subs = arrayListOf<SubtitleFile>()
-                if (!loadExtractor(
-                        trailerUrl,
-                        referer,
-                        { subs.add(it) },
-                        { links.add(it) }) && addRaw
-                ) {
-                    arrayListOf(
-                        ExtractorLink(
-                            "",
-                            "Trailer",
-                            trailerUrl,
-                            referer ?: "",
-                            Qualities.Unknown.value,
-                            trailerUrl.contains(".m3u8")
-                        )
-                    ) to arrayListOf()
-                } else {
-                    links to subs
-                }
-            }.map { (links, subs) -> TrailerData(links, subs) }
-            this.trailers.addAll(trailers)*/
         }
 
         fun LoadResponse.addImdbId(id: String?) {
@@ -2195,14 +2092,13 @@ interface LoadResponse {
 fun getDurationFromString(input: String?): Int? {
     val cleanInput = input?.trim()?.replace(" ", "") ?: return null
     //Use first as sometimes the text passes on the 2 other Regex, but failed to provide accurate return value
-    Regex("(\\d+\\shr)|(\\d+\\shour)|(\\d+\\smin)|(\\d+\\ssec)").findAll(input).let { values ->
+    DURATION_UNIT_REGEX.findAll(input).let { values ->
         var seconds = 0
         values.forEach {
             val timeText = it.value
             if (timeText.isNotBlank()) {
                 val time = timeText.filter { s -> s.isDigit() }.trim().toIntOrNull() ?: return@forEach
                 val scale = timeText.filter { s -> !s.isDigit() }.trim()
-                //println("Scale: $scale")
                 val timeval = when (scale) {
                     "hr", "hour" -> time * 60 * 60
                     "min" -> time * 60
@@ -2216,7 +2112,7 @@ fun getDurationFromString(input: String?): Int? {
             return seconds / 60
         }
     }
-    Regex("([0-9]*)h.*?([0-9]*)m").find(cleanInput)?.groupValues?.let { values ->
+    DURATION_HM_REGEX.find(cleanInput)?.groupValues?.let { values ->
         if (values.size == 3) {
             val hours = values[1].toIntOrNull()
             val minutes = values[2].toIntOrNull()
@@ -2225,7 +2121,7 @@ fun getDurationFromString(input: String?): Int? {
             }
         }
     }
-    Regex("([0-9]*)m").find(cleanInput)?.groupValues?.let { values ->
+    DURATION_M_REGEX.find(cleanInput)?.groupValues?.let { values ->
         if (values.size == 2) {
             val returnValue = values[1].toIntOrNull()
             if (returnValue != null) {

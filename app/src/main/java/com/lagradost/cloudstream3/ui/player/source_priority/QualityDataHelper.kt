@@ -12,7 +12,6 @@ import com.lagradost.cloudstream3.utils.txt
 import com.lagradost.cloudstream3.utils.DataStoreHelper.currentAccount
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.Qualities
-import java.util.EnumMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.also
 import kotlin.math.abs
@@ -56,7 +55,6 @@ object QualityDataHelper {
         val id: Int,
         val types: Set<QualityProfileType>
     )
-
 
     // Map account, profile and name to priority
     val sourcePriorityCache: ConcurrentHashMap<String, ConcurrentHashMap<Int, ConcurrentHashMap<String, Int>>> = ConcurrentHashMap()

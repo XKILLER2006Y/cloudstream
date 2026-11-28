@@ -64,7 +64,6 @@ import com.lagradost.cloudstream3.ui.setRecycledViewPool
 import com.lagradost.cloudstream3.ui.settings.Globals.EMULATOR
 import com.lagradost.cloudstream3.ui.settings.Globals.PHONE
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
-import com.lagradost.cloudstream3.ui.settings.Globals.isLandscape
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.filterProviderByPreferredMedia
 import com.lagradost.cloudstream3.utils.AppContextUtils.filterSearchResultByFilmQuality
@@ -93,7 +92,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
-import java.util.concurrent.locks.ReentrantLock
 
 class SearchFragment : BaseFragment<FragmentSearchBinding>(
     BaseFragment.BindingCreator.Bind(FragmentSearchBinding::bind)
@@ -390,7 +388,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             chipGroup.addView(chip)
         }
 
-        ProviderHealthHelper.probeViewportProviders(validAPIs.take(6)) {
+        ProviderHealthHelper.probeViewportProviders(validAPIs, limit = 18) {
             val group = this.binding?.providerChipsGroup ?: return@probeViewportProviders
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i) as? Chip ?: continue
@@ -573,7 +571,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
                         val names = currentValidApis.map {
                             val flag = if (isMultiLang) SubtitleHelper.getFlagFromIso(it.lang)?.plus(" ") ?: "" else ""
-                            val badge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(it.name)
+                            val badge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(it.name)
                             val badgeStr = if (badge.isNotBlank()) " $badge" else ""
                             "$flag${it.name}$badgeStr"
                         }
@@ -661,7 +659,6 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                 }
             }
         }
-
 
         binding.mainSearch.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String): Boolean {
@@ -751,8 +748,8 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                             ProviderHealthHelper.HealthStatus.DEGRADED -> 2
                             ProviderHealthHelper.HealthStatus.OFFLINE -> 3
                         }
-                    }.thenBy { (providerName, _) ->
-                        GhostScanner.getHealth(providerName)?.latencyMs ?: Long.MAX_VALUE
+                    }.thenByDescending { (providerName, _) ->
+                        GhostScanner.computePlaybackReadinessScore(providerName)
                     })
 
                     val currentContext = context
@@ -826,13 +823,6 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             }
         }
 
-
-        /*main_search.setOnQueryTextFocusChangeListener { _, b ->
-            if (b) {
-                // https://stackoverflow.com/questions/12022715/unable-to-show-keyboard-automatically-in-the-searchview
-                showInputMethod(view.findFocus())
-            }
-        }*/
         //main_search.onActionViewExpanded()*/
 
         val masterAdapter =
@@ -929,7 +919,8 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             searchHistoryRecycler.setLinearListLayout(isHorizontal = false, nextRight = FOCUS_SELF)
             //searchHistoryRecycler.layoutManager = GridLayoutManager(context, 1)
 
-            // Setup suggestions RecyclerView
+            // Setup suggestions RecyclerView (disable ItemAnimator to prevent overlapping row transitions while typing)
+            searchSuggestionsRecycler.itemAnimator = null
             searchSuggestionsRecycler.adapter = suggestionAdapter
             searchSuggestionsRecycler.layoutManager = LinearLayoutManager(context)
 
@@ -981,18 +972,37 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         observe(searchViewModel.searchSuggestions) { suggestions ->
             val hasSuggestions = suggestions.isNotEmpty()
             binding.searchSuggestionsRecycler.isVisible = hasSuggestions
+            if (hasSuggestions) {
+                binding.searchHistoryRecycler.isVisible = false
+            }
             (binding.searchSuggestionsRecycler.adapter as? SearchSuggestionAdapter?)?.submitList(suggestions)
 
-            // On non-phone layouts, redirect focus and handle back button
+            // On non-phone layouts, streamline 1-press Back navigation
             if (!isLayout(PHONE)) {
-                if (hasSuggestions) {
-                    // Attach back button callback to clear suggestions
-                    activity?.attachBackPressedCallback("SearchFragment") {
-                        searchViewModel.clearSuggestions()
+                activity?.attachBackPressedCallback("SearchFragment") {
+                    val b = this@SearchFragment.binding
+                    when {
+                        searchViewModel.searchSuggestions.value?.isNotEmpty() == true -> {
+                            searchViewModel.clearSuggestions()
+                        }
+                        isLayout(TV) && b != null && (
+                            isChildOf(activity?.currentFocus, b.searchMasterRecycler) ||
+                                isChildOf(activity?.currentFocus, b.searchAutofitResults) ||
+                                isChildOf(activity?.currentFocus, b.searchHistoryRecycler) ||
+                                isChildOf(activity?.currentFocus, b.mainSearch) ||
+                                isChildOf(activity?.currentFocus, b.providerChipsScroll) ||
+                                isChildOf(activity?.currentFocus, b.tvtypesChipsScroll.root)
+                            ) -> {
+                            val railTarget = activity?.findViewById<View>(R.id.navigation_search)
+                                ?: activity?.findViewById<View>(R.id.nav_rail_view)
+                            if (railTarget != null && railTarget.requestFocus()) {
+                                // Focused rail cleanly in 1 press
+                            } else {
+                                runDefault()
+                            }
+                        }
+                        else -> runDefault()
                     }
-                } else {
-                    // Detach back button callback when no suggestions
-                    activity?.detachBackPressedCallback("SearchFragment")
                 }
                 updateFocusTargets()
             }

@@ -14,7 +14,6 @@ import androidx.lifecycle.viewModelScope
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.APIHolder.apis
 import com.lagradost.cloudstream3.APIHolder.getApiFromNameNull
-import com.lagradost.cloudstream3.APIHolder.unixTime
 import com.lagradost.cloudstream3.APIHolder.unixTimeMS
 import com.lagradost.cloudstream3.ActorData
 import com.lagradost.cloudstream3.AnimeLoadResponse
@@ -25,7 +24,6 @@ import com.lagradost.cloudstream3.CommonActivity.getCastSession
 import com.lagradost.cloudstream3.CommonActivity.showToast
 import com.lagradost.cloudstream3.DubStatus
 import com.lagradost.cloudstream3.EpisodeResponse
-import com.lagradost.cloudstream3.IDownloadableMinimum
 import com.lagradost.cloudstream3.LiveStreamLoadResponse
 import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
@@ -36,12 +34,10 @@ import com.lagradost.cloudstream3.LoadResponse.Companion.isMovie
 import com.lagradost.cloudstream3.LoadResponse.Companion.readIdFromString
 import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.MovieLoadResponse
-import com.lagradost.cloudstream3.ProviderType
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.Score
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.SeasonData
-import com.lagradost.cloudstream3.ShowStatus
 import com.lagradost.cloudstream3.SimklSyncServices
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.TorrentLoadResponse
@@ -49,7 +45,6 @@ import com.lagradost.cloudstream3.TrackerType
 import com.lagradost.cloudstream3.TrailerData
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.TvType
-import com.lagradost.cloudstream3.VPNStatus
 import com.lagradost.cloudstream3.actions.AlwaysAskAction
 import com.lagradost.cloudstream3.actions.VideoClickActionHolder
 import com.lagradost.cloudstream3.amap
@@ -57,7 +52,6 @@ import com.lagradost.cloudstream3.isEpisodeBased
 import com.lagradost.cloudstream3.isLiveStream
 import com.lagradost.cloudstream3.metaproviders.SyncRedirector
 import com.lagradost.cloudstream3.mvvm.Resource
-import com.lagradost.cloudstream3.mvvm.debugAssert
 import com.lagradost.cloudstream3.mvvm.debugException
 import com.lagradost.cloudstream3.mvvm.launchSafe
 import com.lagradost.cloudstream3.mvvm.logError
@@ -91,7 +85,6 @@ import com.lagradost.cloudstream3.utils.Coroutines.ioWork
 import com.lagradost.cloudstream3.utils.Coroutines.ioWorkSafe
 import com.lagradost.cloudstream3.utils.Coroutines.main
 import com.lagradost.cloudstream3.utils.DOWNLOAD_HEADER_CACHE
-import com.lagradost.cloudstream3.utils.DataStore
 import com.lagradost.cloudstream3.utils.DataStore.editor
 import com.lagradost.cloudstream3.utils.DataStore.getFolderName
 import com.lagradost.cloudstream3.utils.DataStore.setKey
@@ -142,324 +135,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.TimeUnit
-
-/** This starts at 1 */
-data class EpisodeRange(
-    // used to index data
-    val startIndex: Int,
-    val length: Int,
-    // used to display data
-    val startEpisode: Int,
-    val endEpisode: Int,
-)
-
-data class AutoResume(
-    val season: Int?,
-    val episode: Int?,
-    val id: Int?,
-    val startAction: Int,
-)
-
-data class ResultData(
-    val url: String,
-    val tags: List<String>,
-    val actors: List<ActorData>?,
-    val actorsText: UiText?,
-
-    val comingSoon: Boolean,
-    val backgroundPosterUrl: String?,
-    val title: String,
-    var syncData: Map<String, String>,
-
-    val posterImage: String?,
-    val posterBackgroundImage: String?,
-    val logoUrl: String?,
-    val plotText: UiText,
-    val apiName: UiText,
-    val ratingText: UiText?,
-    val contentRatingText: UiText?,
-    val vpnText: UiText?,
-    val metaText: UiText?,
-    val durationText: UiText?,
-    val onGoingText: UiText?,
-    val noEpisodesFoundText: UiText?,
-    val titleText: UiText,
-    val typeText: UiText,
-    val yearText: UiText?,
-    val nextAiringDate: UiText?,
-    val nextAiringEpisode: UiText?,
-    val plotHeaderText: UiText,
-    val isHorizontalImages: Boolean = false,
-    val posterHeaders: Map<String, String>? = null,
-    val type: TvType? = null,
-)
-
-data class CheckDuplicateData(
-    val name: String,
-    val year: Int?,
-    val syncData: Map<String, String>?
-)
-
-enum class LibraryListType {
-    BOOKMARKS,
-    FAVORITES,
-    SUBSCRIPTIONS
-}
-
-enum class EpisodeSortType {
-    NUMBER_ASC,
-    NUMBER_DESC,
-    RATING_HIGH_LOW,
-    RATING_LOW_HIGH,
-    DATE_NEWEST,
-    DATE_OLDEST
-}
-
-fun txt(status: DubStatus?): UiText? {
-    return txt(
-        when (status) {
-            DubStatus.Dubbed -> R.string.app_dubbed_text
-            DubStatus.Subbed -> R.string.app_subbed_text
-            else -> null
-        }
-    )
-}
-
-fun LoadResponse.toResultData(repo: APIRepository): ResultData {
-    debugAssert({ repo.name != apiName }) {
-        "Api returned wrong apiName"
-    }
-
-    val hasActorImages = actors?.firstOrNull()?.actor?.image?.isNotBlank() == true
-
-    var nextAiringEpisode: UiText? = null
-    var nextAiringDate: UiText? = null
-
-    if (this is EpisodeResponse) {
-        val airing = this.nextAiring
-        if (airing != null && airing.unixTime > unixTime) {
-            val seconds = airing.unixTime - unixTime
-            val days = TimeUnit.SECONDS.toDays(seconds)
-            val hours: Long = TimeUnit.SECONDS.toHours(seconds) - days * 24
-            val minute =
-                TimeUnit.SECONDS.toMinutes(seconds) - TimeUnit.SECONDS.toHours(seconds) * 60
-            nextAiringDate = when {
-                days > 0 -> {
-                    txt(
-                        R.string.next_episode_time_day_format,
-                        days,
-                        hours,
-                        minute
-                    )
-                }
-
-                hours > 0 -> txt(
-                    R.string.next_episode_time_hour_format,
-                    hours,
-                    minute
-                )
-
-                minute > 0 -> txt(
-                    R.string.next_episode_time_min_format,
-                    minute
-                )
-
-                else -> null
-            }?.also {
-                nextAiringEpisode = when (airing.season) {
-
-                    null -> txt(R.string.next_episode_format, airing.episode)
-                    else -> txt(R.string.next_season_episode_format, airing.season, airing.episode)
-                }
-            }
-        }
-    }
-    val dur = duration
-    return ResultData(
-        type = type,
-        syncData = syncData,
-        plotHeaderText = txt(
-            when (this.type) {
-                TvType.Torrent -> R.string.torrent_plot
-                else -> R.string.result_plot
-            }
-        ),
-        nextAiringDate = nextAiringDate,
-        nextAiringEpisode = nextAiringEpisode,
-        posterImage = posterUrl ?: backgroundPosterUrl,
-        posterHeaders = posterHeaders,
-        posterBackgroundImage = backgroundPosterUrl ?: posterUrl,
-        titleText = txt(name),
-        url = url,
-        tags = tags ?: emptyList(),
-        comingSoon = comingSoon,
-        actors = if (hasActorImages) actors else null,
-        actorsText = if (hasActorImages || actors.isNullOrEmpty()) null else txt(
-            R.string.cast_format,
-            actors?.joinToString { it.actor.name }),
-        plotText =
-            if (plot.isNullOrBlank()) txt(if (this is TorrentLoadResponse) R.string.torrent_no_plot else R.string.normal_no_plot) else txt(
-                plot!!
-            ),
-        backgroundPosterUrl = backgroundPosterUrl,
-        logoUrl = logoUrl,
-        title = name,
-        isHorizontalImages = this.isHorizontalImages,
-        typeText = txt(
-            when (type) {
-                TvType.TvSeries -> R.string.tv_series_singular
-                TvType.Anime -> R.string.anime_singular
-                TvType.OVA -> R.string.ova_singular
-                TvType.AnimeMovie -> R.string.movies_singular
-                TvType.Cartoon -> R.string.cartoons_singular
-                TvType.Documentary -> R.string.documentaries_singular
-                TvType.Movie -> R.string.movies_singular
-                TvType.Torrent -> R.string.torrent_singular
-                TvType.AsianDrama -> R.string.asian_drama_singular
-                TvType.Live -> R.string.live_singular
-                TvType.Others -> R.string.other_singular
-                TvType.NSFW -> R.string.nsfw_singular
-                TvType.Music -> R.string.music_singular
-                TvType.AudioBook -> R.string.audio_book_singular
-                TvType.CustomMedia -> R.string.custom_media_singular
-                TvType.Audio -> R.string.audio_singular
-                TvType.Podcast -> R.string.podcast_singular
-                TvType.Video -> R.string.video_singular
-            }
-        ),
-        yearText = txt(year?.toString()),
-        apiName = txt(apiName),
-        ratingText = score?.toStringNull(0.1, 10, 1, false, '.')
-            ?.let { txt(R.string.rating_format, it) },
-        contentRatingText = txt(contentRating),
-        vpnText = txt(
-            when (repo.vpnStatus) {
-                VPNStatus.None -> null
-                VPNStatus.Torrent -> R.string.vpn_torrent
-                VPNStatus.MightBeNeeded -> R.string.vpn_might_be_needed
-            }
-        ),
-        metaText =
-            if (repo.providerType == ProviderType.MetaProvider) txt(R.string.provider_info_meta) else null,
-        durationText = if (dur == null || dur <= 0) null else txt(
-            secondsToReadable(dur * 60, "0 mins")
-        ),
-        onGoingText = if (this is EpisodeResponse) {
-            txt(
-                when (showStatus) {
-                    ShowStatus.Ongoing -> R.string.status_ongoing
-                    ShowStatus.Completed -> R.string.status_completed
-                    else -> null
-                }
-            )
-        } else null,
-        noEpisodesFoundText =
-            if ((this is TvSeriesLoadResponse && this.episodes.isEmpty()) || (this is AnimeLoadResponse && !this.episodes.any { it.value.isNotEmpty() })) txt(
-                R.string.no_episodes_found
-            ) else null
-    )
-}
-
-data class ExtractorSubtitleLink(
-    val name: String,
-    override val url: String,
-    override val referer: String,
-    override val headers: Map<String, String> = mapOf()
-) : IDownloadableMinimum
-
-fun LoadResponse.getId(): Int {
-    // this fixes an issue with outdated api as getLoadResponseIdFromUrl might be fucked
-    return (if (this is ResultViewModel2.LoadResponseFromSearch) this.id else null)
-        ?: getLoadResponseIdFromUrl(uniqueUrl, apiName)
-}
-
-private fun getLoadResponseIdFromUrl(url: String, apiName: String): Int {
-    return url.replace(getApiFromNameNull(apiName)?.mainUrl ?: "", "").replace("/", "")
-        .hashCode()
-}
-
-data class LinkProgress(
-    val linksLoaded: Int,
-    val subsLoaded: Int,
-)
-
-data class ResumeProgress(
-    val progress: Int,
-    val maxProgress: Int,
-    val progressLeft: UiText,
-)
-
-data class ResumeWatchingStatus(
-    val progress: ResumeProgress?,
-    val isMovie: Boolean,
-    val result: ResultEpisode,
-)
-
-data class LinkLoadingResult(
-    val links: List<ExtractorLink>,
-    val subs: List<SubtitleData>,
-    val syncData: HashMap<String, String>
-)
-
-sealed class SelectPopup {
-    data class SelectText(
-        val text: UiText,
-        val options: List<UiText>,
-        val callback: (Int?) -> Unit
-    ) : SelectPopup()
-
-    data class SelectArray(
-        val text: UiText,
-        val options: List<Pair<UiText, Int>>,
-        val callback: (Int?) -> Unit
-    ) : SelectPopup()
-}
-
-fun SelectPopup.callback(index: Int?) {
-    val ret = transformResult(index)
-    return when (this) {
-        is SelectPopup.SelectArray -> callback(ret)
-        is SelectPopup.SelectText -> callback(ret)
-    }
-}
-
-fun SelectPopup.transformResult(input: Int?): Int? {
-    if (input == null) return null
-    return when (this) {
-        is SelectPopup.SelectArray -> options.getOrNull(input)?.second
-        is SelectPopup.SelectText -> input
-    }
-}
-
-fun SelectPopup.getTitle(context: Context): String {
-    return when (this) {
-        is SelectPopup.SelectArray -> text.asString(context)
-        is SelectPopup.SelectText -> text.asString(context)
-    }
-}
-
-fun SelectPopup.getOptions(context: Context): List<String> {
-    return when (this) {
-        is SelectPopup.SelectArray -> {
-            this.options.map { it.first.asString(context) }
-        }
-
-        is SelectPopup.SelectText -> options.map { it.asString(context) }
-    }
-}
-
-data class ExtractedTrailerData(
-    var mirros: List<Pair<ExtractorLink, String>>,//Pair of extracted trailer link and original trailer link
-    var subtitles: List<SubtitleFile> = emptyList(),
-)
 
 class ResultViewModel2 : ViewModel() {
     private fun ioSafe(work: suspend CoroutineScope.() -> Unit): Job =
@@ -505,7 +186,6 @@ class ResultViewModel2 : ViewModel() {
     private var preferStartSeason: Int? = null
     //private val currentIsMovie get() = currentResponse?.isEpisodeBased() == false
     //private val currentHeaderName get() = currentResponse?.name
-
 
     private val _page: MutableLiveData<Resource<ResultData>?> =
         MutableLiveData(null)
@@ -599,8 +279,9 @@ class ResultViewModel2 : ViewModel() {
 
     companion object {
         const val TAG = "RVM2"
-        //private const val EPISODE_RANGE_SIZE = 20
-        //private const val EPISODE_RANGE_OVERLOAD = 30
+        private val EPISODE_NUM_REGEX = Regex("^[eE]pisode [0-9]*(.*)")
+        private val WHITESPACE_REGEX = Regex("\\s+")
+        private val DUB_TAG_REGEX = Regex("""\(?[ds]ub(bed)?\)?(\s|$)""")
 
         private fun List<SeasonData>?.getSeason(season: Int?): SeasonData? {
             if (season == null) return null
@@ -629,10 +310,9 @@ class ResultViewModel2 : ViewModel() {
         private fun List<SeasonData>?.getSeasonTxt(season: Int?): UiText? =
             seasonToTxt(getSeason(season), season)
 
-
         private fun filterName(name: String?): String? {
             if (name == null) return null
-            Regex("^[eE]pisode [0-9]*(.*)").find(name)?.groupValues?.get(1)?.let {
+            EPISODE_NUM_REGEX.find(name)?.groupValues?.get(1)?.let {
                 if (it.isEmpty())
                     return null
             }
@@ -706,44 +386,6 @@ class ResultViewModel2 : ViewModel() {
                     currentMin = Int.MAX_VALUE
                     currentMax = Int.MIN_VALUE
                 }
-
-                /*var currentMin = Int.MAX_VALUE
-                var currentMax = Int.MIN_VALUE
-                var currentStartIndex = 0
-                var currentLength = 0
-                for (ep in episodes) {
-                    val episodeNumber = ep.episode
-                    if (episodeNumber < currentMin) {
-                        currentMin = episodeNumber
-                    } else if (episodeNumber > currentMax) {
-                        currentMax = episodeNumber
-                    }
-
-                    if (++currentLength >= EPISODE_RANGE_SIZE) {
-                        list.add(
-                            EpisodeRange(
-                                currentStartIndex,
-                                currentLength,
-                                currentMin,
-                                currentMax
-                            )
-                        )
-                        currentMin = Int.MAX_VALUE
-                        currentMax = Int.MIN_VALUE
-                        currentStartIndex += currentLength
-                        currentLength = 0
-                    }
-                }
-                if (currentLength > 0) {
-                    list.add(
-                        EpisodeRange(
-                            currentStartIndex,
-                            currentLength,
-                            currentMin,
-                            currentMax
-                        )
-                    )
-                }*/
 
                 index to list
             }.toMap()
@@ -975,7 +617,6 @@ class ResultViewModel2 : ViewModel() {
         )
     }
 
-
     /**
      * Toggles the favorite status of an item.
      *
@@ -1055,7 +696,6 @@ class ResultViewModel2 : ViewModel() {
         data: List<DataStoreHelper.LibrarySearchResponse>,
         checkDuplicatesCallback: (shouldContinue: Boolean, duplicateIds: List<Int?>) -> Unit
     ) {
-        val whitespaceRegex = "\\s+".toRegex()
         fun normalizeString(input: String): String {
             /**
              * Trim the input string and replace consecutive spaces with a single space.
@@ -1063,7 +703,7 @@ class ResultViewModel2 : ViewModel() {
              * and one provider has the title with an extra whitespace. This is minor enough that
              * it should still match in this case.
              */
-            return input.trim().replace(whitespaceRegex, " ")
+            return input.trim().replace(WHITESPACE_REGEX, " ")
         }
 
         val syncData = checkDuplicateData.syncData
@@ -1307,11 +947,7 @@ class ResultViewModel2 : ViewModel() {
                 links.links.map { link ->
                     txt(com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(link))
                 }
-                /*.amap {
-                val size =
-                    it.getVideoSize()?.let { size -> " " + formatFileSize(context, size) } ?: ""
-                txt("${it.name} ${Qualities.getStringByInt(it.quality)}$size")
-                }*/) {
+                ) {
                 callback.invoke(links to (it ?: return@postPopup))
             }
         }
@@ -1411,24 +1047,6 @@ class ResultViewModel2 : ViewModel() {
             }
         }
     }
-
-    private fun getEpisodesIdsBySeason(season: Int): HashMap<Int, Array<String>> {
-        val result = currentEpisodes.entries
-            .asSequence()
-            .filter { it.key.season <= season && it.key.dubStatus == preferDubStatus }
-            .flatMap { entry ->
-                entry.value.asSequence().map { entry.key.season to it.id.toString() }
-            }
-            .groupBy({ it.first }, { it.second })
-            .mapValues { (_, ids) -> ids.toTypedArray() }
-            .toMap(HashMap())
-
-        if (season != 0) {
-            result.remove(0)
-        }
-        return result
-    }
-
 
     private suspend fun handleEpisodeClickEvent(click: EpisodeClickEvent) {
         when (click.action) {
@@ -1711,7 +1329,7 @@ class ResultViewModel2 : ViewModel() {
                         // Add internal player option
                         options.add(txt(R.string.episode_action_play_in_app) to ACTION_PLAY_EPISODE_IN_PLAYER)
 
-                        // Add external player options 
+                        // Add external player options
                         options.addAll(players.filter { it !is AlwaysAskAction }.map { player ->
                             player.name to (VideoClickActionHolder.uniqueIdToId(player.uniqueId())
                                 ?: ACTION_PLAY_EPISODE_IN_PLAYER)
@@ -1832,7 +1450,7 @@ class ResultViewModel2 : ViewModel() {
                             .distinct().map {
                                 // this actually would be nice if we improved a bit as 3rd season == season 3 == III ect
                                 // right now it just removes the dubbed status
-                                it.lowercase().replace(Regex("""\(?[ds]ub(bed)?\)?(\s|$)"""), "")
+                                it.lowercase().replace(DUB_TAG_REGEX, "")
                                     .trim()
                             },
                         TrackerType.getTypes(this.type),
@@ -1950,7 +1568,6 @@ class ResultViewModel2 : ViewModel() {
             }
         }
     }
-
 
     private suspend fun updateFillers(data: LoadResponse) {
         fillers = ioWorkSafe {
@@ -2404,9 +2021,7 @@ class ResultViewModel2 : ViewModel() {
                         val season = ep.seasonIndex ?: 0
                         val indexer = EpisodeIndexer(DubStatus.None, season)
 
-                        episodes[indexer]?.add(ep) ?: kotlin.run {
-                            episodes[indexer] = mutableListOf(ep)
-                        }
+                        episodes.getOrPut(indexer) { mutableListOf() }.add(ep)
                     }
                 }
                 episodes
@@ -2504,7 +2119,6 @@ class ResultViewModel2 : ViewModel() {
         currentEpisodes = allEpisodes
         val ranges = getRanges(allEpisodes, EPISODE_RANGE_SIZE)
         currentRanges = ranges
-
 
         // this takes the indexer most preferable by the user given the current sorting
         val min = ranges.keys.minByOrNull { index ->
@@ -2660,7 +2274,6 @@ class ResultViewModel2 : ViewModel() {
             return@coroutineScope returnlist
         }
 
-
     // this instantly updates the metadata on the page
     private fun postPage(loadResponse: LoadResponse, apiRepository: APIRepository) {
         _page.postValue(Resource.Success(loadResponse.toResultData(apiRepository)))
@@ -2804,7 +2417,6 @@ class ResultViewModel2 : ViewModel() {
                 return@ioSafe
             }
 
-
             // validate url
             val validUrlResource = safeApiCall {
                 SyncRedirector.redirect(
@@ -2816,6 +2428,13 @@ class ResultViewModel2 : ViewModel() {
             if (validUrlResource !is Resource.Success) {
                 if (validUrlResource is Resource.Failure) {
                     _page.postValue(validUrlResource)
+                } else {
+                    _page.postValue(
+                        Resource.Failure(
+                            isNetworkError = true,
+                            errorString = "Unable to resolve page URL"
+                        )
+                    )
                 }
 
                 return@ioSafe
@@ -2825,7 +2444,16 @@ class ResultViewModel2 : ViewModel() {
             val repo = APIRepository(api)
             currentRepo = repo
 
-            when (val data = repo.load(validUrl)) {
+            val loadOutcome = kotlinx.coroutines.withTimeoutOrNull(30_000L) {
+                repo.load(validUrl)
+            } ?: Resource.Failure(
+                isNetworkError = true,
+                errorString = "Timed out loading from $apiName (the site may be blocked or running a security check). Tap Reload or Open in Browser."
+            ).also {
+                com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(apiName, success = false)
+            }
+
+            when (val data = loadOutcome) {
                 is Resource.Failure -> {
                     _page.postValue(data)
                 }

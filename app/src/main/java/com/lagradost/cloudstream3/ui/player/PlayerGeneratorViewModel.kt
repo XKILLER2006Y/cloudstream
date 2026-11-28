@@ -38,7 +38,6 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import org.jetbrains.annotations.Contract
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -161,33 +160,42 @@ data class VideoState(
         val displayLinks = links.map { link ->
             link.toDisplayLink(qualityProfile, hideNegativeSources, hideErrorSources, maxFileSizeMb)
         }
+        val preferredLangs = buildSet {
+            generatorState?.response?.apiName
+                ?.let { com.lagradost.cloudstream3.APIHolder.getApiFromNameNull(it)?.lang?.lowercase() }
+                ?.takeIf { it.isNotBlank() && it != "uni" }
+                ?.let { add(it) }
+            CS3IPlayer.preferredAudioTrackLanguage
+                ?.substringBefore('-')
+                ?.lowercase()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { add(it) }
+        }
 
-        // Boost matching sources by regexPriority*1000 so they sort first.
-        // Within matching sources, composite probe score determines ranking.
-        // Dead links are pushed strictly to the bottom (-1,000,000 base).
-        val sorted = if (regex != null && regexPriority > 0) {
-            displayLinks.sortedByDescending { link ->
-                val firstLink = link.link.first
-                val isMatch = link.shouldUseLink && regex.containsMatchIn(firstLink?.name ?: "")
-                val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(firstLink?.url)
-                val isAdaptive = firstLink?.isM3u8 == true || firstLink?.isDash == true
-                val adaptiveBonus = if (isAdaptive) 500 else 0
-                val compatAdj = SmartStreamCompatibility.adjustmentForDevice(firstLink?.name, firstLink?.url)
-                val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(firstLink?.quality, 500L, false, 200)
-                val base = if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore + adaptiveBonus + compatAdj
-                base + if (isMatch) regexPriority * 1000 else 0
+        fun scoreDisplayLink(link: DisplayLink): Int {
+            val firstLink = link.link.first
+            val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(firstLink?.url)
+            val isAdaptive = firstLink?.isM3u8 == true || firstLink?.isDash == true
+            val adaptiveBonus = if (isAdaptive) 500 else 0
+            val compatAdj = SmartStreamCompatibility.adjustmentForDevice(firstLink?.name, firstLink?.url)
+            val contentAdj = PlayerGeneratorViewModel.computeLinkContentAdjustment(firstLink, preferredLangs)
+            val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(firstLink?.quality, 500L, false, 200)
+            val base = if (probe?.isDead == true) {
+                -1_000_000 + probe.score
+            } else {
+                link.priority * 10_000 + probeScore + adaptiveBonus + compatAdj + contentAdj
             }
-        } else {
-            displayLinks.sortedByDescending { link ->
-                val firstLink = link.link.first
-                val probe = com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(firstLink?.url)
-                val isAdaptive = firstLink?.isM3u8 == true || firstLink?.isDash == true
-                val adaptiveBonus = if (isAdaptive) 500 else 0
-                val compatAdj = SmartStreamCompatibility.adjustmentForDevice(firstLink?.name, firstLink?.url)
-                val probeScore = probe?.score ?: com.lagradost.cloudstream3.network.GhostScanner.calculateScore(firstLink?.quality, 500L, false, 200)
-                if (probe?.isDead == true) -1_000_000 + probe.score else link.priority * 10_000 + probeScore + adaptiveBonus + compatAdj
+            return if (regex != null && regexPriority > 0 && link.shouldUseLink && regex.containsMatchIn(firstLink?.name ?: "")) {
+                base + regexPriority * 1000
+            } else {
+                base
             }
         }
+
+        // Boost matching sources by regexPriority*1000 so they sort first.
+        // Within matching sources, composite probe + quality-integrity + language score determines ranking.
+        // Dead links are pushed strictly to the bottom (-1,000,000 base).
+        val sorted = displayLinks.sortedByDescending(::scoreDisplayLink)
 
         return sorted.also { value -> sortedLinks[cacheKey] = value }
     }
@@ -249,6 +257,58 @@ data class VideoLive<T>(
 class PlayerGeneratorViewModel : ViewModel() {
     companion object {
         const val TAG = "PlayViewGen"
+
+        private val REGIONAL_DUB_REGEXES = mapOf(
+            "hi" to Regex("""(?<![a-z])(hindi|hin)(?![a-z])""", RegexOption.IGNORE_CASE),
+            "en" to Regex("""(?<![a-z])(english|eng)(?![a-z])""", RegexOption.IGNORE_CASE),
+            "ta" to Regex("""(?<![a-z])(tamil|tam)(?![a-z])""", RegexOption.IGNORE_CASE),
+            "te" to Regex("""(?<![a-z])(telugu|tel)(?![a-z])""", RegexOption.IGNORE_CASE),
+            "ml" to Regex("""(?<![a-z])(malayalam|mal)(?![a-z])""", RegexOption.IGNORE_CASE),
+            "kn" to Regex("""(?<![a-z])(kannada|kan)(?![a-z])""", RegexOption.IGNORE_CASE),
+            "bn" to Regex("""(?<![a-z])(bengali|bangla|ben)(?![a-z])""", RegexOption.IGNORE_CASE),
+            "mr" to Regex("""(?<![a-z])(marathi|mar)(?![a-z])""", RegexOption.IGNORE_CASE),
+            "pa" to Regex("""(?<![a-z])(punjabi|pan)(?![a-z])""", RegexOption.IGNORE_CASE),
+        )
+        private val MULTI_AUDIO_REGEX = Regex(
+            """(?<![a-z])(dual[\s._-]?audio|multi[\s._-]?audio|multi[\s._-]?sub)(?![a-z])""",
+            RegexOption.IGNORE_CASE
+        )
+
+        /**
+         * Generic quality-integrity and language-alignment score adjustment for extracted links.
+         * Penalizes CAM/HDCAM/TS releases when real HD encodes exist and aligns audio tags
+         * with the content source language + active audio preference without hardcoding providers.
+         */
+        fun computeLinkContentAdjustment(
+            link: ExtractorLink?,
+            preferredLangs: Set<String> = emptySet(),
+        ): Int {
+            if (link == null) return 0
+            val label = "${link.name} ${link.source}"
+            var adj = 0
+            if (com.lagradost.cloudstream3.network.GhostScanner.isLowQualityCamLabel(label, link.url)) {
+                adj -= 60_000
+            } else if (com.lagradost.cloudstream3.network.GhostScanner.isHighQualityReleaseLabel(label)) {
+                adj += 2_500
+            }
+
+            if (preferredLangs.isNotEmpty() && !MULTI_AUDIO_REGEX.containsMatchIn(label)) {
+                val matchedPreferred = preferredLangs.any { code ->
+                    REGIONAL_DUB_REGEXES[code]?.containsMatchIn(label) == true
+                }
+                if (matchedPreferred) {
+                    adj += 12_000
+                } else {
+                    val hasOtherSpecificLang = REGIONAL_DUB_REGEXES.entries.any { (code, regex) ->
+                        code !in preferredLangs && regex.containsMatchIn(label)
+                    }
+                    if (hasOtherSpecificLang) {
+                        adj -= 10_000
+                    }
+                }
+            }
+            return adj
+        }
     }
 
     @Volatile
@@ -321,11 +381,6 @@ class PlayerGeneratorViewModel : ViewModel() {
 
     private val _currentSubtitleYear = MutableLiveData<Int?>(null)
     val currentSubtitleYear: LiveData<Int?> = _currentSubtitleYear
-
-    /**
-     * Save the Episode ID to prevent starting multiple link loading Jobs when preloading links.
-     */
-    private var currentLoadingEpisodeId: Int? = null
 
     var forceClearCache = false
 

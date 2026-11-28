@@ -76,6 +76,8 @@ import com.google.common.base.Preconditions.checkArgument
 import com.google.common.base.Preconditions.checkNotNull
 import com.google.common.base.Preconditions.checkState
 import com.google.common.collect.ImmutableList
+import io.github.peerless2012.ass.media.AssHandler
+import io.github.peerless2012.ass.media.type.AssRenderType
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -92,7 +94,8 @@ import kotlin.math.min
 class UpdatedMatroskaExtractor private constructor(
     private val reader: EbmlReader,
     flags: @Flags Int,
-    subtitleParserFactory: SubtitleParser.Factory
+    subtitleParserFactory: SubtitleParser.Factory,
+    private val assHandler: AssHandler? = null
 ) :
     Extractor {
     /**
@@ -189,19 +192,23 @@ class UpdatedMatroskaExtractor private constructor(
     // Extractor outputs.
     private var extractorOutput: ExtractorOutput? =
         null
+    private var currentAttachmentName: String? = null
+    private var currentAttachmentMime: String? = null
 
     @Deprecated("Use {@link #MatroskaExtractor(SubtitleParser.Factory)} instead.")
     constructor() : this(
         DefaultEbmlReader(),
         FLAG_EMIT_RAW_SUBTITLE_DATA,
-        SubtitleParser.Factory.UNSUPPORTED
+        SubtitleParser.Factory.UNSUPPORTED,
+        null
     )
 
     @Deprecated("Use {@link #MatroskaExtractor(SubtitleParser.Factory, int)} instead.")
     constructor(flags: @Flags Int) : this(
         DefaultEbmlReader(),
         flags or FLAG_EMIT_RAW_SUBTITLE_DATA,
-        SubtitleParser.Factory.UNSUPPORTED
+        SubtitleParser.Factory.UNSUPPORTED,
+        null
     )
 
     /**
@@ -213,7 +220,8 @@ class UpdatedMatroskaExtractor private constructor(
     constructor(subtitleParserFactory: SubtitleParser.Factory) : this(
         DefaultEbmlReader(),  /* flags= */
         0,
-        subtitleParserFactory
+        subtitleParserFactory,
+        null
     )
 
     /**
@@ -226,7 +234,23 @@ class UpdatedMatroskaExtractor private constructor(
     constructor(subtitleParserFactory: SubtitleParser.Factory, flags: @Flags Int) : this(
         DefaultEbmlReader(),
         flags,
-        subtitleParserFactory
+        subtitleParserFactory,
+        null
+    )
+
+    /**
+     * Constructs an instance with optional native libass dialogue and attachment support
+     * while preserving full end-of-file Matroska SeekHead/Cues seeking.
+     */
+    constructor(
+        subtitleParserFactory: SubtitleParser.Factory,
+        flags: @Flags Int,
+        assHandler: AssHandler?
+    ) : this(
+        DefaultEbmlReader(),
+        flags,
+        subtitleParserFactory,
+        assHandler
     )
 
     /* package */
@@ -329,12 +353,12 @@ class UpdatedMatroskaExtractor private constructor(
     @CallSuper
     protected fun getElementType(id: Int): @EbmlProcessor.ElementType Int {
         return when (id) {
-            ID_EBML, ID_SEGMENT, ID_SEEK_HEAD, ID_SEEK, ID_INFO, ID_CLUSTER, ID_TRACKS, ID_TRACK_ENTRY, ID_BLOCK_ADDITION_MAPPING, ID_AUDIO, ID_VIDEO, ID_CONTENT_ENCODINGS, ID_CONTENT_ENCODING, ID_CONTENT_COMPRESSION, ID_CONTENT_ENCRYPTION, ID_CONTENT_ENCRYPTION_AES_SETTINGS, ID_CUES, ID_CUE_POINT, ID_CUE_TRACK_POSITIONS, ID_BLOCK_GROUP, ID_BLOCK_ADDITIONS, ID_BLOCK_MORE, ID_PROJECTION, ID_COLOUR, ID_MASTERING_METADATA -> EbmlProcessor.ELEMENT_TYPE_MASTER
+            ID_EBML, ID_SEGMENT, ID_SEEK_HEAD, ID_SEEK, ID_INFO, ID_CLUSTER, ID_TRACKS, ID_TRACK_ENTRY, ID_BLOCK_ADDITION_MAPPING, ID_AUDIO, ID_VIDEO, ID_ATTACHMENTS, ID_ATTACHED_FILE, ID_CONTENT_ENCODINGS, ID_CONTENT_ENCODING, ID_CONTENT_COMPRESSION, ID_CONTENT_ENCRYPTION, ID_CONTENT_ENCRYPTION_AES_SETTINGS, ID_CUES, ID_CUE_POINT, ID_CUE_TRACK_POSITIONS, ID_BLOCK_GROUP, ID_BLOCK_ADDITIONS, ID_BLOCK_MORE, ID_PROJECTION, ID_COLOUR, ID_MASTERING_METADATA -> EbmlProcessor.ELEMENT_TYPE_MASTER
 
             ID_EBML_READ_VERSION, ID_DOC_TYPE_READ_VERSION, ID_SEEK_POSITION, ID_TIMECODE_SCALE, ID_TIME_CODE, ID_BLOCK_DURATION, ID_PIXEL_WIDTH, ID_PIXEL_HEIGHT, ID_DISPLAY_WIDTH, ID_DISPLAY_HEIGHT, ID_DISPLAY_UNIT, ID_TRACK_NUMBER, ID_TRACK_TYPE, ID_FLAG_DEFAULT, ID_FLAG_FORCED, ID_DEFAULT_DURATION, ID_MAX_BLOCK_ADDITION_ID, ID_BLOCK_ADD_ID_TYPE, ID_CODEC_DELAY, ID_SEEK_PRE_ROLL, ID_DISCARD_PADDING, ID_CHANNELS, ID_AUDIO_BIT_DEPTH, ID_CONTENT_ENCODING_ORDER, ID_CONTENT_ENCODING_SCOPE, ID_CONTENT_COMPRESSION_ALGORITHM, ID_CONTENT_ENCRYPTION_ALGORITHM, ID_CONTENT_ENCRYPTION_AES_SETTINGS_CIPHER_MODE, ID_CUE_TIME, ID_CUE_CLUSTER_POSITION, ID_CUE_RELATIVE_POSITION, ID_CUE_TRACK, ID_REFERENCE_BLOCK, ID_STEREO_MODE, ID_COLOUR_BITS_PER_CHANNEL, ID_COLOUR_RANGE, ID_COLOUR_TRANSFER, ID_COLOUR_PRIMARIES, ID_MAX_CLL, ID_MAX_FALL, ID_PROJECTION_TYPE, ID_BLOCK_ADD_ID -> EbmlProcessor.ELEMENT_TYPE_UNSIGNED_INT
 
-            ID_DOC_TYPE, ID_NAME, ID_CODEC_ID, ID_LANGUAGE -> EbmlProcessor.ELEMENT_TYPE_STRING
-            ID_SEEK_ID, ID_BLOCK_ADD_ID_EXTRA_DATA, ID_CONTENT_COMPRESSION_SETTINGS, ID_CONTENT_ENCRYPTION_KEY_ID, ID_SIMPLE_BLOCK, ID_BLOCK, ID_CODEC_PRIVATE, ID_PROJECTION_PRIVATE, ID_BLOCK_ADDITIONAL -> EbmlProcessor.ELEMENT_TYPE_BINARY
+            ID_DOC_TYPE, ID_NAME, ID_CODEC_ID, ID_LANGUAGE, ID_FILE_NAME, ID_FILE_MIME_TYPE -> EbmlProcessor.ELEMENT_TYPE_STRING
+            ID_SEEK_ID, ID_BLOCK_ADD_ID_EXTRA_DATA, ID_CONTENT_COMPRESSION_SETTINGS, ID_CONTENT_ENCRYPTION_KEY_ID, ID_SIMPLE_BLOCK, ID_BLOCK, ID_CODEC_PRIVATE, ID_PROJECTION_PRIVATE, ID_BLOCK_ADDITIONAL, ID_FILE_DATA -> EbmlProcessor.ELEMENT_TYPE_BINARY
             ID_DURATION, ID_SAMPLING_FREQUENCY, ID_PRIMARY_R_CHROMATICITY_X, ID_PRIMARY_R_CHROMATICITY_Y, ID_PRIMARY_G_CHROMATICITY_X, ID_PRIMARY_G_CHROMATICITY_Y, ID_PRIMARY_B_CHROMATICITY_X, ID_PRIMARY_B_CHROMATICITY_Y, ID_WHITE_POINT_CHROMATICITY_X, ID_WHITE_POINT_CHROMATICITY_Y, ID_LUMNINANCE_MAX, ID_LUMNINANCE_MIN, ID_PROJECTION_POSE_YAW, ID_PROJECTION_POSE_PITCH, ID_PROJECTION_POSE_ROLL -> EbmlProcessor.ELEMENT_TYPE_FLOAT
 
             else -> EbmlProcessor.ELEMENT_TYPE_UNKNOWN
@@ -348,7 +372,7 @@ class UpdatedMatroskaExtractor private constructor(
      */
     @CallSuper
     protected fun isLevel1Element(id: Int): Boolean {
-        return id == ID_SEGMENT_INFO || id == ID_CLUSTER || id == ID_CUES || id == ID_TRACKS
+        return id == ID_SEGMENT_INFO || id == ID_CLUSTER || id == ID_CUES || id == ID_TRACKS || id == ID_ATTACHMENTS
     }
 
     /**
@@ -427,6 +451,10 @@ class UpdatedMatroskaExtractor private constructor(
                 currentTrack!!.isWebm = isWebm
             }
             ID_MASTERING_METADATA -> getCurrentTrack(id).hasColorInfo = true
+            ID_ATTACHED_FILE -> {
+                currentAttachmentName = null
+                currentAttachmentMime = null
+            }
             else -> {}
         }
     }
@@ -637,8 +665,8 @@ class UpdatedMatroskaExtractor private constructor(
                     )
                 } else {
                     if (isCodecSupported(currentTrack.codecId!!)) {
-                        currentTrack.initializeFormat(currentTrack.number);
-                        currentTrack.output = extractorOutput!!.track(currentTrack.number, currentTrack.type);
+                        currentTrack.initializeFormat(currentTrack.number)
+                        currentTrack.output = extractorOutput!!.track(currentTrack.number, currentTrack.type)
                         tracks.put(currentTrack.number, currentTrack)
                     }
                 }
@@ -659,7 +687,7 @@ class UpdatedMatroskaExtractor private constructor(
                 var firstAudioTrackNumber: Int = C.INDEX_UNSET
 
                 // If we're not going to seek for cues, output the formats immediately.
-                val mayBeSendFormatsEarly = !seekForCuesEnabled || cuesContentPosition == C.INDEX_UNSET.toLong();
+                val mayBeSendFormatsEarly = !seekForCuesEnabled || cuesContentPosition == C.INDEX_UNSET.toLong()
 
                 for (i in 0 until tracks.size()) {
                     val trackItem: Track = tracks.valueAt(i)
@@ -705,6 +733,20 @@ class UpdatedMatroskaExtractor private constructor(
                 if (mayBeSendFormatsEarly) {
                     maybeEndTracks()
                 }
+            }
+
+            ID_VIDEO -> {
+                assHandler?.let { handler ->
+                    val track = getCurrentTrack(id)
+                    if (track.width > 0 && track.height > 0) {
+                        handler.setVideoSize(track.width, track.height)
+                    }
+                }
+            }
+
+            ID_ATTACHED_FILE -> {
+                currentAttachmentName = null
+                currentAttachmentMime = null
             }
 
             else -> {}
@@ -961,6 +1003,8 @@ class UpdatedMatroskaExtractor private constructor(
             ID_NAME -> getCurrentTrack(id).name = value
             ID_CODEC_ID -> getCurrentTrack(id).codecId = value
             ID_LANGUAGE -> getCurrentTrack(id).language = value
+            ID_FILE_NAME -> currentAttachmentName = value
+            ID_FILE_MIME_TYPE -> currentAttachmentMime = value
             else -> {}
         }
     }
@@ -1013,6 +1057,21 @@ class UpdatedMatroskaExtractor private constructor(
                     CryptoData(
                         C.CRYPTO_MODE_AES_CTR, encryptionKey, 0, 0
                     ) // We assume patternless AES-CTR.
+            }
+
+            ID_FILE_DATA -> {
+                val handler = assHandler
+                val attName = currentAttachmentName
+                val attMime = currentAttachmentMime
+                if (handler != null && contentSize > 0 && !attName.isNullOrBlank() && attMime in ASS_FONT_MIME_TYPES) {
+                    val fontBytes = ByteArray(contentSize)
+                    input.readFully(fontBytes, 0, contentSize)
+                    try {
+                        handler.addFont(attName, fontBytes)
+                    } catch (_: Throwable) {}
+                } else if (contentSize > 0) {
+                    input.skipFully(contentSize)
+                }
             }
 
             ID_SIMPLE_BLOCK, ID_BLOCK -> {
@@ -1296,6 +1355,27 @@ class UpdatedMatroskaExtractor private constructor(
                     }
                     // Note: If we ever want to support DRM protected subtitles then we'll need to output the
                     // appropriate encryption data here.
+                    val handler = assHandler
+                    if (handler != null &&
+                        handler.renderType != AssRenderType.CUES &&
+                        (CODEC_ID_ASS == track.codecId || CODEC_ID_SSA == track.codecId) &&
+                        timeUs != C.TIME_UNSET
+                    ) {
+                        val payloadOffset = findSecondCommaEnd(subtitleSample.data, subtitleSample.limit())
+                        if (payloadOffset in 1 until subtitleSample.limit()) {
+                            val trackId = track.format?.id ?: track.number.toString()
+                            try {
+                                handler.readTrackDialogue(
+                                    trackId,
+                                    timeUs / 1000L,
+                                    blockDurationUs / 1000L,
+                                    subtitleSample.data,
+                                    payloadOffset,
+                                    subtitleSample.limit() - payloadOffset
+                                )
+                            } catch (_: Throwable) {}
+                        }
+                    }
                     track.output!!.sampleData(subtitleSample, subtitleSample.limit())
                     size += subtitleSample.limit()
                 }
@@ -2696,6 +2776,35 @@ class UpdatedMatroskaExtractor private constructor(
         private const val ID_SEEK_PRE_ROLL = 0x56BB
         private const val ID_DISCARD_PADDING = 0x75A2
         private const val ID_VIDEO = 0xE0
+        private const val ID_ATTACHMENTS = 0x1941A469
+        private const val ID_ATTACHED_FILE = 0x61A7
+        private const val ID_FILE_NAME = 0x466E
+        private const val ID_FILE_MIME_TYPE = 0x4660
+        private const val ID_FILE_DATA = 0x465C
+        private val ASS_FONT_MIME_TYPES = setOf(
+            "font/ttf",
+            "font/otf",
+            "font/sfnt",
+            "font/woff",
+            "font/woff2",
+            "application/font-sfnt",
+            "application/font-woff",
+            "application/x-truetype-font",
+            "application/vnd.ms-opentype",
+            "application/x-font-ttf"
+        )
+
+        private fun findSecondCommaEnd(data: ByteArray, limit: Int): Int {
+            var commas = 0
+            val bound = min(data.size, limit)
+            for (i in 0 until bound) {
+                if (data[i] == ','.code.toByte()) {
+                    commas++
+                    if (commas == 2) return i + 1
+                }
+            }
+            return 0
+        }
         private const val ID_PIXEL_WIDTH = 0xB0
         private const val ID_PIXEL_HEIGHT = 0xBA
         private const val ID_DISPLAY_WIDTH = 0x54B0

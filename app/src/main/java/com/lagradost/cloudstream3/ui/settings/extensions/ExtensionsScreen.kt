@@ -39,6 +39,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.lagradost.cloudstream4.compose.LiquidGlassCard
+import com.lagradost.cloudstream4.theme.GlassAuroraBackdrop
+import com.lagradost.cloudstream4.theme.LocalGlassEnabled
 import androidx.compose.material3.Surface
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardActions
@@ -291,10 +293,14 @@ object ExtensionsScreen : Screen {
     ) {
         val (topFocusRequester, bottomFocusRequester) = remember { FocusRequester.createRefs() }
         val fabExpanded = remember { mutableStateOf(true) }
+        val glassOn = LocalGlassEnabled.current
 
+        GlassAuroraBackdrop(enabled = glassOn) {
         com.mihon.material.Scaffold(
             // TODO @WindowInsets remove this when we have converted everything to compose
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = if (glassOn) Color.Transparent else MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 AppBar(
                     modifier = Modifier
@@ -302,6 +308,7 @@ object ExtensionsScreen : Screen {
                         .focusProperties {
                             down = bottomFocusRequester
                         },
+                    backgroundColor = if (glassOn) Color.Transparent else null,
                     title = if (state.pluginFilter.repository != null) {
                         state.repositories[state.pluginFilter.repository]?.info?.name
                         /** Should never happen */
@@ -338,6 +345,7 @@ object ExtensionsScreen : Screen {
                 )
             },
         )
+        }
     }
 
     @Composable

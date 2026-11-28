@@ -54,11 +54,8 @@ import com.lagradost.cloudstream3.utils.AppContextUtils.html
 import com.lagradost.cloudstream3.utils.BackupUtils
 import com.lagradost.cloudstream3.utils.BiometricAuthenticator
 import com.lagradost.cloudstream3.utils.BiometricAuthenticator.BiometricCallback
-import com.lagradost.cloudstream3.utils.BiometricAuthenticator.authCallback
-import com.lagradost.cloudstream3.utils.BiometricAuthenticator.biometricPrompt
 import com.lagradost.cloudstream3.utils.BiometricAuthenticator.deviceHasPasswordPinLock
 import com.lagradost.cloudstream3.utils.BiometricAuthenticator.isAuthEnabled
-import com.lagradost.cloudstream3.utils.BiometricAuthenticator.promptInfo
 import com.lagradost.cloudstream3.utils.BiometricAuthenticator.startBiometricAuthentication
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
@@ -155,7 +152,6 @@ class SettingsAccount : BasePreferenceFragmentCompat(), BiometricCallback {
             list?.adapter = adapter
         }
 
-
         @UiThread
         fun showPin(activity: Activity, api: AuthRepo) {
             val binding: DeviceAuthBinding =
@@ -204,15 +200,6 @@ class SettingsAccount : BasePreferenceFragmentCompat(), BiometricCallback {
                     }
                     return@ioSafe
                 }
-
-                /*val logoBytes = ContextCompat.getDrawable(
-                    activity,
-                    R.drawable.cloud_2_solid
-                )?.toBitmapOrNull()?.let { bitmap ->
-                    val csLogo = ByteArrayOutputStream()
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, csLogo)
-                    csLogo.toByteArray()
-                }*/
 
                 val qrCodeImage = QRCode.ofRoundedSquares()
                     .withColor(activity.colorFromAttribute(R.attr.textColor))
@@ -296,7 +283,6 @@ class SettingsAccount : BasePreferenceFragmentCompat(), BiometricCallback {
                 }
             }
         }
-
 
         fun showAppLogin(activity: Activity, api: AuthRepo) {
             val binding: AddAccountInputBinding =

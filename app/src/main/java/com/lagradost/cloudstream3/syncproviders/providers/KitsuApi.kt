@@ -37,6 +37,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 const val KITSU_MAX_SEARCH_LIMIT = 20
+private val KITSU_ANIME_PATH_REGEX = Regex("""/anime/([^/?#]+)""")
 
 class KitsuApi: SyncAPI() {
     override var name = "Kitsu"
@@ -71,7 +72,7 @@ class KitsuApi: SyncAPI() {
             val request: Request = chain.request()
 
             try {
-                val response = chain.proceed(request);
+                val response = chain.proceed(request)
                 if (response.isSuccessful) return response
                 response.close()
             } catch (_: Exception) {
@@ -286,7 +287,7 @@ class KitsuApi: SyncAPI() {
     }
 
     override fun urlToId(url: String): String? =
-        Regex("""/anime/([^/?#]+)""").find(url)?.groupValues?.getOrNull(1)
+        KITSU_ANIME_PATH_REGEX.find(url)?.groupValues?.getOrNull(1)
 
     override suspend fun updateStatus(
         auth : AuthData?,

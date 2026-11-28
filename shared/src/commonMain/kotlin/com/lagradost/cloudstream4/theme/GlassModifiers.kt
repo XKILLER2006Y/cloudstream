@@ -1,14 +1,20 @@
 package com.lagradost.cloudstream4.theme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -23,6 +29,74 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
+import kotlin.math.max
+
+@Composable
+fun GlassAuroraBackdrop(
+    enabled: Boolean = LocalGlassEnabled.current,
+    content: @Composable () -> Unit,
+) {
+    if (!enabled) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            CompositionLocalProvider(
+                LocalHazeState provides null,
+                LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+            ) {
+                content()
+            }
+        }
+        return
+    }
+
+    val hazeState = remember { HazeState() }
+    val baseBg = MaterialTheme.colorScheme.background
+    val primary = MaterialTheme.colorScheme.primary
+    val isLight = baseBg.luminance() > 0.5f
+    val secondaryOrb = if (isLight) Color(0xFF38BDF8) else Color(0xFF1D4ED8)
+    val orbAlphaPrimary = if (isLight) 0.22f else 0.24f
+    val orbAlphaSecondary = if (isLight) 0.16f else 0.18f
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState)
+                .drawBehind {
+                    drawRect(color = baseBg)
+                    val radiusMain = max(size.width, size.height) * 0.72f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(primary.copy(alpha = orbAlphaPrimary), Color.Transparent),
+                            center = Offset(size.width * 0.85f, size.height * 0.12f),
+                            radius = radiusMain,
+                        ),
+                        radius = radiusMain,
+                        center = Offset(size.width * 0.85f, size.height * 0.12f),
+                    )
+                    val radiusSub = max(size.width, size.height) * 0.68f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(secondaryOrb.copy(alpha = orbAlphaSecondary), Color.Transparent),
+                            center = Offset(size.width * 0.15f, size.height * 0.78f),
+                            radius = radiusSub,
+                        ),
+                        radius = radiusSub,
+                        center = Offset(size.width * 0.15f, size.height * 0.78f),
+                    )
+                }
+        )
+        CompositionLocalProvider(
+            LocalHazeState provides hazeState,
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+        ) {
+            content()
+        }
+    }
+}
 
 @Composable
 fun Modifier.glassBackdropSource(
@@ -38,7 +112,9 @@ fun Modifier.frostedGlassSurface(
     hazeState: HazeState? = LocalHazeState.current,
 ): Modifier {
     if (!enabled) {
-        return this.background(MaterialTheme.colorScheme.surfaceContainer, shape)
+        return this
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, shape)
     }
 
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
@@ -69,7 +145,7 @@ fun Modifier.frostedGlassSurface(
     return blurredBase.drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         val strokePx = tokens.rimWidth.toPx()
-        val meniscusHeight = (size.height * 0.38f).coerceAtLeast(1f)
+        val meniscusHeight = (size.height * 0.42f).coerceAtLeast(1f)
         val meniscusBrush = Brush.verticalGradient(
             colors = listOf(tokens.meniscusTopColor, Color.Transparent),
             startY = 0f,

@@ -54,19 +54,14 @@ fun makeTempM3U8Intent(
     val outputFile = File.createTempFile("mirrorlist", ".m3u8", context.cacheDir).apply {
         deleteOnExit()
     }
-    var text = "#EXTM3U\n#EXT-X-VERSION:3"
-
-    result.links.forEach { link ->
-        text += "\n#EXTINF:0,${link.name}\n${link.url}"
+    val text = buildString {
+        append("#EXTM3U\n#EXT-X-VERSION:3")
+        result.links.forEach { link ->
+            append("\n#EXTINF:0,").append(link.name).append('\n').append(link.url)
+        }
+        //With subtitles it doesn't work for no reason :(
+        append("\n#EXT-X-ENDLIST")
     }
-
-    //With subtitles it doesn't work for no reason :(
-    /*for (sub in result.subs) {
-        val normalizedName = sub.name.replace("[^a-zA-Z0-9 ]".toRegex(), "")
-        text += "\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"${normalizedName}\",DEFAULT=NO,AUTOSELECT=NO,FORCED=NO,LANGUAGE=\"${sub.languageCode}\",URI=\"${sub.url}\""
-    }*/
-
-    text += "\n#EXT-X-ENDLIST"
     outputFile.writeText(text)
 
     intent.setDataAndType(

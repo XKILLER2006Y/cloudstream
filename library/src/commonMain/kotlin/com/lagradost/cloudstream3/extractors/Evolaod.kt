@@ -13,8 +13,6 @@ open class Evoload : ExtractorApi() {
     //private val srcRegex = Regex("""video .*src="(.*)""""")  // would be possible to use the parse and find src attribute
     override val requiresReferer = true
 
-
-
     override suspend fun getUrl(url: String, referer: String?): List<ExtractorLink> {
         val id = url.replace("https://evoload.io/e/", "")  // wanted media id
         val csrv_token = app.get("https://csrv.evosrv.com/captcha?m412548=").text  // whatever that is

@@ -225,4 +225,9 @@ fabric.properties
 
 !/gradle/wrapper/gradle-wrapper.jar
 
+### Python ###
+__pycache__/
+*.pyc
+*.pyo
+
 # End of https://www.toptal.com/developers/gitignore/api/kotlin,java,android,androidstudio,visualstudiocode

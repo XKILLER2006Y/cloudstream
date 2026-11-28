@@ -11,7 +11,6 @@ import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.ExtractorLink
-import com.lagradost.cloudstream3.utils.ProviderHealthHelper
 import com.lagradost.cloudstream3.utils.Qualities
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +42,12 @@ data class ProviderHealth(
     val isOnline: Boolean = false,
     val statusTier: ProviderStatusTier = ProviderStatusTier.DEAD,
     val lastTestedMs: Long = 0L,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val avgPlaybackStartMs: Long = -1L,
+    val avgResolvedHeight: Int = 0,
+    val playbackSuccessCount: Int = 0,
+    val playbackFailureCount: Int = 0,
+    val camRate: Float = 0f,
 )
 
 @Immutable
@@ -73,6 +77,15 @@ object GhostScanner {
     private const val MAX_PROBE_CACHE_SIZE = 500
 
     val DEAD_HTTP_CODES = setOf(401, 403, 404, 410, 415, 500, 502, 504)
+    private val HLS_BANDWIDTH_REGEX = Regex("""BANDWIDTH=(\d+)""")
+    private val CAM_QUALITY_REGEX = Regex(
+        """(?<![a-z0-9])(cam|hdcam|camrip|hd-?ts|telesync|hdts|tsrip|telecine|workprint|predvd|dvdscr|screener)(?![a-z0-9])""",
+        RegexOption.IGNORE_CASE
+    )
+    private val HIGH_QUALITY_RELEASE_REGEX = Regex(
+        """(?<![a-z0-9])(web-?dl|bluray|blu-?ray|bdrip|remux|webrip|2160p|4k|uhd|1080p)(?![a-z0-9])""",
+        RegexOption.IGNORE_CASE
+    )
 
     private val streamProbeCache = ConcurrentHashMap<String, CachedStreamProbe>()
     private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -120,6 +133,7 @@ object GhostScanner {
                 else -> ProviderStatusTier.SLOW
             }
 
+            val prev = healthCache[api.name]
             val health = ProviderHealth(
                 providerName = api.name,
                 latencyMs = latency,
@@ -130,14 +144,19 @@ object GhostScanner {
                     isCloudflareGated -> "Cloudflare/anti-bot challenge (HTTP ${response.code})"
                     !isSuccess -> "HTTP ${response.code}"
                     else -> null
-                }
+                },
+                avgPlaybackStartMs = prev?.avgPlaybackStartMs ?: -1L,
+                avgResolvedHeight = prev?.avgResolvedHeight ?: 0,
+                playbackSuccessCount = prev?.playbackSuccessCount ?: 0,
+                playbackFailureCount = prev?.playbackFailureCount ?: 0,
+                camRate = prev?.camRate ?: 0f,
             )
             healthCache[api.name] = health
             // Only persist verified online health to disk; purge dead providers immediately
             if (isSuccess) {
-                setKey(GHOST_SCANNER_FOLDER, api.name, health)
-            } else if (tier == ProviderStatusTier.DEAD) {
-                removeKey(GHOST_SCANNER_FOLDER, api.name)
+                runCatching { setKey(GHOST_SCANNER_FOLDER, api.name, health) }
+            } else if (tier == ProviderStatusTier.DEAD && (prev?.playbackSuccessCount ?: 0) == 0) {
+                runCatching { removeKey(GHOST_SCANNER_FOLDER, api.name) }
             }
             health
         } catch (c: CancellationException) {
@@ -148,44 +167,53 @@ object GhostScanner {
                     t is java.net.NoRouteToHostException ||
                     t is javax.net.ssl.SSLHandshakeException ||
                     t is javax.net.ssl.SSLException
+            val prev = healthCache[api.name]
             val health = ProviderHealth(
                 providerName = api.name,
                 latencyMs = -1L,
                 isOnline = !isTerminal,
                 statusTier = if (isTerminal) ProviderStatusTier.DEAD else ProviderStatusTier.SLOW,
                 lastTestedMs = System.currentTimeMillis(),
-                errorMessage = t.message ?: t.javaClass.simpleName
+                errorMessage = t.message ?: t.javaClass.simpleName,
+                avgPlaybackStartMs = prev?.avgPlaybackStartMs ?: -1L,
+                avgResolvedHeight = prev?.avgResolvedHeight ?: 0,
+                playbackSuccessCount = prev?.playbackSuccessCount ?: 0,
+                playbackFailureCount = prev?.playbackFailureCount ?: 0,
+                camRate = prev?.camRate ?: 0f,
             )
             healthCache[api.name] = health
-            if (isTerminal) {
-                removeKey(GHOST_SCANNER_FOLDER, api.name)
+            if (isTerminal && (prev?.playbackSuccessCount ?: 0) == 0) {
+                runCatching { removeKey(GHOST_SCANNER_FOLDER, api.name) }
             }
             health
         }
     }
 
     fun recordSearchLatency(providerName: String, latencyMs: Long, isSuccess: Boolean) {
+        val existing = healthCache[providerName]
         if (!isSuccess) {
             // A search query failure is query-dependent (empty results, timeout, or rate limit for that specific query).
             // It MUST NOT mark the provider permanently DEAD or write DEAD to disk!
-            val existing = healthCache[providerName]
             if (existing != null && existing.isOnline) {
-                // Keep existing online status with transient miss note
-                val degraded = existing.copy(
+                // Keep existing online status & playback telemetry with transient miss note
+                healthCache[providerName] = existing.copy(
                     lastTestedMs = System.currentTimeMillis(),
                     errorMessage = "Transient search miss"
                 )
-                healthCache[providerName] = degraded
             } else {
-                val transientHealth = ProviderHealth(
+                healthCache[providerName] = ProviderHealth(
                     providerName = providerName,
                     latencyMs = latencyMs,
                     isOnline = false,
                     statusTier = ProviderStatusTier.SLOW, // Treat as SLOW instead of DEAD!
                     lastTestedMs = System.currentTimeMillis(),
-                    errorMessage = "Transient search miss"
+                    errorMessage = "Transient search miss",
+                    avgPlaybackStartMs = existing?.avgPlaybackStartMs ?: -1L,
+                    avgResolvedHeight = existing?.avgResolvedHeight ?: 0,
+                    playbackSuccessCount = existing?.playbackSuccessCount ?: 0,
+                    playbackFailureCount = existing?.playbackFailureCount ?: 0,
+                    camRate = existing?.camRate ?: 0f,
                 )
-                healthCache[providerName] = transientHealth
             }
             return
         }
@@ -201,10 +229,162 @@ object GhostScanner {
             isOnline = true,
             statusTier = tier,
             lastTestedMs = System.currentTimeMillis(),
-            errorMessage = null
+            errorMessage = null,
+            avgPlaybackStartMs = existing?.avgPlaybackStartMs ?: -1L,
+            avgResolvedHeight = existing?.avgResolvedHeight ?: 0,
+            playbackSuccessCount = existing?.playbackSuccessCount ?: 0,
+            playbackFailureCount = existing?.playbackFailureCount ?: 0,
+            camRate = existing?.camRate ?: 0f,
         )
         healthCache[providerName] = health
-        setKey(GHOST_SCANNER_FOLDER, providerName, health)
+        runCatching { setKey(GHOST_SCANNER_FOLDER, providerName, health) }
+    }
+
+    fun isLowQualityCamLabel(name: String?, url: String? = null): Boolean {
+        val nameHit = !name.isNullOrBlank() && CAM_QUALITY_REGEX.containsMatchIn(name)
+        val urlHit = !url.isNullOrBlank() && CAM_QUALITY_REGEX.containsMatchIn(url.substringBefore('?'))
+        return nameHit || urlHit
+    }
+
+    fun isHighQualityReleaseLabel(name: String?): Boolean =
+        !name.isNullOrBlank() && HIGH_QUALITY_RELEASE_REGEX.containsMatchIn(name)
+
+    /**
+     * Records real-time end-to-end playback telemetry (TTFF + rendered resolution + CAM detection)
+     * across any provider without provider-specific hardcoding.
+     */
+    fun recordPlaybackTelemetry(
+        providerName: String?,
+        ttffMs: Long,
+        resolvedHeight: Int,
+        success: Boolean,
+        isCamQuality: Boolean = false,
+    ) {
+        if (providerName.isNullOrBlank()) return
+        val prev = healthCache[providerName]
+        val now = System.currentTimeMillis()
+        val sampleTtff = if (success) ttffMs.coerceIn(100L, 30_000L) else 15_000L
+        val nextAvgTtff = if (prev != null && prev.avgPlaybackStartMs > 0L) {
+            ((prev.avgPlaybackStartMs * 0.6) + (sampleTtff * 0.4)).toLong().coerceAtLeast(1L)
+        } else {
+            sampleTtff
+        }
+
+        val nextAvgHeight = when {
+            resolvedHeight > 0 && prev != null && prev.avgResolvedHeight > 0 ->
+                ((prev.avgResolvedHeight * 0.6) + (resolvedHeight * 0.4)).toInt()
+            resolvedHeight > 0 -> resolvedHeight
+            else -> prev?.avgResolvedHeight ?: 0
+        }
+
+        var nextSuccess = (prev?.playbackSuccessCount ?: 0) + if (success) 1 else 0
+        var nextFailure = (prev?.playbackFailureCount ?: 0) + if (success) 0 else 1
+        if (nextSuccess + nextFailure > 30) {
+            nextSuccess = (nextSuccess * 0.75f).toInt()
+            nextFailure = (nextFailure * 0.75f).toInt()
+        }
+
+        val nextCamRate = if (success) {
+            val sampleCam = if (isCamQuality) 1f else 0f
+            if (prev != null && prev.playbackSuccessCount > 0) {
+                ((prev.camRate * 0.6f) + (sampleCam * 0.4f)).coerceIn(0f, 1f)
+            } else {
+                sampleCam
+            }
+        } else {
+            prev?.camRate ?: 0f
+        }
+
+        val playTotal = (nextSuccess + nextFailure).coerceAtLeast(1)
+        val playRate = nextSuccess.toFloat() / playTotal
+        val derivedTier = when {
+            nextFailure >= 3 && playRate < 0.25f -> ProviderStatusTier.DEAD
+            !success && nextSuccess == 0 -> ProviderStatusTier.SLOW
+            nextAvgTtff <= 3000L && playRate >= 0.6f -> ProviderStatusTier.FAST
+            nextAvgTtff <= 6500L && playRate >= 0.5f -> ProviderStatusTier.MEDIUM
+            else -> ProviderStatusTier.SLOW
+        }
+
+        val updated = ProviderHealth(
+            providerName = providerName,
+            latencyMs = prev?.latencyMs ?: -1L,
+            isOnline = if (derivedTier == ProviderStatusTier.DEAD) false else (prev?.isOnline ?: success),
+            statusTier = derivedTier,
+            lastTestedMs = now,
+            errorMessage = if (success) null else "Playback failure",
+            avgPlaybackStartMs = nextAvgTtff,
+            avgResolvedHeight = nextAvgHeight,
+            playbackSuccessCount = nextSuccess,
+            playbackFailureCount = nextFailure,
+            camRate = nextCamRate,
+        )
+        healthCache[providerName] = updated
+        if (derivedTier != ProviderStatusTier.DEAD) {
+            runCatching { setKey(GHOST_SCANNER_FOLDER, providerName, updated) }
+        } else {
+            runCatching { removeKey(GHOST_SCANNER_FOLDER, providerName) }
+        }
+    }
+
+    /**
+     * Composite provider readiness score blending proven playback reliability, real TTFF,
+     * resolved resolution, and CAM ratio; falls back to live search/ping latency until
+     * playback samples exist for that provider.
+     */
+    fun computePlaybackReadinessScore(providerName: String): Int {
+        val health = healthCache[providerName]
+        val helperStatus = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealth(providerName)
+        if (helperStatus == com.lagradost.cloudstream3.utils.ProviderHealthHelper.HealthStatus.OFFLINE) {
+            return -8_000
+        }
+        val playTotal = if (health != null) health.playbackSuccessCount + health.playbackFailureCount else 0
+        if (health != null && playTotal > 0) {
+            val playRate = health.playbackSuccessCount.toFloat() / playTotal
+            if (health.playbackFailureCount >= 2 && playRate < 0.30f) {
+                return -6_000 + (playRate * 1000).toInt()
+            }
+            var score = (playRate * 4_000).toInt()
+            score += when {
+                health.avgPlaybackStartMs <= 0L -> 0
+                health.avgPlaybackStartMs <= 2_500L -> 2_500
+                health.avgPlaybackStartMs <= 5_000L -> 1_500
+                health.avgPlaybackStartMs <= 9_000L -> 500
+                else -> -1_000
+            }
+            score += when {
+                health.avgResolvedHeight >= 2160 -> 1_600
+                health.avgResolvedHeight >= 1080 -> 1_200
+                health.avgResolvedHeight >= 720 -> 600
+                health.avgResolvedHeight in 1..719 -> -400
+                else -> 0
+            }
+            score -= (health.camRate * 1_800).toInt()
+            if (health.playbackSuccessCount >= 1 && playRate >= 0.50f) {
+                score += 1_000
+            }
+            if (helperStatus == com.lagradost.cloudstream3.utils.ProviderHealthHelper.HealthStatus.DEGRADED) {
+                score -= 1_200
+            }
+            return score
+        }
+
+        val coldScore = when (health?.statusTier) {
+            ProviderStatusTier.FAST -> 1_400 - (health.latencyMs.coerceIn(0L, 1200L) / 4L).toInt()
+            ProviderStatusTier.MEDIUM -> 800 - (health.latencyMs.coerceIn(0L, 4500L) / 15L).toInt()
+            ProviderStatusTier.SLOW -> 150
+            ProviderStatusTier.DEAD -> -5_000
+            null -> 350
+        }
+        return if (helperStatus == com.lagradost.cloudstream3.utils.ProviderHealthHelper.HealthStatus.DEGRADED) {
+            coldScore - 1_000
+        } else {
+            coldScore
+        }
+    }
+
+    fun clearAllHealthForTest() {
+        healthCache.clear()
+        clearProbeCache()
     }
 
     /**
@@ -254,38 +434,24 @@ object GhostScanner {
 
     fun sortApis(apis: List<MainAPI>): List<MainAPI> {
         val snapshots = apis.associateWith { api ->
-            val health = healthCache[api.name]
-            val tier = when (health?.statusTier) {
-                ProviderStatusTier.FAST -> 0
-                ProviderStatusTier.MEDIUM -> 1
-                null -> 1
-                ProviderStatusTier.SLOW -> 2
-                ProviderStatusTier.DEAD -> 3
-            }
-            val latency = health?.latencyMs?.takeIf { it >= 0L } ?: Long.MAX_VALUE
-            tier to latency
+            val readiness = computePlaybackReadinessScore(api.name)
+            val latency = healthCache[api.name]?.latencyMs?.takeIf { it >= 0L } ?: Long.MAX_VALUE
+            readiness to latency
         }
         return apis.sortedWith(
-            compareBy<MainAPI> { snapshots.getValue(it).first }
+            compareByDescending<MainAPI> { snapshots.getValue(it).first }
                 .thenBy { snapshots.getValue(it).second }
         )
     }
 
     fun sortRepos(repos: List<APIRepository>): List<APIRepository> {
         val snapshots = repos.associateWith { repo ->
-            val health = healthCache[repo.name]
-            val tier = when (health?.statusTier) {
-                ProviderStatusTier.FAST -> 0
-                ProviderStatusTier.MEDIUM -> 1
-                null -> 1
-                ProviderStatusTier.SLOW -> 2
-                ProviderStatusTier.DEAD -> 3
-            }
-            val latency = health?.latencyMs?.takeIf { it >= 0L } ?: Long.MAX_VALUE
-            tier to latency
+            val readiness = computePlaybackReadinessScore(repo.name)
+            val latency = healthCache[repo.name]?.latencyMs?.takeIf { it >= 0L } ?: Long.MAX_VALUE
+            readiness to latency
         }
         return repos.sortedWith(
-            compareBy<APIRepository> { snapshots.getValue(it).first }
+            compareByDescending<APIRepository> { snapshots.getValue(it).first }
                 .thenBy { snapshots.getValue(it).second }
         )
     }
@@ -509,7 +675,7 @@ object GhostScanner {
                 for (i in lines.indices) {
                     val line = lines[i].trim()
                     if (line.startsWith("#EXT-X-STREAM-INF")) {
-                        val bwMatch = Regex("""BANDWIDTH=(\d+)""").find(line)
+                        val bwMatch = HLS_BANDWIDTH_REGEX.find(line)
                         val bw = bwMatch?.groupValues?.get(1)?.toLongOrNull() ?: 0L
                         for (j in (i + 1) until lines.size) {
                             val nextLine = lines[j].trim()

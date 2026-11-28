@@ -2,7 +2,6 @@
 
 package com.lagradost.cloudstream3.extractors
 
-import com.lagradost.api.Log
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 
@@ -37,7 +36,7 @@ open class RapidVid : ExtractorApi() {
             val bytes = extractedValue.split("\\x").filter { it.isNotEmpty() }.mapNotNull { runCatching { it.toInt(16).toByte() }.getOrNull() }.toByteArray()
             decoded = if (bytes.isNotEmpty()) bytes.decodeToString() else null
         }
-        
+
         if (decoded == null) {
             val evalJWSsetup = Regex("""\};\s*(eval\(function[\s\S]*?)var played = \d+;""").find(videoReq)?.groupValues?.getOrNull(1) ?: throw ErrorLoadingException("File not found")
             val JWSsetup      = getAndUnpack(getAndUnpack(evalJWSsetup)).replace("\\\\", "\\")
