@@ -54,9 +54,11 @@ object LibAssHelper {
         enabled: Boolean,
         memoryTier: DeviceMemoryProfile.MemoryTier,
         sdkInt: Int = Build.VERSION.SDK_INT,
+        isTvLayout: Boolean = false,
     ): AssRenderType? = when {
         !enabled -> null
-        memoryTier == DeviceMemoryProfile.MemoryTier.CRITICAL_LOW_RAM ||
+        isTvLayout ||
+            memoryTier == DeviceMemoryProfile.MemoryTier.CRITICAL_LOW_RAM ||
             sdkInt < Build.VERSION_CODES.P -> AssRenderType.CUES
         else -> AssRenderType.OVERLAY_OPEN_GL
     }

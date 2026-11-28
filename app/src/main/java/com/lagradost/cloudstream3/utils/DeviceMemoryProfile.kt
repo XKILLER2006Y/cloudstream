@@ -52,8 +52,8 @@ object DeviceMemoryProfile {
 
             MemoryTier.CONSTRAINED_RAM -> MemoryBudget(
                 tier = tier,
-                playerBufferBytes = 36 * MB,
-                playerMaxBufferMs = 35_000,
+                playerBufferBytes = 48 * MB,
+                playerMaxBufferMs = 45_000,
                 coilMemoryPercent = 0.15,
                 searchConcurrency = 6,
                 searchProviderTimeoutMs = 8_000L,

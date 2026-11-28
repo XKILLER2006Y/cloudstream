@@ -31,7 +31,6 @@
         android:layout_weight="1"
         android:drawSelectorOnTop="true"
         android:listSelector="@drawable/outline_drawable"
-        android:nextFocusDown="@id/next_btt"
         android:nextFocusLeft="@id/prev_btt"
         android:nextFocusRight="@id/next_btt"
         android:paddingTop="10dp"

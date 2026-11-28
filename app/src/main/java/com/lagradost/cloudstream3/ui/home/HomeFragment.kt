@@ -412,7 +412,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 Dialog(this, R.style.DialogTvLeftDrawer).apply {
                     setContentView(binding.root)
                     window?.setGravity(Gravity.START or Gravity.TOP)
-                    val width = (resources.displayMetrics.widthPixels * 0.35).toInt().coerceIn(420.toPx, 480.toPx)
+                    val width = (resources.displayMetrics.widthPixels * 0.42).toInt().coerceIn(460.toPx, 580.toPx)
                     window?.setLayout(width, ViewGroup.LayoutParams.MATCH_PARENT)
                     window?.setBackgroundDrawableResource(R.color.primaryBlackBackground)
                 }
@@ -540,8 +540,22 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 }
 
                 var searchQuery = ""
+                var hasInitializedFocus = false
+                binding.providerTvPinHint.isVisible = isLayout(TV)
 
-                fun updateList() {
+                fun formatProviderLabel(api: MainAPI): String {
+                    val displayName = getDisplayName(api.name)
+                    val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(api.name)
+                    val badgeStr = if (healthBadge.isNotBlank()) "  $healthBadge" else ""
+                    val base = if (isMultiLang) "${getFlagFromIso(api.lang)?.plus(" ") ?: ""}$displayName" else displayName
+                    return "$base$badgeStr"
+                }
+
+                fun updateList(preserveSelection: Boolean = false) {
+                    val prevSelectedPos = if (preserveSelection) listView?.selectedItemPosition ?: AdapterView.INVALID_POSITION else AdapterView.INVALID_POSITION
+                    val prevFirstVisible = if (preserveSelection) listView?.firstVisiblePosition ?: 0 else 0
+                    val prevTopOffset = if (preserveSelection) listView?.getChildAt(0)?.top ?: 0 else 0
+
                     DataStoreHelper.homePreference = preSelectedTypes
                     val pinnedp = DataStoreHelper.pinnedProviders.toList()
                     pinnedphashset = pinnedp.toHashSet()
@@ -586,32 +600,54 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                         combinedApis
                     }
 
-                    val names = currentValidApis.map {
-                        val displayName = getDisplayName(it.name)
-                        val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(it.name)
-                        val badgeStr = if (healthBadge.isNotBlank()) "  $healthBadge" else ""
-                        val base = if (isMultiLang) "${getFlagFromIso(it.lang)?.plus(" ") ?: ""}$displayName" else displayName
-                        "$base$badgeStr"
-                    }
-                    val index = currentValidApis.map { it.name }.indexOf(currentApiName)
+                    val names = currentValidApis.map(::formatProviderLabel)
+                    val checkedIndex = currentValidApis.map { it.name }.indexOf(currentApiName)
                     arrayAdapter.addAll(names)
                     arrayAdapter.notifyDataSetChanged()
-                    if (index >= 0) {
-                        listView?.setItemChecked(index, true)
-                        if (searchQuery.isBlank()) {
-                            listView?.setSelection(index)
-                        }
+                    if (checkedIndex >= 0) {
+                        listView?.setItemChecked(checkedIndex, true)
                     }
-                    if (isLayout(TV) && index >= 0) {
+                    if (preserveSelection && prevSelectedPos in currentValidApis.indices) {
+                        listView?.setSelectionFromTop(prevSelectedPos, prevTopOffset)
+                    } else if (!preserveSelection && checkedIndex >= 0 && searchQuery.isBlank()) {
+                        listView?.setSelection(checkedIndex)
+                    } else if (preserveSelection && prevFirstVisible in currentValidApis.indices) {
+                        listView?.setSelectionFromTop(prevFirstVisible, prevTopOffset)
+                    }
+                    if (isLayout(TV) && !hasInitializedFocus) {
+                        hasInitializedFocus = true
                         listView?.post {
                             listView.requestFocus()
                         }
                     }
                 }
 
+                var badgeRefreshPending = false
+                var lastBadgeRefreshMs = 0L
+                fun refreshBadgesInPlace() {
+                    val lv = listView ?: return
+                    if (badgeRefreshPending) return
+                    val now = android.os.SystemClock.uptimeMillis()
+                    val delayMs = (350L - (now - lastBadgeRefreshMs)).coerceAtLeast(0L)
+                    badgeRefreshPending = true
+                    lv.postDelayed({
+                        badgeRefreshPending = false
+                        lastBadgeRefreshMs = android.os.SystemClock.uptimeMillis()
+                        if (!dialog.isShowing) return@postDelayed
+                        val count = currentValidApis.size
+                        for (pos in 0 until count) {
+                            val label = formatProviderLabel(currentValidApis[pos])
+                            val visibleIdx = pos - lv.firstVisiblePosition
+                            if (visibleIdx in 0 until lv.childCount) {
+                                lv.getChildAt(visibleIdx)?.findViewById<TextView>(R.id.text1)?.text = label
+                            }
+                        }
+                    }, delayMs)
+                }
+
                 binding.providerSearchInput.doOnTextChanged { text, _, _, _ ->
                     searchQuery = text?.toString()?.trim().orEmpty()
-                    updateList()
+                    updateList(preserveSelection = true)
                 }
                 // pin provider on hold
                 listView?.setOnItemLongClickListener { _, _, i, _ ->
@@ -625,7 +661,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                                 pinnedp.add(thisapi)
                             }
                             DataStoreHelper.pinnedProviders = pinnedp.toTypedArray()
-                            updateList()
+                            updateList(preserveSelection = true)
                         }
                     }
                     true
@@ -638,14 +674,14 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 ) { list ->
                     preSelectedTypes.clear()
                     preSelectedTypes.addAll(list)
-                    updateList()
+                    updateList(preserveSelection = true)
                 }
-                updateList()
+                updateList(preserveSelection = false)
                 com.lagradost.cloudstream3.utils.ProviderHealthHelper.probeViewportProviders(
                     currentValidApis.filter { it.mainUrl.startsWith("http") },
                     limit = 20
                 ) {
-                    updateList()
+                    refreshBadgesInPlace()
                 }
             }
         }
@@ -874,6 +910,8 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             }
 
             homeMasterRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                private val windowLocation = IntArray(2)
+
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     if (isLayout(PHONE)) {
                         // Fab is only relevant to Phone: auto-hide on scroll down to keep movie browsing clean
@@ -895,25 +933,21 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                             // The first view is not visible, so we can assume we have scrolled past it
                             scrollParent.isVisible = false
                         } else {
-                            val rect = IntArray(2)
-                            view.getLocationInWindow(rect)
+                            view.getLocationInWindow(windowLocation)
+                            val targetY = windowLocation[1].toFloat() - 60.toPx
                             scrollParent.isVisible = true
-                            scrollParent.translationY = rect[1].toFloat() - 60.toPx
+                            scrollParent.translationY = targetY
 
                             // Move the TV layout real time clock out of the way too
                             // We check if we have the correct layout and if the clock is enabled
-                            if(isLayout(TV) && currentBinding.homeClock.isVisible) {
+                            if (isLayout(TV) && currentBinding.homeClock.isVisible) {
                                 val clockParent = currentBinding.homeClock
-
-                                val clockRect = IntArray(2)
-                                view.getLocationInWindow(clockRect)
                                 clockParent.isVisible = true
-                                clockParent.translationY = clockRect[1].toFloat() - 60.toPx
+                                clockParent.translationY = targetY
                             }
                         }
                     }
                     super.onScrolled(recyclerView, dx, dy)
-                    updateTvRailFocus()
                 }
             })
 
@@ -1092,16 +1126,10 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
     private fun updateTvRailFocus() {
         if (!isLayout(TV or EMULATOR)) return
-        // home_api_holder is glued to the header row's top by the mirror logic in
-        // the scroll listener above. Only target the provider button while the
-        // holder is actually on screen; once the header scrolls off (y < 0) let
-        // the rail fall back to default focus search so RIGHT enters content rows
-        val holder = binding?.homeApiHolder
-        val target =
-            if (holder != null && holder.isVisible && holder.y >= 0f) R.id.home_change_api
-            else View.NO_ID
+        // Leave nextFocusRightId unset so pressing RIGHT from the nav rail naturally moves
+        // into the adjacent Hero Banner or content row instead of bouncing to the top-right pill.
         val rail = activity?.findViewById<View>(R.id.nav_rail_view) ?: return
-        rail.nextFocusRightId = target
+        rail.nextFocusRightId = View.NO_ID
         for (focusView in arrayOf(
             R.id.navigation_downloads,
             R.id.navigation_home,
@@ -1109,7 +1137,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             R.id.navigation_library,
             R.id.navigation_settings,
         )) {
-            rail.findViewById<View>(focusView)?.nextFocusRightId = target
+            rail.findViewById<View>(focusView)?.nextFocusRightId = View.NO_ID
         }
     }
 

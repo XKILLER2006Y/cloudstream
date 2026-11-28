@@ -192,8 +192,6 @@ open class HomeChildItemAdapter(
         holder.itemView.animate().cancel()
         holder.itemView.scaleX = 1.0f
         holder.itemView.scaleY = 1.0f
-        holder.itemView.translationZ = 0f
-        androidx.core.view.ViewCompat.setElevation(holder.itemView, 4f)
         super.onClearView(holder)
     }
 
@@ -202,8 +200,6 @@ open class HomeChildItemAdapter(
         if (!holder.itemView.hasFocus()) {
             holder.itemView.scaleX = 1.0f
             holder.itemView.scaleY = 1.0f
-            holder.itemView.translationZ = 0f
-            androidx.core.view.ViewCompat.setElevation(holder.itemView, 4f)
         }
         when (val binding = holder.view) {
             is HomeResultGridBinding -> {
@@ -259,27 +255,15 @@ open class HomeChildItemAdapter(
                 )
             }
             if (isLayout(TV)) {
-                if (hasFocus) {
-                    view.animate()
-                        .withLayer()
-                        .scaleX(1.08f)
-                        .scaleY(1.08f)
-                        .translationZ(8f)
-                        .setDuration(150)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator())
-                        .start()
-                    androidx.core.view.ViewCompat.setElevation(view, 16f)
-                } else {
-                    view.animate()
-                        .withLayer()
-                        .scaleX(1.0f)
-                        .scaleY(1.0f)
-                        .translationZ(0f)
-                        .setDuration(150)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator())
-                        .start()
-                    androidx.core.view.ViewCompat.setElevation(view, 4f)
-                }
+                val targetScale = if (hasFocus) 1.06f else 1.0f
+                view.animate()
+                    .cancel()
+                view.animate()
+                    .scaleX(targetScale)
+                    .scaleY(targetScale)
+                    .setDuration(80)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .start()
             }
         }
 

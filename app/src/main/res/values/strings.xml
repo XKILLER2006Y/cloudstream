@@ -542,6 +542,9 @@
     <string name="batch_download">Batch download</string>
     <string name="plugin_singular">plugin</string>
     <string name="plugin">plugins</string>
+    <string name="volume_boost_passthrough_bypass">Volume Boost bypassed for surround passthrough; use TV/soundbar volume</string>
+    <string name="tv_provider_pin_hint">Hold OK on a provider to pin it to the top</string>
+    <string name="all_extensions_downloaded">All extensions downloaded!</string>
     <string name="delete_repository_plugins">This will also delete all repository plugins</string>
     <string name="delete_repository">Delete repository</string>
     <string name="delete_plugin">Delete plugin</string>

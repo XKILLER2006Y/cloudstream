@@ -229,11 +229,16 @@ internal object PlayerDataSourceFactory {
             .build()
     }
 
-    fun getTrackSelector(context: Context, maxVideoHeight: Int?): TrackSelector {
+    fun getTrackSelector(
+        context: Context,
+        maxVideoHeight: Int?,
+        enableTunneling: Boolean = false,
+    ): TrackSelector {
         val trackSelector = DefaultTrackSelector(context)
         trackSelector.parameters = trackSelector.buildUponParameters()
             .setMaxVideoSize(Int.MAX_VALUE, maxVideoHeight ?: Int.MAX_VALUE)
             .setPreferredAudioLanguage(null)
+            .setTunnelingEnabled(enableTunneling)
             .build()
         return trackSelector
     }

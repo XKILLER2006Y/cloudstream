@@ -317,27 +317,14 @@ object SearchResultBuilder {
         itemView.setOnFocusChangeListener { view, b ->
             focus(view, b)
             if (isLayout(TV)) {
-                if (b) {
-                    view.animate()
-                        .withLayer()
-                        .scaleX(1.08f)
-                        .scaleY(1.08f)
-                        .translationZ(8f)
-                        .setDuration(150)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator())
-                        .start()
-                    androidx.core.view.ViewCompat.setElevation(view, 16f)
-                } else {
-                    view.animate()
-                        .withLayer()
-                        .scaleX(1.0f)
-                        .scaleY(1.0f)
-                        .translationZ(0f)
-                        .setDuration(150)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator())
-                        .start()
-                    androidx.core.view.ViewCompat.setElevation(view, 4f)
-                }
+                val targetScale = if (b) 1.06f else 1.0f
+                view.animate().cancel()
+                view.animate()
+                    .scaleX(targetScale)
+                    .scaleY(targetScale)
+                    .setDuration(80)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .start()
             }
         }
 

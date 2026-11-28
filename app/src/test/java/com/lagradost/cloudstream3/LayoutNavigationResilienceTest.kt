@@ -19,6 +19,7 @@ class LayoutNavigationResilienceTest {
         val candidates = listOf(
             File("src/main/res/layout", filename),
             File("app/src/main/res/layout", filename),
+            File("../app/src/main/res/layout", filename),
             File("app/src/main/res/values", filename),
             File("src/main/res/values", filename),
             File("app/src/main/res/values-land", filename),
@@ -137,6 +138,53 @@ class LayoutNavigationResilienceTest {
             assertTrue("prev_btt must link right to next_btt", content.contains("android:nextFocusRight=\"@id/next_btt\""))
             assertTrue("next_btt must link left to prev_btt", content.contains("android:nextFocusLeft=\"@id/prev_btt\""))
         }
+
+        // All 4 setup list layouts must NOT trap listview1 Down navigation straight to next_btt
+        val listSetupFiles = listOf(
+            "fragment_setup_language.xml",
+            "fragment_setup_provider_languages.xml",
+            "fragment_setup_media.xml",
+            "fragment_setup_layout.xml",
+        )
+        for (filename in listSetupFiles) {
+            val file = findLayoutFile(filename)
+            assertTrue("Layout file not found: ${file.path}", file.exists())
+            val content = file.readText()
+            assertFalse(
+                "$filename listview1 must not force nextFocusDown to @id/next_btt (blocks TV D-pad item traversal)",
+                content.contains("android:nextFocusDown=\"@id/next_btt\"")
+            )
+        }
+    }
+
+    @Test
+    fun tv_home_layouts_preserve_hero_dpad_traversal_without_dead_targets() {
+        val homeTvContent = findLayoutFile("fragment_home_tv.xml").readText()
+        assertTrue(
+            "fragment_home_tv.xml home_change_api must move down to home_preview_info_btt",
+            homeTvContent.contains("android:nextFocusDown=\"@id/home_preview_info_btt\"")
+        )
+        assertFalse(
+            "fragment_home_tv.xml top bar must not skip hero banner to home_master_recycler",
+            homeTvContent.contains("android:nextFocusDown=\"@id/home_master_recycler\"")
+        )
+        assertFalse(
+            "fragment_home_tv.xml home_master_recycler must not lock UP to GONE home_bookmarked_child_recyclerview",
+            homeTvContent.contains("android:nextFocusUp=\"@id/home_bookmarked_child_recyclerview\"")
+        )
+
+        val homeHeadTvFile = findLayoutFile("fragment_home_head_tv.xml")
+        assertTrue("Layout file not found: ${homeHeadTvFile.path}", homeHeadTvFile.exists())
+        val activeHeadTvContent = homeHeadTvFile.readText()
+            .replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+        assertFalse(
+            "fragment_home_head_tv.xml hero card must not lock DOWN to GONE home_watch_child_recyclerview",
+            activeHeadTvContent.contains("android:nextFocusDown=\"@id/home_watch_child_recyclerview\"")
+        )
+        assertFalse(
+            "fragment_home_head_tv.xml bookmark chips must not lock UP to GONE home_watch_child_recyclerview",
+            activeHeadTvContent.contains("android:nextFocusUp=\"@id/home_watch_child_recyclerview\"")
+        )
     }
 
     // =========================================================================

@@ -45,7 +45,6 @@
                 android:nextFocusLeft="@id/home_preview_hidden_prev_focus"
                 android:nextFocusRight="@id/home_preview_hidden_next_focus"
                 android:nextFocusUp="@id/home_change_api"
-                android:nextFocusDown="@id/home_watch_child_recyclerview"
 
                 app:cardCornerRadius="@dimen/rounded_image_radius">
 
@@ -340,7 +339,6 @@
             android:clipToPadding="false"
             android:descendantFocusability="afterDescendants"
             android:nextFocusUp="@id/home_preview_info_btt"
-            android:nextFocusDown="@id/home_type_holder"
             android:orientation="horizontal"
             android:paddingStart="8dp"
             android:paddingEnd="5dp"
@@ -386,7 +384,6 @@
 
                     android:descendantFocusability="afterDescendants"
                     android:nextFocusLeft="@id/navigation_home"
-                    android:nextFocusUp="@id/home_watch_child_recyclerview"
                     android:nextFocusDown="@id/home_bookmarked_child_recyclerview"
                     android:orientation="horizontal">
 
@@ -398,7 +395,6 @@
                         android:nextFocusLeft="@id/navigation_home"
                         android:nextFocusRight="@id/home_plan_to_watch_btt"
 
-                        android:nextFocusUp="@id/home_watch_child_recyclerview"
                         android:nextFocusDown="@id/home_bookmarked_child_recyclerview"
                         android:text="@string/type_watching" />
 
@@ -410,7 +406,6 @@
                         android:nextFocusLeft="@id/home_type_watching_btt"
                         android:nextFocusRight="@id/home_type_on_hold_btt"
 
-                        android:nextFocusUp="@id/home_watch_child_recyclerview"
                         android:nextFocusDown="@id/home_bookmarked_child_recyclerview"
                         android:text="@string/type_plan_to_watch" />
 
@@ -422,7 +417,6 @@
                         android:nextFocusLeft="@id/home_plan_to_watch_btt"
                         android:nextFocusRight="@id/home_type_dropped_btt"
 
-                        android:nextFocusUp="@id/home_watch_child_recyclerview"
                         android:nextFocusDown="@id/home_bookmarked_child_recyclerview"
                         android:text="@string/type_on_hold" />
 
@@ -434,7 +428,6 @@
                         android:nextFocusLeft="@id/home_type_on_hold_btt"
                         android:nextFocusRight="@id/home_type_completed_btt"
 
-                        android:nextFocusUp="@id/home_watch_child_recyclerview"
                         android:nextFocusDown="@id/home_bookmarked_child_recyclerview"
                         android:text="@string/type_dropped" />
 
@@ -445,7 +438,6 @@
                         android:layout_height="wrap_content"
                         android:nextFocusLeft="@id/home_type_dropped_btt"
 
-                        android:nextFocusUp="@id/home_watch_child_recyclerview"
                         android:nextFocusDown="@id/home_bookmarked_child_recyclerview"
                         android:text="@string/type_completed" />
                 </com.google.android.material.chip.ChipGroup>

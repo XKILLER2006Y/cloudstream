@@ -430,10 +430,31 @@ object ExtensionsScreen : Screen {
         var languageDialog by remember { mutableStateOf(false) }
         var deleteDialog by remember { mutableStateOf(false) }
         val derivedRepositoryState = state.derivedRepositoryState
-
         val activeRepository = state.pluginFilter.repository
+        var batchDownloadPending by remember(activeRepository) { mutableStateOf(false) }
+
+        val allDownloadedText = stringResource(R.string.all_extensions_downloaded)
+        val batchDownloadStartFormat = stringResource(R.string.batch_download_start_format)
+        val pluginSingularLabel = stringResource(R.string.plugin_singular)
+        val pluginPluralLabel = stringResource(R.string.plugin)
+
+        LaunchedEffect(activeRepository, batchDownloadPending, derivedRepositoryState.notDownloaded) {
+            if (batchDownloadPending && derivedRepositoryState.notDownloaded == 0) {
+                batchDownloadPending = false
+                showToast(activity, allDownloadedText, Toast.LENGTH_SHORT)
+            }
+        }
+
         if (state.searchPlugins && activeRepository != null && derivedRepositoryState.notDownloaded > 0) {
             WhiteIconButton(onClick = {
+                val remaining = derivedRepositoryState.notDownloaded
+                batchDownloadPending = true
+                val label = if (remaining == 1) pluginSingularLabel else pluginPluralLabel
+                showToast(
+                    activity,
+                    batchDownloadStartFormat.format(remaining, label),
+                    Toast.LENGTH_SHORT
+                )
                 onAction(ExtensionsAction.DownloadPluginsInRepository(activeRepository))
             }) {
                 Icon(

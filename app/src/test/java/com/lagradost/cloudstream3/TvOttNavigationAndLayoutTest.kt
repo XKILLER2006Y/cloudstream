@@ -42,24 +42,27 @@ class TvOttNavigationAndLayoutTest {
         assertTrue("fragment_home_tv.xml must exist", file.exists())
         val content = file.readText()
 
-        // Verify dead home_preview_info_btt is completely eliminated
-        assertFalse(
-            "fragment_home_tv.xml must not point nextFocusDown to dead home_preview_info_btt",
-            content.contains("@id/home_preview_info_btt")
-        )
-
-        // Verify top bar buttons link down to home_master_recycler
+        // Verify top bar buttons link down to home_preview_info_btt (hero banner exists inside fragment_home_head_tv.xml)
+        val headTvContent = findResFile("layout", "fragment_home_head_tv.xml").readText()
         assertTrue(
-            "home_change_api must link nextFocusDown to home_master_recycler",
+            "fragment_home_head_tv.xml must declare home_preview_info_btt",
+            headTvContent.contains("android:id=\"@+id/home_preview_info_btt\"")
+        )
+        assertTrue(
+            "home_change_api must link nextFocusDown to home_preview_info_btt",
             content.contains("android:id=\"@+id/home_change_api\"") &&
-                    content.contains("android:nextFocusDown=\"@id/home_master_recycler\"")
+                    content.contains("android:nextFocusDown=\"@id/home_preview_info_btt\"")
         )
 
-        // Verify home_master_recycler links left to navigation_home
+        // Verify home_master_recycler links left to navigation_home and does not hardcode GONE bookmarks row
         assertTrue(
             "home_master_recycler must link nextFocusLeft to navigation_home",
             content.contains("android:id=\"@+id/home_master_recycler\"") &&
                     content.contains("android:nextFocusLeft=\"@id/navigation_home\"")
+        )
+        assertFalse(
+            "home_master_recycler must not hardcode nextFocusUp to GONE home_bookmarked_child_recyclerview",
+            content.contains("android:nextFocusUp=\"@id/home_bookmarked_child_recyclerview\"")
         )
     }
 

@@ -313,8 +313,8 @@ class CS3IPlayer : IPlayer {
             playbackPosition = it
         }
 
-        // we want autoplay because of TV and UX
-        isPlaying = autoPlay ?: isPlaying
+        // Default to autoplay for new titles; loadExo still honors the startPaused setting.
+        isPlaying = autoPlay ?: if (sameEpisode) isPlaying else true
 
         // release the current exoplayer and cache
         releasePlayer()
@@ -646,7 +646,7 @@ class CS3IPlayer : IPlayer {
         exoPlayer?.let { exo ->
             playbackPosition = exo.currentPosition
             currentWindow = exo.currentMediaItemIndex
-            isPlaying = exo.isPlaying
+            isPlaying = exo.playWhenReady
         }
     }
 
@@ -743,6 +743,25 @@ class CS3IPlayer : IPlayer {
     override fun setPlaybackSpeed(speed: Float) {
         exoPlayer?.setPlaybackSpeed(speed)
         playBackSpeed = speed
+        if (isLayout(TV)) {
+            setTunnelingEnabled(canUseTvTunneling(speed = speed))
+        }
+    }
+
+    internal fun canUseTvTunneling(
+        speed: Float = playBackSpeed,
+        compressorActive: Boolean = compressor != null,
+        volumeBoost: Float = getKey<Float>(PlayerGestureHelper.PLAYER_VOLUME_BOOST_KEY) ?: 1.0f,
+    ): Boolean = isLayout(TV) && !compressorActive && speed == 1.0f && volumeBoost <= 1.0f
+
+    fun setTunnelingEnabled(enabled: Boolean) {
+        val selector = exoPlayer?.trackSelector as? DefaultTrackSelector ?: return
+        val currentlyEnabled = selector.parameters.tunnelingEnabled
+        if (currentlyEnabled != enabled) {
+            selector.parameters = selector.buildUponParameters()
+                .setTunnelingEnabled(enabled)
+                .build()
+        }
     }
 
     companion object {
@@ -1004,6 +1023,7 @@ class CS3IPlayer : IPlayer {
         val assRenderType = LibAssHelper.resolveRenderType(
             enabled = LibAssHelper.isEnabled(context),
             memoryTier = memBudget.tier,
+            isTvLayout = isLayout(TV),
         )
         var assHandler = if (assRenderType != null) {
             try {
@@ -1023,9 +1043,20 @@ class CS3IPlayer : IPlayer {
             }
         }
 
+        val settingsManagerForBuild = PreferenceManager.getDefaultSharedPreferences(context)
+        val isCompressorEnabledForBuild = settingsManagerForBuild.getBoolean(
+            context.getString(R.string.compressor_enabled_key),
+            false
+        )
+        val enableTvTunneling = canUseTvTunneling(
+            speed = playBackSpeed,
+            compressorActive = isCompressorEnabledForBuild,
+        )
+
         val exoPlayerBuilder =
             ExoPlayer.Builder(context)
                 .setBandwidthMeter(bandwidthMeter)
+                .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
                 .setMediaSourceFactory(
                     DefaultMediaSourceFactory(context).setLiveTargetOffsetMs(
                         PREFERRED_LIVE_OFFSET
@@ -1088,6 +1119,9 @@ class CS3IPlayer : IPlayer {
                                         .build()
                                 }.apply {
                                     setEnableDecoderFallback(true)
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                                        forceEnableMediaCodecAsynchronousQueueing()
+                                    }
                                 }
                             } else {
                                 object : DefaultRenderersFactory(context) {
@@ -1104,6 +1138,9 @@ class CS3IPlayer : IPlayer {
                                         .build()
                                 }.apply {
                                     setEnableDecoderFallback(true)
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                                        forceEnableMediaCodecAsynchronousQueueing()
+                                    }
                                 }
                             }
                         }
@@ -1223,7 +1260,8 @@ class CS3IPlayer : IPlayer {
                 .setTrackSelector(
                     trackSelector ?: PlayerDataSourceFactory.getTrackSelector(
                         context,
-                        maxVideoHeight
+                        maxVideoHeight,
+                        enableTunneling = enableTvTunneling,
                     )
                 )
                 // Allows any seeking to be +- 0.3s to allow for faster seeking
@@ -1258,8 +1296,16 @@ class CS3IPlayer : IPlayer {
                             else -> 45000
                         }
 
-                        val startBuffer = if (isAdaptive) 300 else 500
-                        val rebufferMs = if (isLowRam) 1200 else 1500
+                        val startBuffer = when {
+                            isAdaptive -> 300
+                            isLayout(TV) -> 1500
+                            else -> 600
+                        }
+                        val rebufferMs = when {
+                            isLowRam -> 1500
+                            isLayout(TV) -> 2500
+                            else -> 1500
+                        }
 
                         DefaultLoadControl.Builder()
                             .setTargetBufferBytes(targetBytes)
@@ -1318,12 +1364,15 @@ class CS3IPlayer : IPlayer {
                             val isLiveManifest = path.endsWith(".m3u8") || path.endsWith(".mpd") ||
                                 path.endsWith(".ism") || path.endsWith(".isml")
                             // Large tail-file HTTP range seeks (e.g. MKV EOF SeekHead/Cues or late scrubbing)
-                            // bypass SimpleCache so single-cache-eviction/lock stalls never break remote seeks.
+                            // and oversized TV streams bypass SimpleCache so flash I/O or lock stalls never break playback.
                             val isRemoteSeekJump = simpleCacheSize > 0L && dataSpec.position >= simpleCacheSize
+                            val isOversizedTvStream = isLayout(TV) && simpleCacheSize > 0L &&
+                                (dataSpec.length == androidx.media3.common.C.LENGTH_UNSET.toLong() || dataSpec.length > simpleCacheSize)
                             val bypassCache =
                                 dataSpec.httpMethod != androidx.media3.datasource.DataSpec.HTTP_METHOD_GET ||
                                     isLiveManifest ||
-                                    isRemoteSeekJump
+                                    isRemoteSeekJump ||
+                                    isOversizedTvStream
                             val ds = if (bypassCache) {
                                 directDs ?: onlineSource.createDataSource().also { created ->
                                     listeners.forEach { created.addTransferListener(it) }
@@ -1561,7 +1610,7 @@ class CS3IPlayer : IPlayer {
 
             exoPlayer?.let { exo ->
                 event(StatusEvent(CSPlayerLoading.IsBuffering, CSPlayerLoading.IsBuffering))
-                isPlaying = exo.isPlaying
+                isPlaying = exo.playWhenReady
             }
 
             // we want to avoid an empty exoplayer from sending events
@@ -1630,7 +1679,7 @@ class CS3IPlayer : IPlayer {
                                     }
                             )
                         )
-                        isPlaying = exo.isPlaying
+                        isPlaying = exo.playWhenReady
                     }
 
                     when (playbackState) {

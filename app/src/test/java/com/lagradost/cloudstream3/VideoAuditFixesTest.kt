@@ -1,12 +1,15 @@
 package com.lagradost.cloudstream3
 
 import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.UpdatedMatroskaExtractor
 import com.lagradost.cloudstream3.network.GhostScanner
 import com.lagradost.cloudstream3.ui.player.LibAssHelper
+import com.lagradost.cloudstream3.ui.player.PlayerGestureHelper
 import com.lagradost.cloudstream3.ui.player.PlayerGeneratorViewModel
+import com.lagradost.cloudstream3.utils.DeviceMemoryProfile
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.ProviderHealthHelper
 import com.lagradost.cloudstream3.utils.Qualities
@@ -467,5 +470,54 @@ class VideoAuditFixesTest {
         val libsToml = resolveProjectFile("gradle/libs.versions.toml").readText()
         assertFalse("libs.versions.toml must not pin coil strictly to 3.3.0", libsToml.contains("strictly = \"3.3.0\""))
         assertTrue("libs.versions.toml must target coil 3.6.3 for Compose/Skiko 0.150.x alignment", libsToml.contains("coil = \"3.6.3\""))
+    }
+
+    @Test
+    fun tvVideoFixes_libAssCues_surroundPassthroughGuard_andSmoothFocus() {
+        // LibAss uses lightweight CUES on TV so HDR SurfaceView & tunneled playback stay on HWC overlay
+        assertEquals(
+            AssRenderType.CUES,
+            LibAssHelper.resolveRenderType(
+                enabled = true,
+                memoryTier = DeviceMemoryProfile.MemoryTier.STANDARD,
+                sdkInt = 33,
+                isTvLayout = true,
+            ),
+        )
+        assertEquals(
+            AssRenderType.OVERLAY_OPEN_GL,
+            LibAssHelper.resolveRenderType(
+                enabled = true,
+                memoryTier = DeviceMemoryProfile.MemoryTier.STANDARD,
+                sdkInt = 33,
+                isTvLayout = false,
+            ),
+        )
+
+        // Volume Boost must bypass compressed multichannel surround passthrough on TV
+        assertTrue(PlayerGestureHelper.isCompressedSurroundPassthrough(MimeTypes.AUDIO_E_AC3_JOC, 6))
+        assertTrue(PlayerGestureHelper.isCompressedSurroundPassthrough(MimeTypes.AUDIO_E_AC3, 6))
+        assertTrue(PlayerGestureHelper.isCompressedSurroundPassthrough(MimeTypes.AUDIO_DTS_HD, 8))
+        assertFalse(PlayerGestureHelper.isCompressedSurroundPassthrough(MimeTypes.AUDIO_AAC, 2))
+        assertFalse(PlayerGestureHelper.isCompressedSurroundPassthrough(MimeTypes.AUDIO_E_AC3, 2))
+
+        // Player uses async MediaCodec queueing, tunneling on TV, seamless AFR, and playWhenReady state
+        val playerSrc = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/ui/player/CS3IPlayer.kt")
+            .readText()
+            .replace("\r\n", "\n")
+        assertTrue("CS3IPlayer must enable async MediaCodec queueing", playerSrc.contains("forceEnableMediaCodecAsynchronousQueueing()"))
+        assertTrue("CS3IPlayer must configure TV tunneling", playerSrc.contains("setTunnelingEnabled("))
+        assertTrue("CS3IPlayer must set seamless frame rate strategy", playerSrc.contains("VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS"))
+        assertTrue("CS3IPlayer must persist playWhenReady rather than isPlaying during buffering", playerSrc.contains("isPlaying = exo.playWhenReady"))
+
+        // TV Home scrolling performance & focus fixes
+        val childAdapterSrc = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/ui/home/HomeChildItemAdapter.kt").readText()
+        val resultBuilderSrc = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/ui/search/SearchResultBuilder.kt").readText()
+        assertFalse("HomeChildItemAdapter must not allocate hardware layers per D-pad step", childAdapterSrc.contains(".withLayer()"))
+        assertFalse("SearchResultBuilder must not allocate hardware layers per D-pad step", resultBuilderSrc.contains(".withLayer()"))
+
+        val homeFragmentSrc = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/ui/home/HomeFragment.kt").readText()
+        assertFalse("HomeFragment updateTvRailFocus must not trap rail RIGHT to home_change_api", homeFragmentSrc.contains("val target =\n            if (holder != null"))
+        assertTrue("HomeFragment provider probe must refresh badges in place without snapping cursor", homeFragmentSrc.contains("refreshBadgesInPlace()"))
     }
 }

@@ -107,7 +107,7 @@ open class ParentItemAdapter(
         val info = item.list
         binding.apply {
             val upId = if (isLayout(TV)) {
-                if (position == 0) R.id.home_bookmarked_child_recyclerview else null
+                null
             } else {
                 homeChildRecyclerview.nextFocusUpId.takeIf { it != View.NO_ID && it != R.id.home_child_more_info }
             }

@@ -39,8 +39,8 @@ class PlatformOptimizationTest {
             isMetered = false,
         )
         assertEquals(DeviceMemoryProfile.MemoryTier.CONSTRAINED_RAM, budget.tier)
-        assertEquals(36 * 1024 * 1024, budget.playerBufferBytes)
-        assertEquals(35_000, budget.playerMaxBufferMs)
+        assertEquals(48 * 1024 * 1024, budget.playerBufferBytes)
+        assertEquals(45_000, budget.playerMaxBufferMs)
         assertEquals(0.15, budget.coilMemoryPercent, 0.001)
         assertEquals(6, budget.searchConcurrency)
     }

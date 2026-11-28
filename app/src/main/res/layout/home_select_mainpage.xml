@@ -19,7 +19,20 @@
         android:paddingStart="24dp"
         android:paddingEnd="24dp"
         android:paddingTop="20dp"
-        android:paddingBottom="10dp" />
+        android:paddingBottom="4dp" />
+
+    <TextView
+        android:id="@+id/provider_tv_pin_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="10dp"
+        android:text="@string/tv_provider_pin_hint"
+        android:textColor="#99FFFFFF"
+        android:textSize="12sp"
+        android:visibility="gone"
+        tools:visibility="visible" />
 
     <EditText
         android:id="@+id/provider_search_input"
@@ -35,6 +48,7 @@
         android:importantForAutofill="no"
         android:inputType="text"
         android:maxLines="1"
+        android:nextFocusDown="@id/listview1"
         android:paddingHorizontal="14dp"
         android:singleLine="true"
         android:textColor="@color/white"
@@ -64,6 +78,8 @@
     <LinearLayout
         android:orientation="vertical"
         android:layout_gravity="bottom"
+        android:paddingHorizontal="8dp"
+        android:paddingBottom="8dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
         <include layout="@layout/tvtypes_chips_scroll" android:id="@+id/tvtypes_chips_scroll" />

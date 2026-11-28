@@ -27,6 +27,7 @@ import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -66,6 +67,22 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
 
     companion object {
         const val PLAYER_VOLUME_BOOST_KEY = "player_volume_boost_factor"
+
+        /**
+         * Returns true when the active audio stream is compressed multichannel surround
+         * (e.g. 5.1 E-AC3 Atmos / DTS / TrueHD), where attaching LoudnessEnhancer breaks
+         * HDMI passthrough / clock sync on Android TV hardware.
+         */
+        internal fun isCompressedSurroundPassthrough(mimeType: String?, channelCount: Int): Boolean {
+            if (channelCount <= 2 || mimeType.isNullOrBlank()) return false
+            return mimeType.equals(MimeTypes.AUDIO_E_AC3, ignoreCase = true) ||
+                mimeType.equals(MimeTypes.AUDIO_E_AC3_JOC, ignoreCase = true) ||
+                mimeType.equals(MimeTypes.AUDIO_AC3, ignoreCase = true) ||
+                mimeType.equals(MimeTypes.AUDIO_DTS, ignoreCase = true) ||
+                mimeType.equals(MimeTypes.AUDIO_DTS_HD, ignoreCase = true) ||
+                mimeType.equals(MimeTypes.AUDIO_DTS_X, ignoreCase = true) ||
+                mimeType.equals(MimeTypes.AUDIO_TRUEHD, ignoreCase = true)
+        }
 
         /** Swipe-seek constants */
         const val MINIMUM_SEEK_TIME = 7000L
@@ -395,14 +412,36 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
         return true
     }
 
+    private fun isActiveAudioSurroundPassthrough(): Boolean {
+        val exo = playerView.exoPlayerView?.player as? ExoPlayer ?: return false
+        val format = exo.audioFormat ?: return false
+        return isCompressedSurroundPassthrough(format.sampleMimeType, format.channelCount)
+    }
+
     /**
      * Explicitly sets volume boost multiplier (1.0f = normal, up to 2.0f = +10dB / +1000mB).
      * Works on Android TV and mobile without needing gesture drag.
      */
     fun setVolumeBoost(boostFactor: Float) {
         val clamped = boostFactor.coerceIn(1.0f, 2.0f)
+        val cs3 = playerView.player as? CS3IPlayer
+        if (clamped > 1.0f && isLayout(TV) && isActiveAudioSurroundPassthrough()) {
+            loudnessEnhancer?.release()
+            loudnessEnhancer = null
+            loudnessSessionId = AudioManager.ERROR
+            currentRequestedVolume = 1.0f
+            CloudStreamApp.setKey(PLAYER_VOLUME_BOOST_KEY, 1.0f)
+            cs3?.setTunnelingEnabled(cs3.canUseTvTunneling(volumeBoost = 1.0f))
+            showToast(R.string.volume_boost_passthrough_bypass, android.widget.Toast.LENGTH_SHORT)
+            return
+        }
+
         currentRequestedVolume = clamped
+        CloudStreamApp.setKey(PLAYER_VOLUME_BOOST_KEY, clamped)
         if (clamped > 1.0f) {
+            if (isLayout(TV)) {
+                cs3?.setTunnelingEnabled(false)
+            }
             val boost = ((clamped - 1.0f) * 1000).toInt()
             val sessionId = (playerView.exoPlayerView?.player as? ExoPlayer)?.audioSessionId
             val existing = loudnessEnhancer
@@ -433,8 +472,10 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
             loudnessEnhancer?.release()
             loudnessEnhancer = null
             loudnessSessionId = AudioManager.ERROR
+            if (isLayout(TV)) {
+                cs3?.setTunnelingEnabled(cs3.canUseTvTunneling(volumeBoost = 1.0f))
+            }
         }
-        CloudStreamApp.setKey(PLAYER_VOLUME_BOOST_KEY, clamped)
     }
 
     fun getVolumeBoost(): Float {
@@ -444,6 +485,15 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
     fun restoreSavedVolumeBoost() {
         val saved = CloudStreamApp.getKey<Float>(PLAYER_VOLUME_BOOST_KEY) ?: 1.0f
         if (saved > 1.0f) {
+            if (isLayout(TV) && isActiveAudioSurroundPassthrough()) {
+                loudnessEnhancer?.release()
+                loudnessEnhancer = null
+                loudnessSessionId = AudioManager.ERROR
+                currentRequestedVolume = 1.0f
+                val cs3 = playerView.player as? CS3IPlayer
+                cs3?.setTunnelingEnabled(cs3.canUseTvTunneling(volumeBoost = 1.0f))
+                return
+            }
             setVolumeBoost(saved)
         }
     }
@@ -455,7 +505,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
 
         val cur = currentRequestedVolume
         val locked = isVolumeLocked
-        val next = (cur + delta).coerceIn(0.0f, if (locked) 1.0f else 2.0f)
+        var next = (cur + delta).coerceIn(0.0f, if (locked) 1.0f else 2.0f)
         val nextStep = (next * maxStep.toFloat()).roundToInt().coerceIn(0, maxStep)
 
         // Show toast
@@ -479,7 +529,15 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
 
         var hasBoostError = false
         // Apply loudness enhancer for volumes > 100%, removes it if less.
+        if (next > 1.0f && isLayout(TV) && isActiveAudioSurroundPassthrough()) {
+            loudnessEnhancer?.release(); loudnessEnhancer = null
+            loudnessSessionId = AudioManager.ERROR
+            next = 1.0f
+            showToast(R.string.volume_boost_passthrough_bypass, android.widget.Toast.LENGTH_SHORT)
+        }
+        val cs3 = playerView.player as? CS3IPlayer
         if (next > 1.0f) {
+            if (isLayout(TV)) cs3?.setTunnelingEnabled(false)
             val boost = ((next - 1.0f) * 1000).toInt()
             val existing = loudnessEnhancer
             if (existing != null) {
@@ -499,11 +557,14 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                         loudnessEnhancer = LoudnessEnhancer(sessionId).apply {
                             setTargetGain(boost); enabled = true
                         }
+                        loudnessSessionId = sessionId
                     } catch (t: Throwable) { logError(t); hasBoostError = true }
                 }
             }
         } else {
             loudnessEnhancer?.release(); loudnessEnhancer = null
+            loudnessSessionId = AudioManager.ERROR
+            if (isLayout(TV)) cs3?.setTunnelingEnabled(cs3.canUseTvTunneling(volumeBoost = 1.0f))
         }
 
         currentRequestedVolume = next
