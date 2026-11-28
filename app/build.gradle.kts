@@ -219,7 +219,7 @@ android {
             if (signingConfigs.names.contains("prerelease")) {
                 signingConfig = signingConfigs.getByName("prerelease")
             } else {
-                logger.warn("No prerelease signing config!")
+                logger.info("No prerelease signing config!")
             }
             versionNameSuffix = "-PRE"
             versionCode = providers.environmentVariable("VERSION_CODE")
@@ -237,7 +237,7 @@ android {
 
     java {
         // Use Java 17 toolchain even if a higher JDK runs the build.
-        // We still use Java 8 for now which higher JDKs have deprecated.
+        // Targets JVM 11 bytecode (libs.versions.jvmTarget).
         toolchain {
             languageVersion.set(JavaLanguageVersion.of(libs.versions.jdkToolchain.get()))
         }
@@ -253,6 +253,16 @@ android {
     }
 
     packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/*.version",
+                "META-INF/LICENSE*",
+                "META-INF/**/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+            )
+        }
         jniLibs {
             // Enables legacy JNI packaging to reduce APK size (similar to builds before minSdk 23).
             // Note: This may increase app startup time slightly.

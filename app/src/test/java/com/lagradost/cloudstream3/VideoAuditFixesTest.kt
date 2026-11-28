@@ -461,4 +461,11 @@ class VideoAuditFixesTest {
         assertFalse("search_history_footer must not trap first touch tap with focusableInTouchMode", historyFooter.contains("focusableInTouchMode=\"true\""))
         assertFalse("SearchHistoryAdaptor must not set isFocusableInTouchMode = true", historyAdaptor.contains("isFocusableInTouchMode = true"))
     }
+
+    @Test
+    fun versionCatalog_upgradesCoil_forJvmSkikoCompatibility() {
+        val libsToml = resolveProjectFile("gradle/libs.versions.toml").readText()
+        assertFalse("libs.versions.toml must not pin coil strictly to 3.3.0", libsToml.contains("strictly = \"3.3.0\""))
+        assertTrue("libs.versions.toml must target coil 3.6.3 for Compose/Skiko 0.150.x alignment", libsToml.contains("coil = \"3.6.3\""))
+    }
 }
