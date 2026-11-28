@@ -407,8 +407,8 @@ class VideoAuditFixesTest {
     @Test
     fun glassDialogs_useHighOpacityCore_toPreventBackgroundTextBleed() {
         assertTrue(
-            "Compose LiquidGlassDialogBackground alpha must be >= 0.95f to prevent text bleed",
-            LiquidGlassDialogBackground.alpha >= 0.95f,
+            "Compose LiquidGlassDialogBackground must be 100% opaque to prevent text bleed",
+            LiquidGlassDialogBackground.alpha >= 0.999f,
         )
         val xmlBg = resolveProjectFile("app/src/main/res/drawable/liquid_glass_dialog_bg.xml").readText()
         assertFalse("XML liquid_glass_dialog_bg must not use #BF (75%) bleed-through alpha", xmlBg.contains("#BF141A28"))

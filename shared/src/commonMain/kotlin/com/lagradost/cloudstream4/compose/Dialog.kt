@@ -47,7 +47,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
 
 val LiquidGlassDialogShape: Shape = RoundedCornerShape(26.dp)
-val LiquidGlassDialogBackground: Color = Color(0xFA101726)
+val LiquidGlassDialogBackground: Color = Color(0xFF101726)
 val LiquidGlassBorderBrush: Brush = Brush.verticalGradient(
     listOf(
         Color(0x99FFFFFF), // Top specular reflection
@@ -64,7 +64,7 @@ fun getLiquidGlassDialogBackground(): Color {
         return MaterialTheme.colorScheme.surfaceContainer
     }
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    return if (isLight) Color(0xFAF7F9FC) else LiquidGlassDialogBackground
+    return if (isLight) Color(0xFFF7F9FC) else LiquidGlassDialogBackground
 }
 
 @Composable
