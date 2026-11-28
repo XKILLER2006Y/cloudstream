@@ -53,6 +53,7 @@ class FcastManager {
     }
 
     private var discoveryListener: DefaultDiscoveryListener? = null
+    private val serviceInfoCallbacks = mutableMapOf<String, Any>()
 
     fun stop() {
         try {
@@ -62,6 +63,19 @@ class FcastManager {
             discoveryListener?.let { nsdManager?.stopServiceDiscovery(it) }
         } catch (_: Exception) {}
         discoveryListener = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= 7
+        ) {
+            val callbacksToUnregister = synchronized(serviceInfoCallbacks) {
+                serviceInfoCallbacks.values.toList().also { serviceInfoCallbacks.clear() }
+            }
+            callbacksToUnregister.forEach { cb ->
+                try {
+                    @Suppress("NewApi")
+                    nsdManager?.unregisterServiceInfoCallback(cb as NsdManager.ServiceInfoCallback)
+                } catch (_: Exception) {}
+            }
+        }
         synchronized(resolveQueue) {
             resolveQueue.clear()
             isResolving = false
@@ -138,35 +152,62 @@ class FcastManager {
                         Build.VERSION_CODES.TIRAMISU
                     ) >= 7
                 ) {
+                    val key = serviceInfo.serviceName ?: ""
+                    val oldCb = synchronized(serviceInfoCallbacks) {
+                        serviceInfoCallbacks.remove(key)
+                    }
+                    if (oldCb != null) {
+                        try {
+                            nsdManager?.unregisterServiceInfoCallback(oldCb as NsdManager.ServiceInfoCallback)
+                        } catch (_: Exception) {}
+                    }
+                    val callback = object : NsdManager.ServiceInfoCallback {
+                        override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+                            Log.e(tag, "Service registration failed: $errorCode")
+                            synchronized(serviceInfoCallbacks) {
+                                serviceInfoCallbacks.remove(key, this)
+                            }
+                        }
+
+                        override fun onServiceUpdated(serviceInfo: NsdServiceInfo) {
+                            Log.d(
+                                tag,
+                                "Service updated: ${serviceInfo.serviceName}," +
+                                        "Net: ${serviceInfo.hostAddresses.firstOrNull()?.hostAddress}"
+                            )
+                            synchronized(_currentDevices) {
+                                _currentDevices.removeIf { it.rawName == serviceInfo.serviceName }
+                                _currentDevices.add(PublicDeviceInfo(serviceInfo))
+                            }
+                        }
+
+                        override fun onServiceLost() {
+                            Log.d(tag, "Service lost: ${serviceInfo.serviceName},")
+                            synchronized(_currentDevices) {
+                                _currentDevices.removeIf { it.rawName == serviceInfo.serviceName }
+                            }
+                            synchronized(serviceInfoCallbacks) {
+                                serviceInfoCallbacks.remove(key, this)
+                            }
+                            try {
+                                nsdManager?.unregisterServiceInfoCallback(this)
+                            } catch (_: Exception) {}
+                        }
+
+                        override fun onServiceInfoCallbackUnregistered() {
+                            synchronized(serviceInfoCallbacks) {
+                                serviceInfoCallbacks.remove(key, this)
+                            }
+                        }
+                    }
+                    synchronized(serviceInfoCallbacks) {
+                        serviceInfoCallbacks[key] = callback
+                    }
                     nsdManager?.registerServiceInfoCallback(
                         serviceInfo,
                         Runnable::run,
-                        object : NsdManager.ServiceInfoCallback {
-                            override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
-                                Log.e(tag, "Service registration failed: $errorCode")
-                            }
-
-                            override fun onServiceUpdated(serviceInfo: NsdServiceInfo) {
-                                Log.d(
-                                    tag,
-                                    "Service updated: ${serviceInfo.serviceName}," +
-                                            "Net: ${serviceInfo.hostAddresses.firstOrNull()?.hostAddress}"
-                                )
-                                synchronized(_currentDevices) {
-                                    _currentDevices.removeIf { it.rawName == serviceInfo.serviceName }
-                                    _currentDevices.add(PublicDeviceInfo(serviceInfo))
-                                }
-                            }
-
-                            override fun onServiceLost() {
-                                Log.d(tag, "Service lost: ${serviceInfo.serviceName},")
-                                synchronized(_currentDevices) {
-                                    _currentDevices.removeIf { it.rawName == serviceInfo.serviceName }
-                                }
-                            }
-
-                            override fun onServiceInfoCallbackUnregistered() {}
-                        })
+                        callback
+                    )
                 } else {
                     synchronized(resolveQueue) {
                         resolveQueue.add(serviceInfo)

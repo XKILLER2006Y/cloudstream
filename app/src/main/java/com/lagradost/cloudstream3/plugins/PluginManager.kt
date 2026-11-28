@@ -610,6 +610,7 @@ object PluginManager {
         currentlyLoading = fileName
         Log.i(TAG, "Loading plugin: $data")
 
+        var registeredPlugin = false
         return try {
             // On Android 14+ (API 34), dynamic code loading requires the file to be in
             // app-private internal storage and marked read-only to avoid SecurityException.
@@ -689,6 +690,7 @@ object PluginManager {
                     return true
                 }
                 plugins[filePath] = pluginInstance
+                registeredPlugin = true
             }
 
             pluginInstance.filename = file.absolutePath
@@ -699,7 +701,7 @@ object PluginManager {
                     val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
                     val addAssetPath =
                         AssetManager::class.java.getMethod("addAssetPath", String::class.java)
-                    addAssetPath.invoke(assets, file.absolutePath)
+                    addAssetPath.invoke(assets, secureFile.absolutePath)
 
                     @Suppress("DEPRECATION")
                     (pluginInstance as? Plugin)?.resources = Resources(
@@ -727,9 +729,11 @@ object PluginManager {
             currentlyLoading = null
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
+            if (registeredPlugin) safe { unloadPlugin(filePath) }
             currentlyLoading = null
             throw e
         } catch (e: Throwable) {
+            if (registeredPlugin) safe { unloadPlugin(filePath) }
             Log.e(TAG, "Failed to load $file: ${Log.getStackTraceString(e)}")
             showToast(
                 // context.getActivity(), // we are not always on the main thread
@@ -755,8 +759,11 @@ object PluginManager {
             Log.e(TAG, "Failed to run beforeUnload $absolutePath: ${Log.getStackTraceString(e)}")
         }
 
-        // remove all registered apis
-        APIHolder.apis.filter { api -> api.sourcePlugin == plugin.filename }.forEach {
+        // remove all registered apis under lock to avoid ConcurrentModificationException
+        val pluginApis = APIHolder.apis.withLock {
+            APIHolder.apis.filter { api -> api.sourcePlugin == plugin.filename }.toList()
+        }
+        pluginApis.forEach {
             removePluginMapping(it)
         }
 
@@ -929,6 +936,7 @@ object PluginManager {
         val list =
             (getPluginsLocal() + getPluginsOnline()).filter { it.filePath == file.absolutePath }
 
+        var registeredPlugin = false
         return try {
             if (File(file.absolutePath).delete()) {
                 unloadPlugin(file.absolutePath)

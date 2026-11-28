@@ -296,12 +296,14 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
         loudnessSessionId = AudioManager.ERROR
         doubleTapToken++
         progressBarLeftHideRunnable?.let { r ->
-            playerView.findViewById<View?>(R.id.player_progressbar_left_holder)?.removeCallbacks(r)
+            playerView.playerProgressbarLeftHolder?.removeCallbacks(r)
         }
+        playerView.playerProgressbarLeftHolder?.animate()?.cancel()
         progressBarLeftHideRunnable = null
         progressBarRightHideRunnable?.let { r ->
-            playerView.findViewById<View?>(R.id.player_progressbar_right_holder)?.removeCallbacks(r)
+            playerView.playerProgressbarRightHolder?.removeCallbacks(r)
         }
+        playerView.playerProgressbarRightHolder?.animate()?.cancel()
         progressBarRightHideRunnable = null
         holdHandler.removeCallbacksAndMessages(null)
         clearZoomState()
@@ -368,10 +370,12 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                 currentRequestedVolume = if (max > 0) cur.toFloat() / max.toFloat() else 1.0f
                 loudnessEnhancer?.release()
                 loudnessEnhancer = null
+                loudnessSessionId = AudioManager.ERROR
             } else if (isTv && currentRequestedVolume <= 1.0f) {
                 currentRequestedVolume = if (max > 0) cur.toFloat() / max.toFloat() else 1.0f
                 loudnessEnhancer?.release()
                 loudnessEnhancer = null
+                loudnessSessionId = AudioManager.ERROR
             }
         }
     }
@@ -506,7 +510,9 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
 
         val cur = currentRequestedVolume
         val locked = isVolumeLocked
+        if (!delta.isFinite()) return
         var next = (cur + delta).coerceIn(0.0f, if (locked) 1.0f else 2.0f)
+        if (!next.isFinite()) return
         val nextStep = (next * maxStep.toFloat()).roundToInt().coerceIn(0, maxStep)
 
         // Show toast
@@ -540,8 +546,9 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
         if (next > 1.0f) {
             if (isLayout(TV)) cs3?.setTunnelingEnabled(false)
             val boost = ((next - 1.0f) * 1000).toInt()
+            val sessionId = (playerView.exoPlayerView?.player as? ExoPlayer)?.audioSessionId
             val existing = loudnessEnhancer
-            if (existing != null) {
+            if (existing != null && sessionId != null && sessionId > 0 && sessionId == loudnessSessionId) {
                 try {
                     existing.setTargetGain(boost)
                     existing.enabled = true
@@ -550,9 +557,14 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                     hasBoostError = true
                     runCatching { existing.release() }
                     loudnessEnhancer = null
+                    loudnessSessionId = AudioManager.ERROR
                 }
             } else {
-                val sessionId = (playerView.exoPlayerView?.player as? ExoPlayer)?.audioSessionId
+                if (existing != null) {
+                    runCatching { existing.release() }
+                    loudnessEnhancer = null
+                    loudnessSessionId = AudioManager.ERROR
+                }
                 if (sessionId != null && sessionId > 0 && sessionId != AudioManager.ERROR) {
                     try {
                         loudnessEnhancer = LoudnessEnhancer(sessionId).apply {
@@ -677,6 +689,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
     }
 
     fun handleBrightnessAdjustment(verticalAddition: Float) {
+        if (!verticalAddition.isFinite()) return
         val lastBrightness = currentRequestedBrightness
         val raw = currentRequestedBrightness + verticalAddition
         val next = raw.coerceIn(0.0f, if (extraBrightnessEnabled && !isBrightnessLocked) 2.0f else 1.0f)
@@ -1232,7 +1245,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
 
     private fun calculateNewTime(startTime: Long?, touchStart: Vector2?, touchEnd: Vector2?): Long? {
         if (touchStart == null || touchEnd == null || startTime == null) return null
-        val diffX = (touchEnd.x - touchStart.x) / screenWidthWithOrientation.toFloat()
+        val diffX = (touchEnd.x - touchStart.x) / screenWidthWithOrientation.coerceAtLeast(1).toFloat()
         val duration = playerView.player.getDuration() ?: return null
         val maxSeek = min(duration, 180_000L)
         val delta = (maxSeek * diffX * HORIZONTAL_MULTIPLIER).toLong()
@@ -1332,7 +1345,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                 if (currentTouchAction == null && startTouch != null) {
                     val diffFromStart = startTouch - currentTouch
                     if (swipeVerticalEnabled) {
-                        if (abs(diffFromStart.y * 100 / screenHeightWithOrientation) > MINIMUM_VERTICAL_SWIPE) {
+                        if (abs(diffFromStart.y * 100 / screenHeightWithOrientation.coerceAtLeast(1)) > MINIMUM_VERTICAL_SWIPE) {
                             holdHandler.removeCallbacks(holdRunnable)
                             uiShowingBeforeGesture = playerView.callbacks?.isUIShowing() ?: false
                             playerView.callbacks?.onHidePlayerUI()
@@ -1352,6 +1365,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
 
                 val lastTouch = currentTouchLast
                 if (lastTouch != null) {
+                    if (view.height <= 0) return true
                     val diffFromLast = lastTouch - currentTouch
                     val verticalAddition = diffFromLast.y * VERTICAL_MULTIPLIER / view.height.toFloat()
                     when (currentTouchAction) {

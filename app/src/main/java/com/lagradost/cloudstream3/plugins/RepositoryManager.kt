@@ -188,7 +188,7 @@ object RepositoryManager {
      */
     private fun resolveCuttlyFallback(shortCode: String): String? {
         return try {
-            val bootstrapClient = OkHttpClient.Builder().build()
+            val bootstrapClient = com.lagradost.cloudstream3.network.UpstreamDnsFactory.bootstrapClient
 
             val cloudflareDns = DnsOverHttps.Builder()
                 .client(bootstrapClient)
@@ -274,14 +274,14 @@ object RepositoryManager {
             safeAsync {
                 if (cleanUrl.startsWith("!")) {
                     val response = app.get("https://py.md/${cleanUrl.removePrefix("!")}", allowRedirects = false)
-                    val locUrl = response.headers["Location"] ?: return@safeAsync null
+                    val locUrl = response.okhttpResponse.use { response.headers["Location"] } ?: return@safeAsync null
                     if (locUrl.startsWith("https://py.md/404")) return@safeAsync null
                     if (locUrl.removeSuffix("/") == "https://py.md") return@safeAsync null
                     return@safeAsync locUrl
                 } else {
                     val locUrl = try {
                         val response = app.get("https://cutt.ly/${cleanUrl}", allowRedirects = false)
-                        response.headers["Location"]
+                        response.okhttpResponse.use { response.headers["Location"] }
                     } catch (e: Exception) {
                         null
                     } ?: resolveCuttlyFallback(cleanUrl)
@@ -308,6 +308,8 @@ object RepositoryManager {
         return try {
             app.get(convertRawGitUrl(pluginUrls), cacheTime = 15, cacheUnit = TimeUnit.MINUTES)
                 .parsed<Array<SitePlugin>>().toList()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (t: Throwable) {
             logError(t)
             emptyList()

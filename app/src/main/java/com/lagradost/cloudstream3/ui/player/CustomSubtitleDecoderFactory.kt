@@ -65,9 +65,11 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
         const val SSA_ALIGNMENT_TOP_RIGHT = 9
 
         /** Subtitle offset in milliseconds */
+        @Volatile
         var subtitleOffset: Long = 0
         private const val UTF_8 = "UTF-8"
         private const val TAG = "CustomDecoder"
+        @Volatile
         private var overrideEncoding: String? = null
         val style: SaveCaptionStyle get() = SubtitlesFragment.getCurrentSavedStyle()
         private val locationRegex = Regex("""\{\\an(\d+)\}""", RegexOption.IGNORE_CASE)
@@ -321,11 +323,16 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
                 )
             }
 
-            // offset timing for the final
+            // offset timing for the final (guard C.TIME_UNSET and clamp against negative underflow)
+            val adjustedStartTimeUs = if (newCue.startTimeUs == C.TIME_UNSET) {
+                C.TIME_UNSET
+            } else {
+                (newCue.startTimeUs - subtitleOffset * 1000L).coerceAtLeast(0L)
+            }
             val updatedCues =
                 CuesWithTiming(
                     newCue.cues,
-                    newCue.startTimeUs - subtitleOffset.times(1000),
+                    adjustedStartTimeUs,
                     newCue.durationUs
                 )
 

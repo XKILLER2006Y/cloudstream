@@ -66,8 +66,11 @@ class DdosGuardKiller(private val alwaysBypass: Boolean) : Interceptor {
                 val bypassCookies = if (path != null) {
                     val bypassUrl = request.url.scheme + "://" + host + path
                     runCatching {
-                        Requests().get(bypassUrl).cookies.also { fetchedCookies ->
-                            savedCookiesMap[host] = fetchedCookies
+                        val resp = app.get(bypassUrl)
+                        resp.okhttpResponse.use {
+                            resp.cookies.also { fetchedCookies ->
+                                savedCookiesMap[host] = fetchedCookies
+                            }
                         }
                     }.getOrNull() ?: emptyMap()
                 } else {

@@ -170,8 +170,10 @@ actual class WebViewResolver actual constructor(
 
                         if (script != null) {
                             runOnMainThread {
-                                view.evaluateJavascript(script)
-                                { scriptCallback?.invoke(it) }
+                                if (destroyed.get()) return@runOnMainThread
+                                try {
+                                    view.evaluateJavascript(script) { scriptCallback?.invoke(it) }
+                                } catch (_: Exception) {}
                             }
                         }
 
@@ -234,10 +236,12 @@ actual class WebViewResolver actual constructor(
                          *  e.g the recaptcha request.
                          * */
                         return try {
+                            val decodedPath = runCatching { Url(webViewUrl).encodedPath.decodeURLPart() }
+                                .getOrElse { webViewUrl }
                             when {
                                 // Warning, this might fuck some future sites, but it's used to make Sflix work.
                                 webViewUrl.startsWith("wss://", ignoreCase = true) ||
-                                    blacklistedFiles.any { Url(webViewUrl).encodedPath.decodeURLPart().contains(it) } ||
+                                    blacklistedFiles.any { decodedPath.contains(it) } ||
                                     webViewUrl.endsWith("/favicon.ico") -> WebResourceResponse(
                                     "image/png",
                                     null,

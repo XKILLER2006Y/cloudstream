@@ -250,6 +250,9 @@ internal object PlayerDataSourceFactory {
     ): Pair<List<SingleSampleMediaSource>, List<SubtitleData>> {
         val activeSubtitles = ArrayList<SubtitleData>()
         val subSources = subHelper.getAllSubtitles().mapNotNull { sub ->
+            if (sub.origin == SubtitleOrigin.EMBEDDED_IN_VIDEO) {
+                return@mapNotNull null
+            }
             val subConfig = MediaItem.SubtitleConfiguration.Builder(sub.getFixedUrl().toUri())
                 .setMimeType(sub.mimeType)
                 .setLanguage("_${sub.name}")
@@ -257,7 +260,7 @@ internal object PlayerDataSourceFactory {
                 .setSelectionFlags(0)
                 .build()
             when (sub.origin) {
-                SubtitleOrigin.DOWNLOADED_FILE, SubtitleOrigin.EMBEDDED_IN_VIDEO -> {
+                SubtitleOrigin.DOWNLOADED_FILE -> {
                     if (offlineSourceFactory != null) {
                         activeSubtitles.add(sub)
                         SingleSampleMediaSource.Factory(offlineSourceFactory)
@@ -266,6 +269,8 @@ internal object PlayerDataSourceFactory {
                         null
                     }
                 }
+
+                SubtitleOrigin.EMBEDDED_IN_VIDEO -> null
 
                 SubtitleOrigin.URL -> {
                     val dataSourceFactory = createOnlineSource(sub.headers, interceptor)

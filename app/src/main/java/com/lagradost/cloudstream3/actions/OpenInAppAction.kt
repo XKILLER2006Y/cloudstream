@@ -111,6 +111,7 @@ abstract class OpenInAppAction(
         index: Int?
     ) {
         if (context == null) return
+        if (result.links.isEmpty()) throw ErrorLoadingException("No playable streams found")
         val intent = Intent(action)
         intent.setPackage(packageName)
         if (intentClass != null) {

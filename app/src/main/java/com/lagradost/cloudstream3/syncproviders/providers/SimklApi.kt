@@ -495,7 +495,7 @@ class SimklApi : SyncAPI() {
                                 movies = if (isMovie) listOf(historyObject) else emptyList(),
                             ),
                             headers = headers,
-                        ).isSuccessful
+                        ).okhttpResponse.use { it.isSuccessful }
                     } else {
                         val statusResponse = this.status?.let { setStatus ->
                             val newStatus = SimklListStatusType.entries.firstOrNull {
@@ -514,7 +514,7 @@ class SimklApi : SyncAPI() {
                                     movies = if (isMovie) listOf(statusMediaObject) else emptyList(),
                                 ),
                                 headers = headers,
-                            ).isSuccessful
+                            ).okhttpResponse.use { it.isSuccessful }
                         } ?: true
 
                         val episodeRemovalResponse = removeEpisodes?.let { (seasons, episodes) ->
@@ -530,7 +530,7 @@ class SimklApi : SyncAPI() {
                                     movies = if (isMovie) listOf(historyMediaObject) else emptyList(),
                                 ),
                                 headers = headers,
-                            ).isSuccessful
+                            ).okhttpResponse.use { it.isSuccessful }
                         } ?: true
 
                         // You cannot rate if you are planning to watch it.
@@ -555,7 +555,7 @@ class SimklApi : SyncAPI() {
                                         movies = if (isMovie) listOf(historyMediaObject) else emptyList(),
                                     ),
                                     headers = headers,
-                                ).isSuccessful
+                                ).okhttpResponse.use { it.isSuccessful }
                             } else true
                         statusResponse && episodeRemovalResponse && historyResponse
                     }

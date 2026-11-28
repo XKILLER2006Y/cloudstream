@@ -308,6 +308,7 @@ class CS3IPlayer : IPlayer {
             saveData()
         } else {
             currentSubtitles = subtitle
+            currentWindow = 0
             playbackPosition = 0
         }
 
@@ -508,8 +509,9 @@ class CS3IPlayer : IPlayer {
         val audioTracks = ArrayList<AudioTrack>()
         val textTracks = ArrayList<TextTrack>()
         var currentAudioTrack: AudioTrack? = null
+        var audioGroupIndex = 0
 
-        allTrackGroups.forEachIndexed { groupIndex, group ->
+        allTrackGroups.forEach { group ->
             when (group.type) {
                 TRACK_TYPE_VIDEO -> {
                     group.getFormats().forEach { (format, _) ->
@@ -518,8 +520,9 @@ class CS3IPlayer : IPlayer {
                 }
 
                 TRACK_TYPE_AUDIO -> {
+                    val idx = audioGroupIndex++
                     group.getFormats().forEach { (format, formatIndex) ->
-                        val audioTrack = format.toAudioTrack(formatIndex, groupIndex)
+                        val audioTrack = format.toAudioTrack(formatIndex, idx)
                         if (group.isTrackSelected(formatIndex)) {
                             currentAudioTrack = audioTrack
                         }
@@ -602,11 +605,9 @@ class CS3IPlayer : IPlayer {
     override fun setSubtitleOffset(offset: Long) {
         currentSubtitleOffset = offset
         CustomDecoder.subtitleOffset = offset
-        if (currentTextRenderer?.state == STATE_ENABLED || currentTextRenderer?.state == STATE_STARTED) {
-            exoPlayer?.currentPosition?.also { pos ->
-                // This seems to properly refresh all subtitles
-                // It needs to be done as all subtitle cues with timings are pre-processed
-                currentTextRenderer?.resetPosition(pos, false)
+        exoPlayer?.let { exo ->
+            if (isMediaSeekable) {
+                exo.seekTo(exo.currentPosition)
             }
         }
     }
@@ -1054,10 +1055,13 @@ class CS3IPlayer : IPlayer {
                 AssSubtitleParserFactory(handler)
             } catch (t: Throwable) {
                 Log.w(TAG, "AssSubtitleParserFactory unavailable; falling back", t)
+                runCatching { handler.release() }
                 assHandler = null
                 null
             }
         }
+
+        try {
 
         val settingsManagerForBuild = PreferenceManager.getDefaultSharedPreferences(context)
         val isCompressorEnabledForBuild = settingsManagerForBuild.getBoolean(
@@ -1562,6 +1566,12 @@ class CS3IPlayer : IPlayer {
             )
             setPlaybackSpeed(playBackSpeed)
             this.addAnalyticsListener(analyticsTracker)
+        }
+        } catch (t: Throwable) {
+            if (activeAssHandler !== assHandler) {
+                runCatching { assHandler?.release() }
+            }
+            throw t
         }
     }
 

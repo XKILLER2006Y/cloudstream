@@ -110,7 +110,7 @@ internal object PlayerNotificationFactory {
                             val preview = previewProvider(0.5f)
                             if (preview != null) {
                                 callback.onBitmap(preview)
-                                return@repeat
+                                return@ioSafe
                             }
                             delay(1000L)
                         }

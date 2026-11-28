@@ -11,7 +11,6 @@ import android.graphics.drawable.Animatable2
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.graphics.drawable.Drawable
-import android.media.metrics.PlaybackErrorEvent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -764,6 +763,10 @@ class PlayerView @JvmOverloads constructor(
                 showController()
             }
             gestureHelper.restoreSavedVolumeBoost()
+        } else if (player == null) {
+            mMediaSession?.release()
+            mMediaSession = null
+            exoPlayerView?.player = null
         }
         callbacks?.playerUpdated(player)
     }
@@ -823,8 +826,9 @@ class PlayerView @JvmOverloads constructor(
                     PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE ->
                         "${context.getString(R.string.remote_error)}\n$errorName ($code)\n$msg"
 
-                    PlaybackErrorEvent.ERROR_AUDIO_TRACK_INIT_FAILED,
-                    PlaybackErrorEvent.ERROR_AUDIO_TRACK_OTHER,
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED,
                     PlaybackException.ERROR_CODE_DECODING_FAILED,
                     PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
                     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,

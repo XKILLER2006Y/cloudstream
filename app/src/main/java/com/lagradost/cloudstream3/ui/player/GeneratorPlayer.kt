@@ -133,6 +133,7 @@ import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.safefile.SafeFile
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.Serializable
@@ -1509,19 +1510,26 @@ class GeneratorPlayer : FullScreenPlayer() {
                     selectSourceDialog = null
 
                     val index = prefValues.indexOf(currentPrefMedia)
+                    var dialogDismissed = false
+                    val dismissOnce = {
+                        if (!dialogDismissed) {
+                            dialogDismissed = true
+                            dismiss()
+                        }
+                    }
                     activity?.showDialog(
                         prefNames.toList(),
                         if (index == -1) 0 else index,
                         ctx.getString(R.string.subtitles_encoding),
                         true,
-                        {}) {
+                        dismissOnce) {
                         settingsManager.edit {
                             putString(
                                 ctx.getString(R.string.subtitles_encoding_key), prefValues[it]
                             )
                         }
                         updateForcedEncoding(ctx)
-                        dismiss()
+                        dismissOnce()
                         player.seekTime(-1) // to update subtitles, a dirty trick
                     }
                 }
@@ -1626,7 +1634,8 @@ class GeneratorPlayer : FullScreenPlayer() {
 
                 var audioIndexStart = currentAudioTracks.indexOfFirst { track ->
                     track.id == tracks.currentAudioTrack?.id &&
-                            track.formatIndex == tracks.currentAudioTrack?.formatIndex
+                            track.formatIndex == tracks.currentAudioTrack?.formatIndex &&
+                            track.groupIndex == tracks.currentAudioTrack?.groupIndex
                 }.coerceAtLeast(0)
 
                 val audioArrayAdapter =
@@ -1795,7 +1804,8 @@ class GeneratorPlayer : FullScreenPlayer() {
                 com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(it.link.first, it.link.second)
             }
             val notice = if (formatted != null) {
-                getString(R.string.player_switched_mirror, formatted)
+                context?.getString(R.string.player_switched_mirror, formatted)
+                    ?: "Source error — switching to next mirror..."
             } else {
                 "Source error — switching to next mirror..."
             }
@@ -1868,6 +1878,7 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     private var isFailingOver = false
+    private var failoverJob: kotlinx.coroutines.Job? = null
 
     private fun terminateNoLinks() {
         viewModel.forceClearCache = true
@@ -1895,7 +1906,8 @@ class GeneratorPlayer : FullScreenPlayer() {
         val curApiName = currentLoad.apiName
         showToast("No links on $curApiName. Searching alternative sources...", Toast.LENGTH_SHORT)
 
-        ioSafe {
+        failoverJob?.cancel()
+        failoverJob = viewModel.viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val sourceLang = getApiFromNameNull(curApiName)?.lang?.lowercase()
             val candidateApis: List<com.lagradost.cloudstream3.MainAPI> = try {
                 com.lagradost.cloudstream3.APIHolder.apis.withLock {
@@ -1919,9 +1931,10 @@ class GeneratorPlayer : FullScreenPlayer() {
             if (candidateApis.isEmpty()) {
                 runOnMainThread {
                     isFailingOver = false
+                    if (!isAdded || view == null) return@runOnMainThread
                     terminateNoLinks()
                 }
-                return@ioSafe
+                return@launch
             }
 
             val targetYear = PlayerTitleMatcher.extractYear(movieName, currentLoad.year)
@@ -1936,6 +1949,7 @@ class GeneratorPlayer : FullScreenPlayer() {
             var targetIndex = 0
 
             for (api in candidateApis) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 try {
                     val repo = com.lagradost.cloudstream3.ui.APIRepository(api)
                     val searchResult = repo.search(searchQuery, 1)
@@ -1963,6 +1977,8 @@ class GeneratorPlayer : FullScreenPlayer() {
                             break
                         }
                     }
+                } catch (c: kotlinx.coroutines.CancellationException) {
+                    throw c
                 } catch (t: Throwable) {
                     logError(t)
                 }
@@ -1970,6 +1986,7 @@ class GeneratorPlayer : FullScreenPlayer() {
 
             runOnMainThread {
                 isFailingOver = false
+                if (!isAdded || view == null) return@runOnMainThread
                 if (resolvedGenerator != null && resolvedApiName != null) {
                     showToast("Switched to $resolvedApiName: ${resolvedMovieTitle ?: movieName}", Toast.LENGTH_SHORT)
                     isPlayerActive.set(false)
@@ -2227,12 +2244,15 @@ class GeneratorPlayer : FullScreenPlayer() {
 
         loadLink(nextLink.link, true)
         val formatted = com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(nextLink.link.first, nextLink.link.second)
-        showToast(getString(R.string.player_switched_mirror, formatted))
+        context?.getString(R.string.player_switched_mirror, formatted)?.let { showToast(it) }
     }
 
     override fun onDestroy() {
         delayedStartPlayerJob?.cancel()
         delayedStartPlayerJob = null
+        failoverJob?.cancel()
+        failoverJob = null
+        isFailingOver = false
         cancelBingeCountdown()
         resetBufferWatchdog()
         val btn = playerBinding?.skipChapterButton
@@ -2254,6 +2274,9 @@ class GeneratorPlayer : FullScreenPlayer() {
     override fun onDestroyView() {
         delayedStartPlayerJob?.cancel()
         delayedStartPlayerJob = null
+        failoverJob?.cancel()
+        failoverJob = null
+        isFailingOver = false
         cancelBingeCountdown()
         resetBufferWatchdog()
         val btn = playerBinding?.skipChapterButton
@@ -3102,6 +3125,8 @@ class GeneratorPlayer : FullScreenPlayer() {
     fun releasePlayer() {
         delayedStartPlayerJob?.cancel()
         delayedStartPlayerJob = null
+        failoverJob?.cancel()
+        failoverJob = null
         player.release()
         currentSelectedSubtitles = null
         currentSelectedLink = null
