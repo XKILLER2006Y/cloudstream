@@ -41,9 +41,11 @@ import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.filterProviderByPreferredMedia
 import com.lagradost.cloudstream3.utils.AppContextUtils.filterSearchResultByFilmQuality
 import com.lagradost.cloudstream3.utils.AppContextUtils.isRecyclerScrollable
+import com.lagradost.cloudstream3.utils.AppContextUtils.ownHide
 import com.lagradost.cloudstream3.utils.AppContextUtils.ownShow
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.DataStoreHelper
+import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
 import com.lagradost.cloudstream3.utils.UIHelper.hideKeyboard
@@ -135,6 +137,7 @@ class QuickSearchFragment : BaseFragment<QuickSearchBinding>(
 
     override fun onDestroyView() {
         super.onDestroyView()
+        bottomSheetDialog?.ownHide()
         @Suppress("DEPRECATION")
         activity?.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
@@ -143,6 +146,8 @@ class QuickSearchFragment : BaseFragment<QuickSearchBinding>(
 
     override fun onDestroy() {
         super.onDestroy()
+        bottomSheetDialog?.dismissSafe(activity)
+        bottomSheetDialog = null
         clickCallback = null
     }
 

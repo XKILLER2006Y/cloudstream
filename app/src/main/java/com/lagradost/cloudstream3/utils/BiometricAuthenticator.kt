@@ -68,7 +68,8 @@ object BiometricAuthenticator {
             })
     }
 
-    fun clear() {
+    fun clear(owner: BiometricCallback? = null) {
+        if (owner != null && authCallback !== owner) return
         try {
             biometricPrompt?.cancelAuthentication()
         } catch (_: Exception) {}
@@ -124,10 +125,11 @@ object BiometricAuthenticator {
                     BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> result = false
                     BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> result = false
                     BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> result = false
-                    BiometricManager.BIOMETRIC_ERROR_NOT_ENABLED_FOR_APPS -> result = false
+                    BiometricManager.BIOMETRIC_ERROR_IDENTITY_CHECK_NOT_ACTIVE -> result = false
                     BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> result = false
                     BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED -> result = false
                     BiometricManager.BIOMETRIC_STATUS_UNKNOWN -> result = false
+                    else -> result = false
                 }
             }
 

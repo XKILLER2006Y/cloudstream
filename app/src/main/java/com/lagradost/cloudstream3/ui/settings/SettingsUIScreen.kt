@@ -381,26 +381,86 @@ object SettingsUIScreen : SearchableSettings {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = settings.ui.posterShowRating,
                         title = stringResource(R.string.show_rating),
+                        onValueChanged = { newValue ->
+                            settings.ui.posterShowRating.set(newValue)
+                            withContext(Dispatchers.Main) {
+                                SearchResultBuilder.updateCache(activity)
+                                HomeChildItemAdapter.sharedPool.clear()
+                                ParentItemAdapter.sharedPool.clear()
+                                SearchAdapter.sharedPool.clear()
+                            }
+                            return@SwitchPreference false
+                        }
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = settings.ui.posterShowEpisode,
                         title = stringResource(R.string.show_episode_text),
+                        onValueChanged = { newValue ->
+                            settings.ui.posterShowEpisode.set(newValue)
+                            withContext(Dispatchers.Main) {
+                                SearchResultBuilder.updateCache(activity)
+                                HomeChildItemAdapter.sharedPool.clear()
+                                ParentItemAdapter.sharedPool.clear()
+                                SearchAdapter.sharedPool.clear()
+                            }
+                            return@SwitchPreference false
+                        }
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = settings.ui.posterShowTitle,
                         title = stringResource(R.string.show_title),
+                        onValueChanged = { newValue ->
+                            settings.ui.posterShowTitle.set(newValue)
+                            withContext(Dispatchers.Main) {
+                                SearchResultBuilder.updateCache(activity)
+                                HomeChildItemAdapter.sharedPool.clear()
+                                ParentItemAdapter.sharedPool.clear()
+                                SearchAdapter.sharedPool.clear()
+                            }
+                            return@SwitchPreference false
+                        }
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = settings.ui.posterShowHd,
                         title = stringResource(R.string.show_hd),
+                        onValueChanged = { newValue ->
+                            settings.ui.posterShowHd.set(newValue)
+                            withContext(Dispatchers.Main) {
+                                SearchResultBuilder.updateCache(activity)
+                                HomeChildItemAdapter.sharedPool.clear()
+                                ParentItemAdapter.sharedPool.clear()
+                                SearchAdapter.sharedPool.clear()
+                            }
+                            return@SwitchPreference false
+                        }
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = settings.ui.posterShowDub,
                         title = stringResource(R.string.show_dub),
+                        onValueChanged = { newValue ->
+                            settings.ui.posterShowDub.set(newValue)
+                            withContext(Dispatchers.Main) {
+                                SearchResultBuilder.updateCache(activity)
+                                HomeChildItemAdapter.sharedPool.clear()
+                                ParentItemAdapter.sharedPool.clear()
+                                SearchAdapter.sharedPool.clear()
+                            }
+                            return@SwitchPreference false
+                        }
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = settings.ui.posterShowSub,
                         title = stringResource(R.string.show_sub),
+                        onValueChanged = { newValue ->
+                            settings.ui.posterShowSub.set(newValue)
+                            withContext(Dispatchers.Main) {
+                                SearchResultBuilder.updateCache(activity)
+                                HomeChildItemAdapter.sharedPool.clear()
+                                ParentItemAdapter.sharedPool.clear()
+                                SearchAdapter.sharedPool.clear()
+                            }
+                            return@SwitchPreference false
+                        }
                     ),
                 )
             )

@@ -60,19 +60,26 @@ class SetupFragmentLayout : BaseFragment<FragmentSetupLayoutBinding>(
 
                 nextBtt.setOnClickListener {
                     setKey(HAS_DONE_SETUP_KEY, true)
+                    val act = activity
                     val navOptions = NavOptions.Builder()
                         .setPopUpTo(R.id.navigation_home, true)
                         .setLaunchSingleTop(true)
                         .build()
-                    findNavController().navigate(R.id.navigation_home, null, navOptions)
+                    safe {
+                        findNavController().navigate(R.id.navigation_home, null, navOptions)
+                    }
                     if (layoutChanged) {
                         layoutChanged = false
-                        it.post { activity?.recreate() }
+                        act?.window?.decorView?.post {
+                            if (!act.isFinishing && !act.isDestroyed) {
+                                act.recreate()
+                            }
+                        }
                     }
                 }
 
                 prevBtt.setOnClickListener {
-                    findNavController().popBackStack()
+                    safe { findNavController().popBackStack() }
                 }
 
                 nextBtt.post { nextBtt.requestFocus() }

@@ -146,6 +146,8 @@ import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.attachBackPres
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.detachBackPressedCallback
 import com.lagradost.cloudstream3.utils.BackupUtils.backup
 import com.lagradost.cloudstream3.utils.BackupUtils.setUpBackup
+import com.lagradost.cloudstream3.ui.account.AccountSelectActivity2
+import com.lagradost.cloudstream3.utils.BiometricAuthenticator
 import com.lagradost.cloudstream3.utils.BiometricAuthenticator.BiometricCallback
 import com.lagradost.cloudstream3.utils.BiometricAuthenticator.deviceHasPasswordPinLock
 import com.lagradost.cloudstream3.utils.BiometricAuthenticator.isAuthEnabled
@@ -776,6 +778,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         TvFocus.destroy()
         binding = null
         activityResultLauncher = null
+        BiometricAuthenticator.clear(this)
         super.onDestroy()
     }
 
@@ -1403,7 +1406,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             false
         ) || accounts.count() <= 1
 
-        if (isLayout(PHONE) && isAuthEnabled(this) && noAccounts) {
+        if (isLayout(PHONE) && isAuthEnabled(this) && noAccounts && !AccountSelectActivity2.hasLoggedIn) {
             if (deviceHasPasswordPinLock(this)) {
                 startBiometricAuthentication(this, R.string.biometric_authentication_title, false)
 

@@ -43,10 +43,11 @@ class SearchHistoryAdaptor(
     override val footers = 1
 
     override fun submitList(list: Collection<SearchHistoryItem>?, commitCallback: Runnable?) {
-        super.submitList(list, commitCallback)
-        // Notify footer to rebind when list changes to update visibility
-        if (footers > 0) {
-            notifyItemChanged(itemCount - 1)
+        super.submitList(list) {
+            if (footers > 0 && itemCount > 0) {
+                notifyItemChanged(itemCount - 1)
+            }
+            commitCallback?.run()
         }
     }
 

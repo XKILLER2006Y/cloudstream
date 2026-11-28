@@ -490,6 +490,14 @@ class ExtensionsViewModel2(
     private val addRepositoryDispatcher = SingleActiveQuery(dispatcher = Dispatchers.IO)
     private val updatePluginsDispatcher = SingleActiveQuery(dispatcher = Dispatchers.IO)
 
+    override fun onCleared() {
+        super.onCleared()
+        repositoryDispatcher.cancelAllNow()
+        downloadDispatcher.cancelAllNow()
+        addRepositoryDispatcher.cancelAllNow()
+        updatePluginsDispatcher.cancelAllNow()
+    }
+
     @OptIn(ExperimentalAtomicApi::class)
     override fun onAction(action: ExtensionsAction) {
         when (action) {

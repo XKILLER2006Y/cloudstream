@@ -244,15 +244,15 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
         }
     }
 
-    private fun toggleEpisodes(show: Boolean) {
+    private fun toggleEpisodes(show: Boolean, restoreFocus: Boolean = false) {
         binding?.apply {
             if (show) {
                 activity?.attachBackPressedCallback(this@ResultFragmentTv.toString()) {
-                    toggleEpisodes(false)
+                    toggleEpisodes(false, restoreFocus = true)
                 }
             } else {
                 activity?.detachBackPressedCallback(this@ResultFragmentTv.toString())
-                if (episodeHolderTv.isVisible) {
+                if (restoreFocus && episodeHolderTv.isVisible) {
                     val target = listOf(
                         resultEpisodesShowButton,
                         resultPlaySeriesButton,
@@ -359,7 +359,6 @@ class ResultFragmentTv : BaseFragment<FragmentResultTvBinding>(
                     GlassHelper.applyTvFocusState(view, hasFocus)
                     if (!hasFocus) {
                         text.isSelected = false
-                        if (view.id == R.id.result_episodes_show_button) toggleEpisodes(false)
                         return@setOnFocusChangeListener
                     }
 

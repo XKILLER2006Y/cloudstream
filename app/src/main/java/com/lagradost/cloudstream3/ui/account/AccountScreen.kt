@@ -326,10 +326,6 @@ object AccountScreen {
         }
 
         val focusRequester = remember { FocusRequester() }
-        LaunchedEffect(Unit) {
-            focusRequester.requestFocus()
-        }
-
         val isTv = isLayout(TV)
         AlertDialog(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -349,6 +345,9 @@ object AccountScreen {
                 }
             },
             dismissButton = {
+                LaunchedEffect(Unit) {
+                    runCatching { focusRequester.requestFocus() }
+                }
                 BlackButton(
                     text = stringResource(R.string.cancel),
                     modifier = Modifier.focusRequester(focusRequester)

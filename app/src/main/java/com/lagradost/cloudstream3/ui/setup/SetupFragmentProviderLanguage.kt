@@ -68,11 +68,13 @@ class SetupFragmentProviderLanguage : BaseFragment<FragmentSetupProviderLanguage
                 }
 
                 nextBtt.setOnClickListener {
-                    findNavController().navigate(R.id.navigation_setup_provider_languages_to_navigation_setup_media)
+                    safe {
+                        findNavController().navigate(R.id.navigation_setup_provider_languages_to_navigation_setup_media)
+                    }
                 }
 
                 prevBtt.setOnClickListener {
-                    findNavController().popBackStack()
+                    safe { findNavController().popBackStack() }
                 }
 
                 nextBtt.post { nextBtt.requestFocus() }

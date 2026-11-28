@@ -18,6 +18,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -118,6 +119,10 @@ data class SingleActiveQuery(
     private val mutex: Mutex = Mutex(),
     private val supervisor: Job = SupervisorJob(),
 ) {
+    fun cancelAllNow() {
+        supervisor.cancelChildren()
+    }
+
     suspend fun cancel() {
         val oldJob = mutex.withLock {
             job.also { job = null }
@@ -167,6 +172,10 @@ data class MultiActiveQuery<T>(
     private val mutex: Mutex = Mutex(),
     private val queries: MutableMap<T, Job> = mutableMapOf()
 ) {
+    fun cancelAllNow() {
+        supervisor.cancelChildren()
+    }
+
     suspend fun cancelAll() {
         val oldSupervisor: Job
         mutex.withLock {

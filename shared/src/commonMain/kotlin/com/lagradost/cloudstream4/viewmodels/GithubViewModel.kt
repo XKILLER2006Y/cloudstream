@@ -165,6 +165,11 @@ class GithubViewModel(
     ActionHandler<GithubAction> {
     private val updateDispatcher = SingleActiveQuery(Dispatchers.IO)
 
+    override fun onCleared() {
+        super.onCleared()
+        updateDispatcher.cancelAllNow()
+    }
+
     override fun onAction(action: GithubAction) {
         when (action) {
             GithubAction.SearchForUpdate -> {

@@ -62,7 +62,7 @@ object AutoFrameRateHelper {
 
         // Read the same default SharedPreferences store written by SettingsPlayerScreen / DevicePreferenceStore
         val isAfrEnabled = PreferenceManager.getDefaultSharedPreferences(activity)
-            .getBoolean(MATCH_FRAME_RATE_KEY, Globals.isLayout(Globals.TV))
+            .getBoolean(MATCH_FRAME_RATE_KEY, true)
         if (!isAfrEnabled) return
 
         val window = activity.window ?: return

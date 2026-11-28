@@ -64,11 +64,13 @@ class SetupFragmentMedia : BaseFragment<FragmentSetupMediaBinding>(
                 }
 
                 nextBtt.setOnClickListener {
-                    findNavController().navigate(R.id.navigation_setup_media_to_navigation_setup_layout)
+                    safe {
+                        findNavController().navigate(R.id.navigation_setup_media_to_navigation_setup_layout)
+                    }
                 }
 
                 prevBtt.setOnClickListener {
-                    findNavController().popBackStack()
+                    safe { findNavController().popBackStack() }
                 }
 
                 nextBtt.post { nextBtt.requestFocus() }

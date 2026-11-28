@@ -142,6 +142,7 @@ object SettingsPlayerScreen : SearchableSettings {
                                 val defaultSources = QualityProfileDialog.getAllDefaultSources()
                                 val activity = activity ?: return@ioSafe
                                 activity.runOnUiThread {
+                                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                                     QualityProfileDialog(
                                         activity,
                                         R.style.DialogFullscreenPlayer,

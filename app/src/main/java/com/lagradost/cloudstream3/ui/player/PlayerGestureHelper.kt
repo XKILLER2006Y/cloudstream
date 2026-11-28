@@ -248,7 +248,8 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
             val sm = PreferenceManager.getDefaultSharedPreferences(context)
             swipeVerticalEnabled = sm.getBoolean(context.getString(R.string.swipe_vertical_enabled_key), true)
             swipeHorizontalEnabled = sm.getBoolean(context.getString(R.string.swipe_enabled_key), true)
-            extraBrightnessEnabled = sm.getBoolean(context.getString(R.string.extra_brightness_key), false)
+            extraBrightnessEnabled = sm.getBoolean(context.getString(R.string.extra_brightness_key), false) ||
+                sm.getBoolean("extra_brightness_enabled", false)
             speedupEnabled = sm.getBoolean(context.getString(R.string.speedup_key), true)
             speedupSpeed = PlaybackSpeeds.holdSpeedFromPercent(
                 sm.getInt(

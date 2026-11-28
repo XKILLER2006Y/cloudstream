@@ -613,12 +613,14 @@ object ExtensionsScreen : Screen {
 
     fun openInstalledPlugins() {
         val activity = activity ?: return
-        activity.findNavController(R.id.nav_host_fragment).navigate(
-            R.id.navigation_settings_extensions_to_navigation_settings_plugins,
-            PluginsFragment.newLocalInstance(
-                activity.getString(R.string.extensions),
+        com.lagradost.cloudstream3.mvvm.safe {
+            activity.findNavController(R.id.nav_host_fragment).navigate(
+                R.id.navigation_settings_extensions_to_navigation_settings_plugins,
+                PluginsFragment.newLocalInstance(
+                    activity.getString(R.string.extensions),
+                )
             )
-        )
+        }
     }
 
     @SuppressLint("UnrememberedMutableState")
@@ -971,11 +973,6 @@ object ExtensionsScreen : Screen {
 
         val (logFocusRequester, dismissFocusRequester) = remember { FocusRequester.createRefs() }
         val isTv = isLayout(TV)
-        LaunchedEffect(Unit) {
-            if (isTv) {
-                dismissFocusRequester.requestFocus()
-            }
-        }
 
         AlertDialog(
             containerColor = MaterialTheme.colorScheme.background,
@@ -984,6 +981,11 @@ object ExtensionsScreen : Screen {
                 confirmButton(Modifier)
             },
             dismissButton = {
+                LaunchedEffect(isTv) {
+                    if (isTv) {
+                        runCatching { dismissFocusRequester.requestFocus() }
+                    }
+                }
                 BlackButton(
                     text = stringResource(R.string.dismiss),
                     onClick = onDismissRequest,
@@ -1045,11 +1047,6 @@ object ExtensionsScreen : Screen {
 
         if (extendedDialog) {
             val dismissFocusRequester = remember { FocusRequester() }
-            LaunchedEffect(Unit) {
-                if (isTv) {
-                    dismissFocusRequester.requestFocus()
-                }
-            }
 
             AlertDialog(
                 containerColor = MaterialTheme.colorScheme.background,
@@ -1066,6 +1063,11 @@ object ExtensionsScreen : Screen {
                     }
                 },
                 dismissButton = {
+                    LaunchedEffect(isTv) {
+                        if (isTv) {
+                            runCatching { dismissFocusRequester.requestFocus() }
+                        }
+                    }
                     BlackButton(
                         modifier = Modifier.focusRequester(dismissFocusRequester),
                         text = stringResource(R.string.dismiss),

@@ -80,10 +80,12 @@ class SetupFragmentLanguage : BaseFragment<FragmentSetupLanguageBinding>(
                     ) R.id.action_navigation_global_to_navigation_setup_extensions
                     else R.id.action_navigation_setup_language_to_navigation_setup_provider_languages
 
-                    findNavController().navigate(
-                        nextDestination,
-                        SetupFragmentExtensions.newInstance(true)
-                    )
+                    safe {
+                        findNavController().navigate(
+                            nextDestination,
+                            SetupFragmentExtensions.newInstance(true)
+                        )
+                    }
                 }
 
                 skipBtt.setOnClickListener {
@@ -92,7 +94,9 @@ class SetupFragmentLanguage : BaseFragment<FragmentSetupLanguageBinding>(
                         .setPopUpTo(R.id.navigation_home, true)
                         .setLaunchSingleTop(true)
                         .build()
-                    findNavController().navigate(R.id.navigation_home, null, navOptions)
+                    safe {
+                        findNavController().navigate(R.id.navigation_home, null, navOptions)
+                    }
                 }
 
                 nextBtt.post { nextBtt.requestFocus() }

@@ -139,14 +139,12 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
             settings.security.biometrics.get() &&
             deviceHasPasswordPinLock(this)
         ) {
+            hasLoggedIn = false
             startBiometricAuthentication(
                 this,
                 R.string.biometric_authentication_title,
                 false
             )
-            promptInfo?.let { prompt ->
-                biometricPrompt?.authenticate(prompt)
-            }
         }
 
         setContent {
@@ -194,6 +192,7 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
 
     override fun onAuthenticationSuccess() {
         Log.i(BiometricAuthenticator.TAG, "Authentication successful in AccountSelectActivity2")
+        hasLoggedIn = true
         val settings = AppSettings(this)
         val skipAccountSelection = settings.security.skipAccountSelection.get()
         val accounts = DataStoreHelper.getAccounts(this)
@@ -215,6 +214,6 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
 
     override fun onDestroy() {
         super.onDestroy()
-        BiometricAuthenticator.clear()
+        BiometricAuthenticator.clear(this)
     }
 }

@@ -101,6 +101,12 @@
     <string name="speedup_speed_key">speedup_speed_key</string>
     <string name="match_frame_rate_key">player_match_frame_rate</string>
     <string name="tunneled_playback_key">player_tunneled_playback</string>
+    <string name="extra_brightness_key">extra_brightness_key</string>
+    <string name="auto_skip_op_key">auto_skip_op_enabled_key</string>
+    <string name="auto_binge_key">auto_binge_countdown_key</string>
+    <string name="next_episode_prebuffer_key">next_episode_prebuffer_warmup_key</string>
+    <string name="cross_provider_failover_key">cross_provider_failover_key</string>
+    <string name="cache_time_key">cache_time_key</string>
     <string name="anilist_key">anilist_key</string>
     <string name="simkl_key">simkl_key</string>
     <string name="mal_key">mal_key</string>

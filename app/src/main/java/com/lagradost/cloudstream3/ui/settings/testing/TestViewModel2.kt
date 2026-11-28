@@ -28,9 +28,11 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
 
@@ -283,21 +285,27 @@ class TestViewModel2 : ViewModel(), StateContainer<TestState> by DefaultStateCon
                 }
             }
 
-            val result = runSingleProviderTest(internalApi, logger)
-
-            updateState {
-                copy(
-                    activeQueries = activeQueries - 1,
-                    items = items.updating(uuid) {
+            var result: TestResultProvider? = null
+            try {
+                result = runSingleProviderTest(internalApi, logger)
+            } finally {
+                withContext(NonCancellable) {
+                    updateState {
                         copy(
-                            isLoading = false,
-                            result = result,
-                            /** Only set the log level when done to prevent items from sorting directly */
-                            highestLogLevel = log.fold(
-                                highestLogLevel
-                            ) { acc, item -> acc.highestLogLevel(item.level) }
+                            activeQueries = (activeQueries - 1).coerceAtLeast(0),
+                            items = items.updating(uuid) {
+                                copy(
+                                    isLoading = false,
+                                    result = result,
+                                    /** Only set the log level when done to prevent items from sorting directly */
+                                    highestLogLevel = log.fold(
+                                        highestLogLevel
+                                    ) { acc, item -> acc.highestLogLevel(item.level) }
+                                )
+                            }
                         )
-                    })
+                    }
+                }
             }
         }
     }
