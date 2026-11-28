@@ -432,4 +432,33 @@ class VideoAuditFixesTest {
         assertFalse("player_metadata_scrim must not hardcode 640dp width", playerLayout.contains("android:layout_width=\"640dp\""))
         assertTrue("player_controls_scroll must fill viewport cleanly", playerLayout.contains("android:fillViewport=\"true\""))
     }
+
+    @Test
+    fun e2eAuditFixes_phoneLibraryTabs_opaqueThemeDialogs_andSingleTapSearchHistory() {
+        val phoneLibLayout = resolveProjectFile("app/src/main/res/layout/fragment_library.xml").readText()
+        assertTrue(
+            "Phone Library layout must include library_tab_layout so Local/Sync list tabs render",
+            phoneLibLayout.contains("android:id=\"@+id/library_tab_layout\""),
+        )
+
+        val dialogBg = resolveProjectFile("app/src/main/res/drawable/dialog__window_background.xml").readText()
+        assertFalse("dialog__window_background must not hardcode translucent #F5141924", dialogBg.contains("#F5141924"))
+        assertTrue(
+            "dialog__window_background must use opaque theme attribute ?attr/primaryGrayBackground",
+            dialogBg.contains("?attr/primaryGrayBackground"),
+        )
+
+        val stylesXml = resolveProjectFile("app/src/main/res/values/styles.xml").readText()
+        assertTrue(
+            "Theme.AlertDialog must specify backgroundDimAmount",
+            stylesXml.contains("android:backgroundDimAmount"),
+        )
+
+        val historyItem = resolveProjectFile("app/src/main/res/layout/search_history_item.xml").readText()
+        val historyFooter = resolveProjectFile("app/src/main/res/layout/search_history_footer.xml").readText()
+        val historyAdaptor = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/ui/search/SearchHistoryAdaptor.kt").readText()
+        assertFalse("search_history_item must not trap first touch tap with focusableInTouchMode", historyItem.contains("focusableInTouchMode=\"true\""))
+        assertFalse("search_history_footer must not trap first touch tap with focusableInTouchMode", historyFooter.contains("focusableInTouchMode=\"true\""))
+        assertFalse("SearchHistoryAdaptor must not set isFocusableInTouchMode = true", historyAdaptor.contains("isFocusableInTouchMode = true"))
+    }
 }

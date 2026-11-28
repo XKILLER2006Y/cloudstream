@@ -97,6 +97,25 @@
             </FrameLayout>
         </LinearLayout>
 
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/library_tab_layout"
+            style="@style/Theme.Widget.Tabs"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_gravity="top"
+            android:background="?attr/primaryGrayBackground"
+            android:paddingHorizontal="8dp"
+            app:tabGravity="center"
+            app:tabIndicator="@drawable/indicator_background"
+            app:tabIndicatorColor="?attr/white"
+            app:tabIndicatorGravity="center"
+            app:tabIndicatorHeight="32dp"
+            app:tabMode="scrollable"
+            app:tabRippleColor="?attr/textColor"
+            app:tabSelectedTextColor="?attr/primaryBlackBackground"
+            app:tabTextAppearance="@style/TabNoCaps"
+            app:tabTextColor="?attr/textColor" />
+
     </com.google.android.material.appbar.AppBarLayout>
 
     <FrameLayout

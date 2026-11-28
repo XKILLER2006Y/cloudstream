@@ -70,19 +70,19 @@ class LayoutNavigationResilienceTest {
     }
 
     // =========================================================================
-    // 2. Orphaned Library Tab Layout Removal
+    // 2. Phone Library Tab Layout Presence
     // =========================================================================
 
     @Test
-    fun fragment_library_xml_has_no_orphaned_tab_layout() {
+    fun fragment_library_xml_provides_library_tab_layout() {
         val file = findLayoutFile("fragment_library.xml")
         assertTrue("Layout file not found: ${file.path}", file.exists())
         val content = file.readText()
 
-        // Verify library_tab_layout is completely removed from fragment_library.xml
-        assertFalse(
-            "fragment_library.xml must not contain orphaned library_tab_layout",
-            content.contains("library_tab_layout")
+        // Verify library_tab_layout exists for LibraryFragment TabLayoutMediator binding on phone
+        assertTrue(
+            "fragment_library.xml must declare library_tab_layout so phone Library tabs render",
+            content.contains("android:id=\"@+id/library_tab_layout\"")
         )
     }
 

@@ -13,7 +13,6 @@
     android:paddingEnd="6dp"
     android:background="@drawable/search_history_item_selector"
     android:focusable="true"
-    android:focusableInTouchMode="true"
     android:nextFocusLeft="@id/navigation_search"
     android:nextFocusRight="@id/home_history_remove"
     android:orientation="horizontal">
@@ -39,7 +38,6 @@
         android:layout_gravity="center_vertical|end"
         android:background="@drawable/search_history_remove_selector"
         android:focusable="true"
-        android:focusableInTouchMode="true"
         android:nextFocusLeft="@id/home_history_tab"
         android:padding="8dp"
         android:src="@drawable/ic_baseline_close_24"

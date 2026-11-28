@@ -463,6 +463,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
 
                         val libraryTabLayout = binding.root.findViewById<TabLayout>(R.id.library_tab_layout)
                         if (libraryTabLayout != null) {
+                            libraryTabLayout.isVisible = !showNotice && pages.isNotEmpty()
                             tabSelectedListener?.let { libraryTabLayout.removeOnTabSelectedListener(it) }
                             tabLayoutMediator?.detach()
                             tabLayoutMediator = TabLayoutMediator(

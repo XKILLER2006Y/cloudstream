@@ -68,9 +68,7 @@ class SearchHistoryAdaptor(
             if (isLayout(TV or EMULATOR)) {
                 holder.itemView.isFocusable = false
                 homeHistoryTab.isFocusable = true
-                homeHistoryTab.isFocusableInTouchMode = true
                 homeHistoryRemove.isFocusable = true
-                homeHistoryRemove.isFocusableInTouchMode = true
 
                 homeHistoryTab.setOnFocusChangeListener { v, hasFocus ->
                     if (hasFocus) {
@@ -116,7 +114,6 @@ class SearchHistoryAdaptor(
             isGone = immutableCurrentList.isEmpty()
             if (isLayout(TV or EMULATOR)) {
                 isFocusable = true
-                isFocusableInTouchMode = true
                 setOnFocusChangeListener { v, hasFocus ->
                     if (hasFocus) {
                         v.animate().withLayer().scaleX(1.03f).scaleY(1.03f).translationZ(6f).setDuration(120).start()
