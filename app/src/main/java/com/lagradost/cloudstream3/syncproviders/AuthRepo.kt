@@ -37,7 +37,11 @@ abstract class AuthRepo(open val api: AuthAPI) {
     protected suspend fun freshAuth(): AuthData? = authMutex.withLock {
         val data = authData() ?: return null
         if (data.token.isAccessTokenExpired()) {
-            val newToken = api.refreshToken(data.token) ?: return null
+            val newToken = try {
+                api.refreshToken(data.token)
+            } catch (_: NotImplementedError) {
+                null
+            } ?: return null
             val newAuth = AuthData(user = data.user, token = newToken)
             refreshUser(newAuth)
             return newAuth
@@ -86,6 +90,8 @@ abstract class AuthRepo(open val api: AuthAPI) {
         for (oldAccount in oldAccounts) {
             try {
                 api.invalidateToken(oldAccount.token)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: NotImplementedError) {
                 // no-op
             } catch (t: Throwable) {

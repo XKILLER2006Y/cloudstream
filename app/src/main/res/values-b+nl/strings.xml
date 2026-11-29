@@ -686,7 +686,7 @@
     <string name="preview_seekbar_desc">Zet preview thumbnail aan op seekbar</string>
     <string name="software_decoding">Software decodering</string>
     <string name="software_decoding_desc">Software decodering staat de mogelijkheid toe om de speler videobestanden af te laten spelen op jouw apparaat, maar het kan een haperige of onstabiele kijkervaring zorgen op hoge resolutie.</string>
-    <string name="volume_exceeded_100">Volume heeft de 100% overschreden</string>
+    <string name="volume_exceeded_100" formatted="false">Volume heeft de 100% overschreden</string>
     <string name="update_plugins">Update Plugins</string>
     <string name="no_plugins_updated_manually">Geen plugins zijn geupdate.</string>
     <string name="player_notification_channel_name">Speler meldingen</string>

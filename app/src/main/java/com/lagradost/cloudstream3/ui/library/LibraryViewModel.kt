@@ -70,11 +70,11 @@ class LibraryViewModel : ViewModel() {
 
     private val reloadMutex = Mutex()
     private var reloadJob: Job? = null
+    private var sortJob: Job? = null
 
     fun switchList(name: String) {
-        val index = availableApiNames.indexOf(name)
-        val changed = if (index >= 0) {
-            val target = availableSyncApis.getOrNull(index)
+        val target = availableSyncApis.firstOrNull { it.name == name }
+        val changed = if (target != null) {
             val diff = target != currentSyncApi
             currentSyncApi = target
             diff
@@ -88,10 +88,13 @@ class LibraryViewModel : ViewModel() {
         reloadPages(true)
     }
 
-    fun sort(method: ListSorting, query: String? = null) = ioSafe {
-        val value = _pages.value ?: return@ioSafe
-        if (value is Resource.Success) {
-            sort(method, query, value.value)
+    fun sort(method: ListSorting, query: String? = null) {
+        sortJob?.cancel()
+        sortJob = ioSafe {
+            val value = _pages.value ?: return@ioSafe
+            if (value is Resource.Success) {
+                sort(method, query, value.value)
+            }
         }
     }
 
@@ -99,10 +102,12 @@ class LibraryViewModel : ViewModel() {
         currentSortingMethod = method
         DataStoreHelper.librarySortingMode = method.ordinal
 
-        items.forEach { page ->
-            page.sort(method, query)
+        val sortedPages = items.map { page ->
+            SyncAPI.Page(page.title, page.items.toList()).apply {
+                sort(method, query)
+            }
         }
-        _pages.postValue(Resource.Success(items))
+        _pages.postValue(Resource.Success(sortedPages))
     }
 
     fun reloadPages(forceReload: Boolean) {
@@ -160,6 +165,10 @@ class LibraryViewModel : ViewModel() {
     }
 
     override fun onCleared() {
+        reloadJob?.cancel()
+        reloadJob = null
+        sortJob?.cancel()
+        sortJob = null
         MainActivity.reloadLibraryEvent -= ::reloadPages
         super.onCleared()
     }

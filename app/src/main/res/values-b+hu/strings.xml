@@ -581,7 +581,7 @@
     <string name="play_full_series_button">Teljes sorozat lejátszása</string>
     <string name="queue_empty_message">Jelenleg nincs sorban álló letöltés.</string>
     <string name="extra_brightness_settings">Extra fényerő</string>
-    <string name="extra_brightness_settings_des">A fényerő szűrő engedélyezése, ha a kijelző fényereje meghaladja a 100% -ot</string>
+    <string name="extra_brightness_settings_des" formatted="false">A fényerő szűrő engedélyezése, ha a kijelző fényereje meghaladja a 100% -ot</string>
     <string name="search_suggestions">Keresési javaslatok</string>
     <string name="search_suggestions_des">Mutasson keresési javaslatok gépelés közben</string>
     <string name="clear_suggestions">Javaslatok törlése</string>

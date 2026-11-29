@@ -159,7 +159,9 @@ class SearchViewModel : ViewModel() {
     fun clearSearch() {
         _searchResponse.postValue(Resource.Success(ExpandableSearchList(emptyList(), 0, false)))
         _currentSearch.postValue(emptyMap())
-        expandableSearches.clear()
+        synchronized(searchMutex) {
+            expandableSearches.clear()
+        }
     }
 
     var lastQuery: String? = null
@@ -169,6 +171,7 @@ class SearchViewModel : ViewModel() {
      * @see [HomeViewModel.expandable] */
     private val expandableSearches: MutableMap<String, ExpandableSearchList> = java.util.concurrent.ConcurrentHashMap()
 
+    @Volatile
     private var currentSearchIndex = 0
     private var onGoingSearch: Job? = null
 
@@ -353,7 +356,9 @@ class SearchViewModel : ViewModel() {
 
             _searchResponse.postValue(Resource.Loading())
             _currentSearch.postValue(emptyMap())
-            expandableSearches.clear()
+            synchronized(searchMutex) {
+                expandableSearches.clear()
+            }
 
             // Regenerate provider health states so prior search misses do not brand providers unhealthy
             ProviderHealthHelper.onNewSearchStarted()
@@ -368,7 +373,6 @@ class SearchViewModel : ViewModel() {
                 val providerTimeoutMs = memBudget.searchProviderTimeoutMs
                 var lastUiPostMs = 0L
                 val allowNsfw = ignoreSettings || isNsfwSearchAllowed()
-                val lock = Any()
                 GhostScanner.sortRepos(repos).filter { a ->
                     (ignoreSettings || providersActive.contains(a.name)) && (!isQuickSearch || a.hasQuickSearch)
                 }.amap(concurrency) { a -> // Memory-tier bounded parallelism + per-provider timeout
@@ -389,7 +393,7 @@ class SearchViewModel : ViewModel() {
                         ProviderHealthHelper.recordResult(a.name, success = true)
                         GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = true)
                         if (visibleItems.isNotEmpty()) {
-                            synchronized(lock) {
+                            synchronized(searchMutex) {
                                 expandableSearches[a.name] =
                                     ExpandableSearchList(
                                         visibleItems,
@@ -412,14 +416,15 @@ class SearchViewModel : ViewModel() {
                     val now = System.currentTimeMillis()
                     if (now - lastUiPostMs > 100L) {
                         lastUiPostMs = now
-                        _currentSearch.postValue(synchronized(lock) { HashMap(expandableSearches) })
+                        _currentSearch.postValue(synchronized(searchMutex) { HashMap(expandableSearches) })
                     }
                 }
 
                 if (currentSearchIndex != currentIndex) return@withContext // this should prevent rewrite of existing data bug
 
-                _currentSearch.postValue(expandableSearches)
-                val list = bundleSearch(expandableSearches)
+                val finalSnapshot = synchronized(searchMutex) { HashMap(expandableSearches) }
+                _currentSearch.postValue(finalSnapshot)
+                val list = bundleSearch(finalSnapshot)
 
                 _searchResponse.postValue(Resource.Success(list))
             }

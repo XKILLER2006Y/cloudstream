@@ -33,7 +33,8 @@ import kotlin.system.exitProcess
 
 class ExceptionHandler(
     val errorFile: File,
-    val onError: (() -> Unit)
+    private val defaultHandler: Thread.UncaughtExceptionHandler? = null,
+    val onError: (() -> Boolean)
 ) : Thread.UncaughtExceptionHandler {
 
     override fun uncaughtException(thread: Thread, error: Throwable) {
@@ -53,9 +54,14 @@ class ExceptionHandler(
             }
         } catch (_: Throwable) {
         }
-        try {
+        val restarted = try {
             onError()
         } catch (_: Exception) {
+            false
+        }
+        if (!restarted && defaultHandler != null && defaultHandler !== this) {
+            defaultHandler.uncaughtException(thread, error)
+            return
         }
         exitProcess(1)
     }
@@ -71,19 +77,23 @@ class CloudStreamApp : Application(), SingletonImageLoader.Factory {
         // buildImageLoader(applicationContext)
 
         val ctx = this
-        ExceptionHandler(filesDir.resolve("last_error")) {
+        val priorHandler = Thread.getDefaultUncaughtExceptionHandler()
+        ExceptionHandler(filesDir.resolve("last_error"), priorHandler) {
             val lastCrashFile = ctx.filesDir.resolve("last_crash_timestamp")
             val now = System.currentTimeMillis()
             val prevTime = try { lastCrashFile.readText().trim().toLongOrNull() ?: 0L } catch (_: Exception) { 0L }
             val isCrashLoop = (now - prevTime) < 5000L
             try { lastCrashFile.writeText(now.toString()) } catch (_: Exception) {}
 
+            var launched = false
             if (!isCrashLoop) {
                 val launchIntent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
                 launchIntent?.component?.let { comp ->
                     ctx.startActivity(Intent.makeRestartActivityTask(comp))
+                    launched = true
                 }
             }
+            launched
         }.also {
             exceptionHandler = it
             Thread.setDefaultUncaughtExceptionHandler(it)

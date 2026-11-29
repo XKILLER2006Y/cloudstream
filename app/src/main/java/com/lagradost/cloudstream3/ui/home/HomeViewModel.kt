@@ -138,7 +138,7 @@ class HomeViewModel : ViewModel() {
     private var currentShuffledList: List<SearchResponse> = listOf()
 
     private fun autoloadRepo(): APIRepository {
-        return APIRepository(apis.withLock { apis.first { it.hasMainPage } })
+        return APIRepository(apis.withLock { apis.firstOrNull { it.hasMainPage } } ?: noneApi)
     }
 
     private val _availableWatchStatusTypes =
@@ -334,26 +334,27 @@ class HomeViewModel : ViewModel() {
     }
 
     private fun load(api: MainAPI, forceReload: Boolean = false): Job = ioSafe {
-        repo = //if (api != null) {
-            APIRepository(api)
-        //} else {
-        //    autoloadRepo()
-        //}
+        try {
+            repo = //if (api != null) {
+                APIRepository(api)
+            //} else {
+            //    autoloadRepo()
+            //}
 
-        _apiName.postValue(repo?.name)
-        _randomItems.postValue(listOf())
-        addJob?.cancelAndJoin()
-        previewMutex.withLock {
-            previewResponses.clear()
-            previewResponsesAdded.clear()
-        }
-        currentShuffledList = emptyList()
+            _apiName.postValue(repo?.name)
+            _randomItems.postValue(listOf())
+            addJob?.cancelAndJoin()
+            previewMutex.withLock {
+                previewResponses.clear()
+                previewResponsesAdded.clear()
+            }
+            currentShuffledList = emptyList()
 
-        if (repo?.hasMainPage != true) {
-            _page.postValue(Resource.Success(emptyMap()))
-            _preview.postValue(Resource.Failure(false, "No homepage"))
-            return@ioSafe
-        }
+            if (repo?.hasMainPage != true) {
+                _page.postValue(Resource.Success(emptyMap()))
+                _preview.postValue(Resource.Failure(false, "No homepage"))
+                return@ioSafe
+            }
 
         _preview.postValue(Resource.Loading())
 
@@ -451,10 +452,6 @@ class HomeViewModel : ViewModel() {
                 } catch (e: Exception) {
                     _randomItems.postValue(emptyList())
                     logError(e)
-                } finally {
-                    if (isCurrentlyLoadingName == api.name) {
-                        isCurrentlyLoadingName = null
-                    }
                 }
             }
 
@@ -469,9 +466,11 @@ class HomeViewModel : ViewModel() {
             }
 
             else -> Unit
-        }
-        if (isCurrentlyLoadingName == api.name) {
-            isCurrentlyLoadingName = null
+            }
+        } finally {
+            if (isCurrentlyLoadingName == api.name) {
+                isCurrentlyLoadingName = null
+            }
         }
     }
 
@@ -528,6 +527,10 @@ class HomeViewModel : ViewModel() {
     }
 
     override fun onCleared() {
+        onGoingLoad?.cancel()
+        onGoingLoad = null
+        addJob?.cancel()
+        addJob = null
         MainActivity.bookmarksUpdatedEvent -= bookmarksUpdatedCallback
         MainActivity.afterPluginsLoadedEvent -= afterPluginsLoadedCallback
         MainActivity.mainPluginsLoadedEvent -= afterMainPluginsLoadedCallback

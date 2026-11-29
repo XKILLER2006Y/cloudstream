@@ -233,7 +233,7 @@ class MALApi : SyncAPI() {
 
     private fun parseDate(string: String?): Long? {
         return try {
-            SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(string ?: return null)?.time
+            SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(string ?: return null)?.time
         } catch (_: Exception) {
             null
         }
@@ -360,12 +360,15 @@ class MALApi : SyncAPI() {
         }
 
         private fun parseDateLong(string: String?): Long? {
+            if (string.isNullOrBlank()) return null
             return try {
-                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.getDefault()).parse(
-                    string ?: return null
-                )?.time?.div(1000)
+                java.time.OffsetDateTime.parse(string).toEpochSecond()
             } catch (_: Exception) {
-                null
+                try {
+                    SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.ROOT).parse(string)?.time?.div(1000)
+                } catch (_: Exception) {
+                    null
+                }
             }
         }
     }
