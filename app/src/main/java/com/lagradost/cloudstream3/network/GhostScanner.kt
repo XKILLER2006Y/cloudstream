@@ -121,9 +121,10 @@ object GhostScanner {
                 timeout = 8000L,
                 verify = false
             )
+            val code = response.okhttpResponse.use { it.code }
             val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
-            val isSuccess = response.code in 200..399
-            val isCloudflareGated = response.code in setOf(401, 403, 405, 429, 503)
+            val isSuccess = code in 200..399
+            val isCloudflareGated = code in setOf(401, 403, 405, 429, 503)
 
             val tier = when {
                 !isSuccess && !isCloudflareGated -> ProviderStatusTier.DEAD
@@ -141,8 +142,8 @@ object GhostScanner {
                 statusTier = tier,
                 lastTestedMs = System.currentTimeMillis(),
                 errorMessage = when {
-                    isCloudflareGated -> "Cloudflare/anti-bot challenge (HTTP ${response.code})"
-                    !isSuccess -> "HTTP ${response.code}"
+                    isCloudflareGated -> "Cloudflare/anti-bot challenge (HTTP $code)"
+                    !isSuccess -> "HTTP $code"
                     else -> null
                 },
                 avgPlaybackStartMs = prev?.avgPlaybackStartMs ?: -1L,
@@ -531,22 +532,34 @@ object GhostScanner {
 
     var testClient: OkHttpClient? = null
 
+    @Volatile
+    private var cachedBaseClient: OkHttpClient? = null
+
+    @Volatile
+    private var cachedProbeClient: OkHttpClient? = null
+
     private fun getProbeClient(): OkHttpClient {
         testClient?.let { return it }
         return try {
-            app.baseClient.newBuilder()
+            val currentBase = app.baseClient
+            cachedProbeClient?.takeIf { currentBase === cachedBaseClient } ?: currentBase.newBuilder()
                 .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .callTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .build()
+                .also { built ->
+                    cachedBaseClient = currentBase
+                    cachedProbeClient = built
+                }
         } catch (_: Throwable) {
-            OkHttpClient.Builder()
+            cachedProbeClient ?: OkHttpClient.Builder()
                 .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .callTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .build()
+                .also { cachedProbeClient = it }
         }
     }
 
@@ -790,23 +803,12 @@ object GhostScanner {
         val startNano = System.nanoTime()
 
         val probeResult = try {
-            val headReqBuilder = Request.Builder().url(url).head()
-            headReqBuilder.header("User-Agent", USER_AGENT)
-            headers.forEach { (k, v) -> headReqBuilder.header(k, v) }
-            if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
-                headReqBuilder.header("Referer", referer)
-            }
+            val knownHls = isHls(url, null)
+            val knownDirect = !knownHls && isDirectMedia(url, null)
+            var code: Int
+            var isDead: Boolean
 
-            var (code, contentType) = okClient.newCall(headReqBuilder.build()).execute().use { response ->
-                response.code to response.header("Content-Type")?.lowercase()
-            }
-
-            val isHlsStream = isHls(url, contentType)
-            val isDirectMediaStream = isDirectMedia(url, contentType)
-            var isHtmlPayload = contentType?.contains("text/html") == true
-            var isDead = code in DEAD_HTTP_CODES
-
-            if (isHlsStream && (!isDead || code == 403)) {
+            if (knownHls) {
                 val hlsValid = validateHlsStream(url, headers, referer, okClient)
                 if (!hlsValid) {
                     isDead = true
@@ -815,7 +817,7 @@ object GhostScanner {
                     isDead = false
                     code = 200
                 }
-            } else if ((!isDead && (isDirectMediaStream || isHtmlPayload || code == 405 || code == 400)) || code == 403) {
+            } else if (knownDirect) {
                 val getReqBuilder = Request.Builder()
                     .url(url)
                     .get()
@@ -834,29 +836,91 @@ object GhostScanner {
                     Triple(getResponse.code, getResponse.header("Content-Type")?.lowercase(), bytes)
                 }
                 code = getCode
-                contentType = getContentType
-
-                isDead = false
-
                 val peekText = String(peekBytes.take(256).toByteArray(), Charsets.UTF_8).lowercase().trimStart()
-                isHtmlPayload = contentType?.contains("text/html") == true ||
+                val isHtmlPayload = getContentType?.contains("text/html") == true ||
+                    peekText.startsWith("<!doctype") ||
+                    peekText.startsWith("<html") ||
+                    peekText.startsWith("{\"error\"") ||
+                    peekText.startsWith("{\"message\"")
+
+                if (code in DEAD_HTTP_CODES) {
+                    isDead = true
+                } else if (isHtmlPayload || peekBytes.isEmpty() || !validateMediaBytes(peekBytes)) {
+                    isDead = true
+                    code = 415
+                } else {
+                    isDead = false
+                }
+            } else {
+                val headReqBuilder = Request.Builder().url(url).head()
+                headReqBuilder.header("User-Agent", USER_AGENT)
+                headers.forEach { (k, v) -> headReqBuilder.header(k, v) }
+                if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
+                    headReqBuilder.header("Referer", referer)
+                }
+
+                val headResult = okClient.newCall(headReqBuilder.build()).execute().use { response ->
+                    response.code to response.header("Content-Type")?.lowercase()
+                }
+                code = headResult.first
+                val contentType = headResult.second
+
+                val isHlsStream = isHls(url, contentType)
+                val isDirectMediaStream = isDirectMedia(url, contentType)
+                var isHtmlPayload = contentType?.contains("text/html") == true
+                isDead = code in DEAD_HTTP_CODES
+
+                if (isHlsStream && (!isDead || code == 403)) {
+                    val hlsValid = validateHlsStream(url, headers, referer, okClient)
+                    if (!hlsValid) {
+                        isDead = true
+                        code = 415
+                    } else {
+                        isDead = false
+                        code = 200
+                    }
+                } else if ((!isDead && (isDirectMediaStream || isHtmlPayload || code == 405 || code == 400)) || code == 403) {
+                    val getReqBuilder = Request.Builder()
+                        .url(url)
+                        .get()
+                        .header("User-Agent", USER_AGENT)
+                        .header("Range", "bytes=0-2048")
+                    headers.forEach { (k, v) -> getReqBuilder.header(k, v) }
+                    if (!referer.isNullOrBlank() && !headers.containsKey("referer") && !headers.containsKey("Referer")) {
+                        getReqBuilder.header("Referer", referer)
+                    }
+                    val (getCode, getContentType, peekBytes) = okClient.newCall(getReqBuilder.build()).execute().use { getResponse ->
+                        val bytes = try {
+                            readUpTo(getResponse.body.byteStream(), 2048)
+                        } catch (_: Throwable) {
+                            ByteArray(0)
+                        }
+                        Triple(getResponse.code, getResponse.header("Content-Type")?.lowercase(), bytes)
+                    }
+                    code = getCode
+
+                    isDead = false
+
+                    val peekText = String(peekBytes.take(256).toByteArray(), Charsets.UTF_8).lowercase().trimStart()
+                    isHtmlPayload = getContentType?.contains("text/html") == true ||
                         peekText.startsWith("<!doctype") ||
                         peekText.startsWith("<html") ||
                         peekText.startsWith("{\"error\"") ||
                         peekText.startsWith("{\"message\"")
 
-                if (code in DEAD_HTTP_CODES || isHtmlPayload || peekBytes.isEmpty()) {
-                    isDead = true
-                    if (isHtmlPayload || peekBytes.isEmpty()) code = 415
-                } else if (isDirectMediaStream) {
-                    val mediaValid = validateMediaBytes(peekBytes)
-                    if (!mediaValid) {
+                    if (code in DEAD_HTTP_CODES || isHtmlPayload || peekBytes.isEmpty()) {
                         isDead = true
-                        code = 415
+                        if (isHtmlPayload || peekBytes.isEmpty()) code = 415
+                    } else if (isDirectMediaStream) {
+                        val mediaValid = validateMediaBytes(peekBytes)
+                        if (!mediaValid) {
+                            isDead = true
+                            code = 415
+                        }
                     }
+                } else if (code in DEAD_HTTP_CODES) {
+                    isDead = true
                 }
-            } else if (code in DEAD_HTTP_CODES) {
-                isDead = true
             }
 
             val rttMs = ((System.nanoTime() - startNano) / 1_000_000L).coerceAtLeast(1L)

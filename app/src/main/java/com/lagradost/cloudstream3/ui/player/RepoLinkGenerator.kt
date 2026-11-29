@@ -10,7 +10,9 @@ import com.lagradost.cloudstream3.ui.result.ResultEpisode
 import com.lagradost.cloudstream3.utils.AppContextUtils.html
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 data class Cache(
@@ -41,6 +43,14 @@ class RepoLinkGenerator(
         }
 
         val cache = RepoCache(CACHE_SIZE)
+
+        private class InFlightExtraction(
+            val completion: CompletableDeferred<Boolean> = CompletableDeferred(),
+            val linkListeners: CopyOnWriteArrayList<(ExtractorLink) -> Unit> = CopyOnWriteArrayList(),
+            val subListeners: CopyOnWriteArrayList<(SubtitleData) -> Unit> = CopyOnWriteArrayList(),
+        )
+
+        private val inFlight = ConcurrentHashMap<Pair<String, String>, InFlightExtraction>()
     }
 
     override val hasCache = true
@@ -50,6 +60,39 @@ class RepoLinkGenerator(
     // this is a simple array that is used to instantly load links if they are already loaded
     //var linkCache = Array<Set<ExtractorLink>>(size = episodes.size, init = { setOf() })
     //var subsCache = Array<Set<SubtitleData>>(size = episodes.size, init = { setOf() })
+
+    private suspend fun joinInFlightExtraction(
+        flight: InFlightExtraction,
+        currentCache: Cache,
+        sourceTypes: Set<ExtractorLinkType>,
+        currentLinksUrls: MutableSet<String>,
+        currentSubsUrls: MutableSet<String>,
+        callback: (Pair<ExtractorLink?, ExtractorUri?>) -> Unit,
+        subtitleCallback: (SubtitleData) -> Unit,
+    ): Boolean {
+        val linkForwarder: (ExtractorLink) -> Unit = { link ->
+            if (currentLinksUrls.add(link.url) && sourceTypes.contains(link.type)) {
+                callback(link to null)
+            }
+        }
+        val subForwarder: (SubtitleData) -> Unit = { sub ->
+            if (currentSubsUrls.add(sub.url)) {
+                subtitleCallback(sub)
+            }
+        }
+        flight.linkListeners.add(linkForwarder)
+        flight.subListeners.add(subForwarder)
+        try {
+            synchronized(currentCache) {
+                currentCache.linkCache.forEach { link -> linkForwarder(link) }
+                currentCache.subtitleCache.forEach { sub -> subForwarder(sub) }
+            }
+            return flight.completion.await()
+        } finally {
+            flight.linkListeners.remove(linkForwarder)
+            flight.subListeners.remove(subForwarder)
+        }
+    }
 
     @Throws
     override suspend fun generateLinks(
@@ -76,10 +119,26 @@ class RepoLinkGenerator(
 
         // These act as a general filter to prevent duplication of links or names
         // Avoid any possible ConcurrentModificationException
-        val currentLinksUrls = ConcurrentHashMap.newKeySet<String>()
-        val currentSubsUrls = ConcurrentHashMap.newKeySet<String>()
+        val currentLinksUrls: MutableSet<String> =
+            java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+        val currentSubsUrls: MutableSet<String> =
+            java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
         // Use atomics as otherwise we get race conditions when incrementing, while rare it did actually happen!
         val lastCountedSuffix = ConcurrentHashMap<String, AtomicInteger>()
+
+        if (!clearCache) {
+            inFlight[cacheKey]?.let { existing ->
+                return joinInFlightExtraction(
+                    existing,
+                    currentCache,
+                    sourceTypes,
+                    currentLinksUrls,
+                    currentSubsUrls,
+                    callback,
+                    subtitleCallback,
+                )
+            }
+        }
 
         synchronized(currentCache) {
             val outdatedCache =
@@ -117,62 +176,93 @@ class RepoLinkGenerator(
             }
         }
 
-        val result = APIRepository(
-            getApiFromNameNull(current.apiName) ?: throw Exception("This provider does not exist")
-        ).loadLinks(
-            current.data,
-            isCasting = isCasting,
-            subtitleCallback = { file ->
-                Log.d(TAG, "Loaded SubtitleFile: $file")
-                val correctFile = PlayerSubtitleHelper.getSubtitleData(file)
-                if (correctFile.url.isBlank() || !currentSubsUrls.add(correctFile.url)) {
-                    return@loadLinks
-                }
-
-                // this part makes sure that all names are unique for UX
-                val nameDecoded = correctFile.originalName.html().toString()
-                    .trim() // `%3Ch1%3Esub%20name…` → `<h1>sub name…` → `sub name…`
-                val suffixCount =
-                    lastCountedSuffix.getOrPut(nameDecoded) { AtomicInteger(0) }.incrementAndGet()
-
-                val updatedFile =
-                    correctFile.copy(originalName = nameDecoded, nameSuffix = "$suffixCount")
-
-                synchronized(currentCache) {
-                    if (currentCache.subtitleCache.add(updatedFile)) {
-                        subtitleCallback(updatedFile)
-                        currentCache.lastCachedTimestamp = unixTime
-                    }
-                }
-            },
-            callback = { link ->
-                Log.d(TAG, "Loaded ExtractorLink: $link")
-                if (link.url.isBlank() || !currentLinksUrls.add(link.url)) {
-                    return@loadLinks
-                }
-
-                synchronized(currentCache) {
-                    if (currentCache.linkCache.add(link)) {
-                        if (sourceTypes.contains(link.type)) {
-                            callback(Pair(link, null))
-                        }
-
-                        currentCache.linkCache.add(link)
-                        currentCache.lastCachedTimestamp = unixTime
-                    }
-                }
+        val mine = InFlightExtraction()
+        if (!clearCache) {
+            val existing = inFlight.putIfAbsent(cacheKey, mine)
+            if (existing != null) {
+                return joinInFlightExtraction(
+                    existing,
+                    currentCache,
+                    sourceTypes,
+                    currentLinksUrls,
+                    currentSubsUrls,
+                    callback,
+                    subtitleCallback,
+                )
             }
-        )
-
-        val hasWorkingLinks = synchronized(currentCache) {
-            currentCache.saturated = currentCache.linkCache.isNotEmpty()
-            currentCache.lastCachedTimestamp = unixTime
-            currentCache.linkCache.isNotEmpty()
         }
 
-        // Real stream extraction feedback into provider health (extraction vitality only, isPlayback = false)
-        com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(current.apiName, hasWorkingLinks, isPlayback = false)
+        var extractionResult = false
+        try {
+            val result = APIRepository(
+                getApiFromNameNull(current.apiName) ?: throw Exception("This provider does not exist")
+            ).loadLinks(
+                current.data,
+                isCasting = isCasting,
+                subtitleCallback = { file ->
+                    Log.d(TAG, "Loaded SubtitleFile: $file")
+                    val correctFile = PlayerSubtitleHelper.getSubtitleData(file)
+                    if (correctFile.url.isBlank() || !currentSubsUrls.add(correctFile.url)) {
+                        return@loadLinks
+                    }
 
-        return result
+                    // this part makes sure that all names are unique for UX
+                    val nameDecoded = correctFile.originalName.html().toString()
+                        .trim() // `%3Ch1%3Esub%20name…` → `<h1>sub name…` → `sub name…`
+                    val suffixCount =
+                        lastCountedSuffix.getOrPut(nameDecoded) { AtomicInteger(0) }.incrementAndGet()
+
+                    val updatedFile =
+                        correctFile.copy(originalName = nameDecoded, nameSuffix = "$suffixCount")
+
+                    val addedSub = synchronized(currentCache) {
+                        if (currentCache.subtitleCache.add(updatedFile)) {
+                            subtitleCallback(updatedFile)
+                            currentCache.lastCachedTimestamp = unixTime
+                            true
+                        } else false
+                    }
+                    if (addedSub) {
+                        mine.subListeners.forEach { listener -> listener(updatedFile) }
+                    }
+                },
+                callback = { link ->
+                    Log.d(TAG, "Loaded ExtractorLink: $link")
+                    if (link.url.isBlank() || !currentLinksUrls.add(link.url)) {
+                        return@loadLinks
+                    }
+
+                    val addedLink = synchronized(currentCache) {
+                        if (currentCache.linkCache.add(link)) {
+                            if (sourceTypes.contains(link.type)) {
+                                callback(Pair(link, null))
+                            }
+                            currentCache.lastCachedTimestamp = unixTime
+                            true
+                        } else false
+                    }
+                    if (addedLink) {
+                        mine.linkListeners.forEach { listener -> listener(link) }
+                    }
+                }
+            )
+
+            val hasWorkingLinks = synchronized(currentCache) {
+                currentCache.saturated = currentCache.linkCache.isNotEmpty()
+                currentCache.lastCachedTimestamp = unixTime
+                currentCache.linkCache.isNotEmpty()
+            }
+
+            // Real stream extraction feedback into provider health (extraction vitality only, isPlayback = false)
+            com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(current.apiName, hasWorkingLinks, isPlayback = false)
+
+            extractionResult = result
+            return result
+        } finally {
+            if (!clearCache) {
+                inFlight.remove(cacheKey, mine)
+            }
+            mine.completion.complete(extractionResult)
+        }
     }
 }

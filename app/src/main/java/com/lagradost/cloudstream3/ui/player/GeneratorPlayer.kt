@@ -136,6 +136,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import java.io.Serializable
 import java.util.Calendar
 import java.util.UUID
@@ -1948,40 +1949,82 @@ class GeneratorPlayer : FullScreenPlayer() {
             var resolvedMovieTitle: String? = null
             var targetIndex = 0
 
-            for (api in candidateApis) {
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                try {
-                    val repo = com.lagradost.cloudstream3.ui.APIRepository(api)
-                    val searchResult = repo.search(searchQuery, 1)
-                    val items = if (searchResult is Resource.Success) searchResult.value.items else emptyList()
+            data class FailoverMatch(
+                val generator: RepoLinkGenerator,
+                val apiName: String,
+                val movieTitle: String,
+                val episodeIndex: Int,
+            )
 
-                    // Rank candidates with strict confidence threshold (minimum 75% score)
-                    val bestMatch = items.asSequence()
-                        .map { candidate ->
-                            candidate to PlayerTitleMatcher.scoreCandidateMatch(candidate, movieName, targetYear, currentLoad.type)
-                        }
-                        .filter { it.second >= 75 }
-                        .maxByOrNull { it.second }
-                        ?.first ?: continue
+            val winnerLock = Any()
+            var winner: FailoverMatch? = null
+            val failoverSemaphore = kotlinx.coroutines.sync.Semaphore(3)
+            kotlinx.coroutines.coroutineScope {
+                val raceScope = this
+                candidateApis.map { api ->
+                    raceScope.launch {
+                        failoverSemaphore.withPermit {
+                            if (synchronized(winnerLock) { winner != null }) return@withPermit
+                            kotlinx.coroutines.withTimeoutOrNull(7_000L) {
+                                val repo = com.lagradost.cloudstream3.ui.APIRepository(api)
+                                val searchResult = repo.search(searchQuery, 1)
+                                val items = if (searchResult is Resource.Success) searchResult.value.items else emptyList()
 
-                    val loadRes = repo.load(bestMatch.url)
-                    if (loadRes is Resource.Success) {
-                        val data = loadRes.value
-                        val episodes = PlayerTitleMatcher.buildFailoverEpisodes(data, api.name)
-                        val matchedEpIndex = PlayerTitleMatcher.findMatchingEpisodeIndex(episodes, curSeasonNum, curEpNum)
-                        if (matchedEpIndex != null) {
-                            resolvedGenerator = RepoLinkGenerator(episodes, data)
-                            resolvedApiName = api.name
-                            resolvedMovieTitle = bestMatch.name
-                            targetIndex = matchedEpIndex
-                            break
+                                // Rank candidates with strict confidence threshold (minimum 75% score)
+                                val bestMatch = items.asSequence()
+                                    .map { candidate ->
+                                        candidate to PlayerTitleMatcher.scoreCandidateMatch(candidate, movieName, targetYear, currentLoad.type)
+                                    }
+                                    .filter { it.second >= 75 }
+                                    .maxByOrNull { it.second }
+                                    ?.first ?: return@withTimeoutOrNull
+
+                                if (synchronized(winnerLock) { winner != null }) return@withTimeoutOrNull
+                                val loadRes = repo.load(bestMatch.url)
+                                if (loadRes is Resource.Success) {
+                                    val data = loadRes.value
+                                    val episodes = PlayerTitleMatcher.buildFailoverEpisodes(data, api.name)
+                                    val matchedEpIndex = PlayerTitleMatcher.findMatchingEpisodeIndex(episodes, curSeasonNum, curEpNum)
+                                    if (matchedEpIndex != null) {
+                                        val match = FailoverMatch(
+                                            generator = RepoLinkGenerator(episodes, data),
+                                            apiName = api.name,
+                                            movieTitle = bestMatch.name,
+                                            episodeIndex = matchedEpIndex,
+                                        )
+                                        val won = synchronized(winnerLock) {
+                                            if (winner == null) {
+                                                winner = match
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        }
+                                        if (won) {
+                                            raceScope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                } catch (c: kotlinx.coroutines.CancellationException) {
-                    throw c
-                } catch (t: Throwable) {
-                    logError(t)
+                }.forEach { job ->
+                    try {
+                        job.join()
+                    } catch (c: kotlinx.coroutines.CancellationException) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        if (synchronized(winnerLock) { winner == null }) throw c
+                    } catch (t: Throwable) {
+                        logError(t)
+                    }
                 }
+            }
+
+            winner?.let {
+                resolvedGenerator = it.generator
+                resolvedApiName = it.apiName
+                resolvedMovieTitle = it.movieTitle
+                targetIndex = it.episodeIndex
             }
 
             runOnMainThread {

@@ -112,7 +112,11 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
 
     override suspend fun doWork(): Result {
         try {
-//        println("Update subscriptions!")
+            val subscriptions = getAllSubscriptions()
+            if (subscriptions.isEmpty()) {
+                return Result.success()
+            }
+
             context.createNotificationChannel(
                 SUBSCRIPTION_CHANNEL_ID,
                 SUBSCRIPTION_CHANNEL_NAME,
@@ -137,12 +141,6 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
             }
 
             try {
-                val subscriptions = getAllSubscriptions()
-
-                if (subscriptions.isEmpty()) {
-                    return Result.success()
-                }
-
                 val max = subscriptions.size
                 val progress = AtomicInteger(0)
 
