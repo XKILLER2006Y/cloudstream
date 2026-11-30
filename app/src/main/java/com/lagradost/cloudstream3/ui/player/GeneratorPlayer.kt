@@ -623,6 +623,9 @@ class GeneratorPlayer : FullScreenPlayer() {
             ) {
                 nextEpisodeSelection = null
             }
+            player.setMediaMetadata(
+                PlayerNotificationFactory.buildMediaMetadata(currentMeta ?: uri, url)
+            )
             player.loadPlayer(
                 ctx,
                 sameEpisode,

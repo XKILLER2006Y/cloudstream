@@ -747,9 +747,21 @@ class PlayerView @JvmOverloads constructor(
     private fun playerUpdated(player: Any?) {
         if (player is ExoPlayer) {
             mMediaSession?.release()
+            val sessionActivity = androidx.core.app.PendingIntentCompat.getActivity(
+                context,
+                0,
+                Intent(context, com.lagradost.cloudstream3.MainActivity::class.java),
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+                false
+            )
             mMediaSession = MediaSession.Builder(context, player)
                 // Ensure unique ID for concurrent players.
                 .setId(System.currentTimeMillis().toString())
+                .apply {
+                    if (sessionActivity != null) {
+                        setSessionActivity(sessionActivity)
+                    }
+                }
                 .build()
 
             exoPlayerView?.apply {

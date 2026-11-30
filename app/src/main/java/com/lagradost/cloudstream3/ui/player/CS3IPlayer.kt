@@ -165,6 +165,14 @@ class CS3IPlayer : IPlayer {
         } ?: false
 
     private var playBackSpeed: Float = 1.0f
+    private var currentMediaMetadata: androidx.media3.common.MediaMetadata? = null
+
+    override fun setMediaMetadata(metadata: androidx.media3.common.MediaMetadata?) {
+        currentMediaMetadata = metadata
+        if (metadata != null) {
+            exoPlayer?.playlistMetadata = metadata
+        }
+    }
 
     /**
      * Shared compressor instance — only created when the setting is enabled.
@@ -1542,6 +1550,7 @@ class CS3IPlayer : IPlayer {
                 assHandler.init(this)
             }
             setPlayWhenReady(playWhenReady)
+            currentMediaMetadata?.let { playlistMetadata = it }
             // Merge video, subtitles and external audio tracks
             val allSources = listOf(videoMediaSource) + subSources + audioSources
             if (currentWindow > 0) {
@@ -2018,7 +2027,7 @@ class CS3IPlayer : IPlayer {
         try {
             currentDownloadedFile = data
 
-            val mediaItem = PlayerDataSourceFactory.getMediaItem(MimeTypes.VIDEO_MP4, data.uri)
+            val mediaItem = PlayerDataSourceFactory.getMediaItem(MimeTypes.VIDEO_MP4, data.uri, currentMediaMetadata)
             val offlineSourceFactory = PlayerDataSourceFactory.createOfflineSource(context)
 
             val (subSources, activeSubtitles) = PlayerDataSourceFactory.createSubtitleSources(
@@ -2190,14 +2199,14 @@ class CS3IPlayer : IPlayer {
 
             val mediaItems = when (link) {
                 is ExtractorLinkPlayList -> link.playlist.map {
-                    MediaItemSlice(PlayerDataSourceFactory.getMediaItem(mime, it.url), it.durationUs)
+                    MediaItemSlice(PlayerDataSourceFactory.getMediaItem(mime, it.url, currentMediaMetadata), it.durationUs)
                 }
 
                 is DrmExtractorLink -> {
                     listOf(
                         // Single sliced list with unset length
                         MediaItemSlice(
-                            PlayerDataSourceFactory.getMediaItem(mime, link.url), Long.MIN_VALUE,
+                            PlayerDataSourceFactory.getMediaItem(mime, link.url, currentMediaMetadata), Long.MIN_VALUE,
                             drm = DrmMetadata(
                                 kid = link.kid,
                                 key = link.key,
@@ -2212,7 +2221,7 @@ class CS3IPlayer : IPlayer {
 
                 else -> listOf(
                     // Single sliced list with unset length
-                    MediaItemSlice(PlayerDataSourceFactory.getMediaItem(mime, link.url), Long.MIN_VALUE)
+                    MediaItemSlice(PlayerDataSourceFactory.getMediaItem(mime, link.url, currentMediaMetadata), Long.MIN_VALUE)
                 )
             }
 

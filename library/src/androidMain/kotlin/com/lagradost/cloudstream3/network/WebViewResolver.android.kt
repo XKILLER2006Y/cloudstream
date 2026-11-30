@@ -104,6 +104,10 @@ actual class WebViewResolver actual constructor(
         request: Request,
         requestCallBack: (Request) -> Boolean
     ): Pair<Request?, List<Request>> {
+        if (WebViewSearchGuard.isBulkSearchActive()) {
+            Log.i(TAG, "Skipping WebViewResolver during multi-provider bulk search: ${request.url}")
+            return null to emptyList()
+        }
         val url = request.url.toString()
         val headers = request.headers
         Log.i(TAG, "Initial web-view request: $url")
@@ -140,10 +144,15 @@ actual class WebViewResolver actual constructor(
         main {
             if (destroyed.get()) return@main
             try {
-                webView = WebView(
-                    (getContext() as? Context)
-                        ?: throw RuntimeException("No base context in WebViewResolver")
-                ).apply {
+                val baseCtx = (getContext() as? Context)
+                    ?: throw RuntimeException("No base context in WebViewResolver")
+                val safeWebView = try {
+                    val appCtx = baseCtx.applicationContext ?: baseCtx
+                    WebView(appCtx)
+                } catch (_: Throwable) {
+                    WebView(baseCtx)
+                }
+                webView = safeWebView.apply {
                     // Bare minimum to bypass captcha
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
@@ -331,11 +340,15 @@ actual class WebViewResolver actual constructor(
             }
         }
 
+        val cancelHandle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion { cause ->
+            if (cause != null) destroyWebView()
+        }
         val res = try {
             withTimeoutOrNull(timeout) {
                 deferred.await()
             }
         } finally {
+            cancelHandle?.dispose()
             destroyWebView()
         }
         if (res == null) {

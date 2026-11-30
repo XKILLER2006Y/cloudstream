@@ -373,51 +373,59 @@ class SearchViewModel : ViewModel() {
                 val providerTimeoutMs = memBudget.searchProviderTimeoutMs
                 var lastUiPostMs = 0L
                 val allowNsfw = ignoreSettings || isNsfwSearchAllowed()
-                GhostScanner.sortRepos(repos).filter { a ->
+                val activeRepos = GhostScanner.sortRepos(repos).filter { a ->
                     (ignoreSettings || providersActive.contains(a.name)) && (!isQuickSearch || a.hasQuickSearch)
-                }.amap(concurrency) { a -> // Memory-tier bounded parallelism + per-provider timeout
-                    val t0 = System.currentTimeMillis()
-                    val search = withTimeoutOrNull(providerTimeoutMs) {
-                        if (isQuickSearch) a.quickSearch(query) else a.search(query, 1)
-                    } ?: Resource.Failure(
-                        isNetworkError = true,
-                        errorString = "Timed out after ${providerTimeoutMs}ms",
-                    )
-                    val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
-                    if (currentSearchIndex != currentIndex) return@amap
-                    if (search is Resource.Success) {
-                        val searchValue = search.value
-                        val visibleItems = SearchRelevanceHelper.deduplicateItems(
-                            filterSearchItems(searchValue.items, allowNsfw)
+                }
+                suspend fun runSearch() {
+                    activeRepos.amap(concurrency) { a -> // Memory-tier bounded parallelism + per-provider timeout
+                        val t0 = System.currentTimeMillis()
+                        val search = withTimeoutOrNull(providerTimeoutMs) {
+                            if (isQuickSearch) a.quickSearch(query) else a.search(query, 1)
+                        } ?: Resource.Failure(
+                            isNetworkError = true,
+                            errorString = "Timed out after ${providerTimeoutMs}ms",
                         )
-                        if (visibleItems.isNotEmpty()) {
-                            ProviderHealthHelper.recordResult(a.name, success = true)
-                            GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = true)
-                            synchronized(searchMutex) {
-                                expandableSearches[a.name] =
-                                    ExpandableSearchList(
-                                        visibleItems,
-                                        1,
-                                        searchValue.hasNext,
-                                        searchValue.isHorizontalImages
-                                    )
+                        val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
+                        if (currentSearchIndex != currentIndex) return@amap
+                        if (search is Resource.Success) {
+                            val searchValue = search.value
+                            val visibleItems = SearchRelevanceHelper.deduplicateItems(
+                                filterSearchItems(searchValue.items, allowNsfw)
+                            )
+                            if (visibleItems.isNotEmpty()) {
+                                ProviderHealthHelper.recordResult(a.name, success = true)
+                                GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = true)
+                                synchronized(searchMutex) {
+                                    expandableSearches[a.name] =
+                                        ExpandableSearchList(
+                                            visibleItems,
+                                            1,
+                                            searchValue.hasNext,
+                                            searchValue.isHorizontalImages
+                                        )
+                                }
+                            }
+                        } else if (search is Resource.Failure && search.isNetworkError) {
+                            val isCatalogMiss = search.errorString.contains("no result", ignoreCase = true) ||
+                                search.errorString.contains("empty", ignoreCase = true) ||
+                                search.errorString.contains("not found", ignoreCase = true)
+                            if (!isCatalogMiss) {
+                                ProviderHealthHelper.recordResult(a.name, success = false)
+                                GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = false)
                             }
                         }
-                    } else if (search is Resource.Failure && search.isNetworkError) {
-                        val isCatalogMiss = search.errorString.contains("no result", ignoreCase = true) ||
-                            search.errorString.contains("empty", ignoreCase = true) ||
-                            search.errorString.contains("not found", ignoreCase = true)
-                        if (!isCatalogMiss) {
-                            ProviderHealthHelper.recordResult(a.name, success = false)
-                            GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = false)
+
+                        val now = System.currentTimeMillis()
+                        if (now - lastUiPostMs > 100L) {
+                            lastUiPostMs = now
+                            _currentSearch.postValue(synchronized(searchMutex) { HashMap(expandableSearches) })
                         }
                     }
-
-                    val now = System.currentTimeMillis()
-                    if (now - lastUiPostMs > 100L) {
-                        lastUiPostMs = now
-                        _currentSearch.postValue(synchronized(searchMutex) { HashMap(expandableSearches) })
-                    }
+                }
+                if (activeRepos.size > 1) {
+                    com.lagradost.cloudstream3.network.WebViewSearchGuard.withBulkSearch { runSearch() }
+                } else {
+                    runSearch()
                 }
 
                 if (currentSearchIndex != currentIndex) return@withContext // this should prevent rewrite of existing data bug

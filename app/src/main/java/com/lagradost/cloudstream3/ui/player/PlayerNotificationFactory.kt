@@ -26,6 +26,62 @@ import kotlinx.coroutines.delay
  */
 @OptIn(UnstableApi::class)
 internal object PlayerNotificationFactory {
+    fun buildMediaMetadata(
+        meta: Any?,
+        fallbackLink: com.lagradost.cloudstream3.utils.ExtractorLink? = null,
+    ): androidx.media3.common.MediaMetadata {
+        var title: String? = null
+        var subtitle: String? = null
+        var artist: String? = null
+        var artworkUrl: String? = null
+
+        when (meta) {
+            is ResultEpisode -> {
+                title = meta.headerName.takeIf { it.isNotBlank() }
+                    ?: meta.name?.takeIf { it.isNotBlank() }
+                    ?: fallbackLink?.name?.takeIf { it.isNotBlank() }
+                subtitle = meta.name?.takeIf { it.isNotBlank() && it != title }
+                    ?: meta.apiName.takeIf { it.isNotBlank() }
+                artist = meta.apiName.takeIf { it.isNotBlank() }
+                    ?: fallbackLink?.source?.takeIf { it.isNotBlank() }
+                artworkUrl = meta.poster?.trim()?.takeIf {
+                    it.startsWith("http://") || it.startsWith("https://")
+                }
+            }
+            is ExtractorUri -> {
+                title = (meta.headerName ?: meta.name).takeIf { it.isNotBlank() }
+                subtitle = if (!meta.headerName.isNullOrBlank() && meta.name != meta.headerName) {
+                    meta.name.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+            }
+            else -> {
+                title = fallbackLink?.name?.takeIf { it.isNotBlank() }
+                    ?: fallbackLink?.source?.takeIf { it.isNotBlank() }
+                artist = fallbackLink?.source?.takeIf { it.isNotBlank() }
+            }
+        }
+
+        val builder = androidx.media3.common.MediaMetadata.Builder()
+            .setMediaType(androidx.media3.common.MediaMetadata.MEDIA_TYPE_VIDEO)
+        if (!title.isNullOrBlank()) {
+            builder.setTitle(title).setDisplayTitle(title)
+        }
+        if (!subtitle.isNullOrBlank()) {
+            builder.setSubtitle(subtitle)
+        }
+        if (!artist.isNullOrBlank()) {
+            builder.setArtist(artist)
+        }
+        if (!artworkUrl.isNullOrBlank()) {
+            runCatching { android.net.Uri.parse(artworkUrl) }.getOrNull()?.let { uri ->
+                builder.setArtworkUri(uri)
+            }
+        }
+        return builder.build()
+    }
+
     // https://github.com/androidx/media/blob/main/libraries/ui/src/main/java/androidx/media3/ui/PlayerNotificationManager.java#L1517
     private fun createBroadcastIntent(
         action: String,

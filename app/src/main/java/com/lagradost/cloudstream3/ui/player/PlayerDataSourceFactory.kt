@@ -219,13 +219,25 @@ internal object PlayerDataSourceFactory {
             .setMimeType(mimeType)
     }
 
-    fun getMediaItem(mimeType: String, uri: Uri): MediaItem {
-        return getMediaItemBuilder(mimeType).setUri(uri).build()
+    fun getMediaItem(
+        mimeType: String,
+        uri: Uri,
+        mediaMetadata: androidx.media3.common.MediaMetadata? = null,
+    ): MediaItem {
+        return getMediaItemBuilder(mimeType)
+            .setUri(uri)
+            .apply { if (mediaMetadata != null) setMediaMetadata(mediaMetadata) }
+            .build()
     }
 
-    fun getMediaItem(mimeType: String, url: String): MediaItem {
+    fun getMediaItem(
+        mimeType: String,
+        url: String,
+        mediaMetadata: androidx.media3.common.MediaMetadata? = null,
+    ): MediaItem {
         return getMediaItemBuilder(mimeType)
             .setUri(SmartStreamCompatibility.sanitizeStreamUrl(url))
+            .apply { if (mediaMetadata != null) setMediaMetadata(mediaMetadata) }
             .build()
     }
 

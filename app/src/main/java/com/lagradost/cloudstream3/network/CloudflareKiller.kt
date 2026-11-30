@@ -124,10 +124,12 @@ class CloudflareKiller : Interceptor {
     }
 
     private suspend fun bypassCloudflare(chain: Interceptor.Chain, request: Request): Response? {
+        if (chain.call().isCanceled()) return null
         val host = request.url.host
         val lock = hostLocks.computeIfAbsent(host) { Mutex() }
 
         return lock.withLock {
+            if (chain.call().isCanceled()) return@withLock null
             // Check if another concurrent request already solved and populated savedCookies
             savedCookies[host]?.let { cookies ->
                 return@withLock proceed(chain, request, cookies)
@@ -138,6 +140,10 @@ class CloudflareKiller : Interceptor {
             // If no cookies then try to get them
             // Remove this if statement if cookies expire
             if (!trySolveWithSavedCookies(request)) {
+                if (chain.call().isCanceled() || WebViewSearchGuard.isBulkSearchActive()) {
+                    Log.d(TAG, "Skipping interactive cloudflare WebView during canceled/bulk search: ${request.url}")
+                    return@withLock null
+                }
                 Log.d(TAG, "Loading webview to solve cloudflare for ${request.url}")
                 WebViewResolver(
                     // Never exit based on url
@@ -147,7 +153,8 @@ class CloudflareKiller : Interceptor {
                     // Cannot use okhttp (i think intercepting cookies fails which causes the issues)
                     useOkhttp = false,
                     // Match every url for the requestCallBack
-                    additionalUrls = listOf(Regex("."))
+                    additionalUrls = listOf(Regex(".")),
+                    timeout = 20_000L
                 ).resolveUsingWebView(
                     url
                 ) {
