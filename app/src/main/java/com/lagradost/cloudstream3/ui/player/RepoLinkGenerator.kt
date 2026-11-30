@@ -247,14 +247,25 @@ class RepoLinkGenerator(
                 }
             )
 
-            val hasWorkingLinks = synchronized(currentCache) {
+            val (hasWorkingLinks, extractedCount, maxQualityHeight) = synchronized(currentCache) {
                 currentCache.saturated = currentCache.linkCache.isNotEmpty()
                 currentCache.lastCachedTimestamp = unixTime
-                currentCache.linkCache.isNotEmpty()
+                Triple(
+                    currentCache.linkCache.isNotEmpty(),
+                    currentCache.linkCache.size,
+                    currentCache.linkCache.maxOfOrNull { it.quality } ?: 0
+                )
             }
 
             // Real stream extraction feedback into provider health (extraction vitality only, isPlayback = false)
             com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(current.apiName, hasWorkingLinks, isPlayback = false)
+            if (hasWorkingLinks) {
+                com.lagradost.cloudstream3.network.GhostScanner.recordStreamExtractionTelemetry(
+                    providerName = current.apiName,
+                    extractedLinkCount = extractedCount,
+                    maxQualityHeight = maxQualityHeight
+                )
+            }
 
             extractionResult = result
             return result

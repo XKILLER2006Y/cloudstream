@@ -222,6 +222,17 @@ object ProviderHealthHelper {
     private val activeProbes = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val lastProbeTime = ConcurrentHashMap<String, Long>()
 
+    private fun hasProvenPlayback(apiName: String): Boolean {
+        val record = healthMap[apiName]
+        val hasLocalPlayback = record != null && synchronized(record) {
+            record.playbackSuccesses > 0 && record.playbackSuccesses >= record.playbackFailures
+        }
+        if (hasLocalPlayback) return true
+        return GhostScanner.getHealth(apiName)?.let {
+            it.playbackSuccessCount > 0 && it.playbackSuccessCount >= it.playbackFailureCount
+        } == true
+    }
+
     /**
      * Viewport-scoped lazy micro-probing: probes visible/candidate HTTP providers
      * with bounded concurrency and a 60-second cooldown cache so list updates stay responsive.
@@ -237,10 +248,9 @@ object ProviderHealthHelper {
         val now = System.currentTimeMillis()
         val targets = apis
             .filter { api ->
-                val url = api.mainUrl.trim()
-                val isHttpApi = url.startsWith("http://") || url.startsWith("https://")
+                val isPingable = GhostScanner.isPingableProviderUrl(api.mainUrl)
                 val last = lastProbeTime[api.name] ?: 0L
-                isHttpApi && (forceRefresh || now - last > 60_000L) && !activeProbes.contains(api.name)
+                isPingable && (forceRefresh || now - last > 60_000L) && !activeProbes.contains(api.name)
             }
             .take(limit)
 
@@ -260,7 +270,9 @@ object ProviderHealthHelper {
                         try {
                             semaphore.withPermit {
                                 val health = GhostScanner.pingProvider(api)
-                                recordResult(api.name, health.isOnline)
+                                if (health.isOnline || !hasProvenPlayback(api.name)) {
+                                    recordResult(api.name, health.isOnline)
+                                }
                                 lastProbeTime[api.name] = System.currentTimeMillis()
                             }
                         } catch (e: CancellationException) {

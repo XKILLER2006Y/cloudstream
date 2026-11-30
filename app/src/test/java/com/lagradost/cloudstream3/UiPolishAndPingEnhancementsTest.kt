@@ -1,14 +1,21 @@
 package com.lagradost.cloudstream3
 
 import com.lagradost.cloudstream3.network.GhostScanner
+import com.lagradost.cloudstream3.network.ProviderStatusTier
 import com.lagradost.cloudstream3.network.StreamProbeResult
 import com.lagradost.cloudstream3.ui.player.GeneratorPlayer
 import com.lagradost.cloudstream3.ui.player.SubtitleData
 import com.lagradost.cloudstream3.ui.player.SubtitleOrigin
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.ProviderHealthHelper
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,12 +33,16 @@ class UiPolishAndPingEnhancementsTest {
 
     @Before
     fun setUp() {
-        GhostScanner.clearProbeCache()
+        GhostScanner.testClient = null
+        GhostScanner.clearAllHealthForTest()
+        ProviderHealthHelper.clear()
     }
 
     @After
     fun tearDown() {
-        GhostScanner.clearProbeCache()
+        GhostScanner.testClient = null
+        GhostScanner.clearAllHealthForTest()
+        ProviderHealthHelper.clear()
     }
 
     @Test
@@ -120,6 +131,139 @@ class UiPolishAndPingEnhancementsTest {
 
         val ghost = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/network/GhostScanner.kt").readText()
         assertTrue(ghost.contains(".head()"))
-        assertTrue(ghost.contains("if (headCode == 405 || headCode == 400 || headCode == 501)"))
+        assertTrue(ghost.contains("if (headCode in setOf(400, 403, 404, 405, 501))"))
+    }
+
+    @Test
+    fun formatExtractorLink_deduplicatesRedundantTokenSubsetHoster() = runBlocking {
+        val redundant = newExtractorLink(
+            source = "MovieBox MP4 Hindi Audio",
+            name = "MovieBox MP4 (HEVC) (Hindi Audio)",
+            url = "https://cdn.example.com/movie-hevc.mp4",
+            type = ExtractorLinkType.VIDEO
+        ) {
+            quality = Qualities.P1080.value
+        }
+        val formattedRedundant = GhostScanner.formatExtractorLink(redundant)
+        assertFalse(
+            "Token-subset hoster must not duplicate before title: $formattedRedundant",
+            formattedRedundant.contains("•")
+        )
+        assertTrue(formattedRedundant.startsWith("MovieBox MP4 (HEVC) (Hindi Audio)"))
+
+        val distinct = newExtractorLink(
+            source = "VidSrc",
+            name = "Server 1",
+            url = "https://cdn.example.com/server1.mp4",
+            type = ExtractorLinkType.VIDEO
+        ) {
+            quality = Qualities.P1080.value
+        }
+        val formattedDistinct = GhostScanner.formatExtractorLink(distinct)
+        assertTrue(
+            "Distinct hoster prefix must be preserved: $formattedDistinct",
+            formattedDistinct.startsWith("VidSrc • Server 1")
+        )
+    }
+
+    @Test
+    fun isPingableProviderUrl_rejectsLoopbackAndPlaceholderHosts() {
+        assertFalse(GhostScanner.isPingableProviderUrl("http://localhost"))
+        assertFalse(GhostScanner.isPingableProviderUrl("http://127.0.0.1:8080"))
+        assertFalse(GhostScanner.isPingableProviderUrl("https://0.0.0.0/api"))
+        assertFalse(GhostScanner.isPingableProviderUrl("https://example.com"))
+        assertFalse(GhostScanner.isPingableProviderUrl(""))
+        assertFalse(GhostScanner.isPingableProviderUrl(null))
+        assertTrue(GhostScanner.isPingableProviderUrl("https://h5.aoneroom.com"))
+    }
+
+    @Test
+    fun pingProvider_catalogFallbackAndProvenPlaybackShield() = runBlocking {
+        GhostScanner.testClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val url = req.url.toString()
+                val code = if (url.contains("down.invalid")) 502 else 404
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message("Mock $code")
+                    .body("".toResponseBody("text/plain".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val catalogApi = object : MainAPI() {
+            override var name = "MovieBoxApiTest"
+            override var mainUrl = "https://api-only.mock.test"
+            override val hasMainPage = true
+            override val mainPage = mainPageOf("trending" to "Trending")
+            override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+                return newHomePageResponse(
+                    HomePageList(
+                        name = request.name,
+                        list = listOf(newMovieSearchResponse("Inception", "https://api-only.mock.test/m/1", TvType.Movie))
+                    )
+                )
+            }
+        }
+
+        val catalogHealth = GhostScanner.pingProvider(catalogApi)
+        assertTrue("Catalog API fallback must mark provider online even when root is 404", catalogHealth.isOnline)
+        assertTrue(catalogHealth.statusTier != ProviderStatusTier.DEAD)
+
+        GhostScanner.recordPlaybackTelemetry(
+            providerName = "ProvenStreamProvider",
+            ttffMs = 1200L,
+            resolvedHeight = 1080,
+            success = true,
+            isCamQuality = false
+        )
+        val brokenRootProvenApi = object : MainAPI() {
+            override var name = "ProvenStreamProvider"
+            override var mainUrl = "https://down.invalid"
+            override val hasMainPage = false
+        }
+        val preserved = GhostScanner.pingProvider(brokenRootProvenApi)
+        assertTrue("Proven streaming provider must not be downgraded to DEAD by root ping", preserved.isOnline)
+        assertEquals(1080, preserved.avgResolvedHeight)
+    }
+
+    @Test
+    fun streamTelemetry_promotesProviderAndRanksAboveSlowOrDead() {
+        val provenApi = object : MainAPI() {
+            override var name = "Proven1080Api"
+            override var mainUrl = "https://proven.example.test"
+        }
+        val slowApi = object : MainAPI() {
+            override var name = "SlowPingApi"
+            override var mainUrl = "https://slow.example.test"
+        }
+        val deadApi = object : MainAPI() {
+            override var name = "DeadApi"
+            override var mainUrl = "https://dead.example.test"
+        }
+
+        GhostScanner.recordSearchLatency("SlowPingApi", latencyMs = 5200L, isSuccess = true)
+        GhostScanner.recordStreamExtractionTelemetry("Proven1080Api", extractedLinkCount = 4, maxQualityHeight = 1080)
+        GhostScanner.recordStreamProbeSample("Proven1080Api", streamRttMs = 180L, qualityHeight = 1080, isLive = true)
+        GhostScanner.recordPlaybackTelemetry("Proven1080Api", ttffMs = 1100L, resolvedHeight = 1080, success = true)
+
+        val provenHealth = GhostScanner.getHealth("Proven1080Api")
+        assertTrue(provenHealth?.isOnline == true)
+        assertEquals(180L, provenHealth?.latencyMs)
+
+        val ranked = GhostScanner.sortApis(listOf(deadApi, slowApi, provenApi))
+        assertEquals("Proven1080Api", ranked.first().name)
+    }
+
+    @Test
+    fun generatorPlayer_debouncesProbeRedrawAndInvalidatesSortedLinksCache() {
+        val player = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/ui/player/GeneratorPlayer.kt").readText()
+        assertTrue(player.contains("scheduleSourceItemsUpdate()"))
+        assertTrue(player.contains("providerList.removeCallbacks(it)"))
+        assertTrue(player.contains("viewModel.clearSortedLinksCache()"))
+        assertTrue(player.contains("recordStreamProbeSample("))
     }
 }

@@ -86,6 +86,11 @@ object GhostScanner {
         """(?<![a-z0-9])(web-?dl|bluray|blu-?ray|bdrip|remux|webrip|2160p|4k|uhd|1080p)(?![a-z0-9])""",
         RegexOption.IGNORE_CASE
     )
+    private val TITLE_TOKEN_REGEX = Regex("""[a-z0-9]+""", RegexOption.IGNORE_CASE)
+    private val NON_PINGABLE_HOSTS = setOf(
+        "localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]",
+        "example.com", "example.org", "example.net", "none", "random"
+    )
 
     private val streamProbeCache = ConcurrentHashMap<String, CachedStreamProbe>()
     private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -113,7 +118,154 @@ object GhostScanner {
         return healthCache[providerName]
     }
 
+    fun isPingableProviderUrl(url: String?): Boolean {
+        val trimmed = url?.trim() ?: return false
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return false
+        val host = runCatching { java.net.URI(trimmed).host?.lowercase() }.getOrNull()
+        if (host.isNullOrBlank()) return false
+        if (host in NON_PINGABLE_HOSTS) return false
+        if (host.endsWith(".localhost") || host.endsWith(".local")) return false
+        return true
+    }
+
+    internal fun isHosterRedundantInName(sourceHoster: String, rawName: String): Boolean {
+        if (rawName.contains(sourceHoster, ignoreCase = true)) return true
+        val hosterTokens = TITLE_TOKEN_REGEX.findAll(sourceHoster).map { it.value.lowercase() }.toSet()
+        if (hosterTokens.isEmpty()) return true
+        val nameTokens = TITLE_TOKEN_REGEX.findAll(rawName).map { it.value.lowercase() }.toSet()
+        return nameTokens.containsAll(hosterTokens)
+    }
+
+    private fun hasProvenPlayback(health: ProviderHealth?): Boolean {
+        if (health == null || health.playbackSuccessCount <= 0) return false
+        val total = (health.playbackSuccessCount + health.playbackFailureCount).coerceAtLeast(1)
+        return (health.playbackSuccessCount.toFloat() / total) >= 0.50f
+    }
+
+    private suspend fun tryCatalogApiFallback(api: MainAPI, prev: ProviderHealth?): ProviderHealth? {
+        if (!api.hasMainPage || api.mainPage.isEmpty()) return null
+        val first = api.mainPage.firstOrNull() ?: return null
+        val pageStart = System.currentTimeMillis()
+        val pageRes = kotlinx.coroutines.withTimeoutOrNull(4500L) {
+            runCatching {
+                api.getMainPage(
+                    1,
+                    com.lagradost.cloudstream3.MainPageRequest(
+                        first.name,
+                        first.data,
+                        first.horizontalImages
+                    )
+                )
+            }.getOrNull()
+        } ?: return null
+        if (pageRes.items.none { it.list.isNotEmpty() }) return null
+        val latency = (System.currentTimeMillis() - pageStart).coerceAtLeast(1L)
+        val tier = when {
+            latency < 1200L -> ProviderStatusTier.FAST
+            latency < 4500L -> ProviderStatusTier.MEDIUM
+            else -> ProviderStatusTier.SLOW
+        }
+        val health = ProviderHealth(
+            providerName = api.name,
+            latencyMs = latency,
+            isOnline = true,
+            statusTier = tier,
+            lastTestedMs = System.currentTimeMillis(),
+            errorMessage = null,
+            avgPlaybackStartMs = prev?.avgPlaybackStartMs ?: -1L,
+            avgResolvedHeight = prev?.avgResolvedHeight ?: 0,
+            playbackSuccessCount = prev?.playbackSuccessCount ?: 0,
+            playbackFailureCount = prev?.playbackFailureCount ?: 0,
+            camRate = prev?.camRate ?: 0f,
+        )
+        healthCache[api.name] = health
+        runCatching { setKey(GHOST_SCANNER_FOLDER, api.name, health) }
+        return health
+    }
+
+    fun recordStreamExtractionTelemetry(
+        providerName: String?,
+        extractedLinkCount: Int,
+        maxQualityHeight: Int,
+    ) {
+        if (providerName.isNullOrBlank() || extractedLinkCount <= 0) return
+        val prev = healthCache[providerName]
+        val tier = if (prev != null && prev.isOnline && prev.statusTier == ProviderStatusTier.FAST) {
+            ProviderStatusTier.FAST
+        } else {
+            ProviderStatusTier.MEDIUM
+        }
+        val seededHeight = if ((prev?.avgResolvedHeight ?: 0) > 0) {
+            prev!!.avgResolvedHeight
+        } else {
+            maxQualityHeight.takeIf { it >= 360 } ?: 0
+        }
+        val updated = ProviderHealth(
+            providerName = providerName,
+            latencyMs = prev?.latencyMs ?: -1L,
+            isOnline = true,
+            statusTier = tier,
+            lastTestedMs = System.currentTimeMillis(),
+            errorMessage = null,
+            avgPlaybackStartMs = prev?.avgPlaybackStartMs ?: -1L,
+            avgResolvedHeight = seededHeight,
+            playbackSuccessCount = prev?.playbackSuccessCount ?: 0,
+            playbackFailureCount = prev?.playbackFailureCount ?: 0,
+            camRate = prev?.camRate ?: 0f,
+        )
+        healthCache[providerName] = updated
+        runCatching { setKey(GHOST_SCANNER_FOLDER, providerName, updated) }
+    }
+
+    fun recordStreamProbeSample(
+        providerName: String?,
+        streamRttMs: Long,
+        qualityHeight: Int,
+        isLive: Boolean,
+    ) {
+        if (providerName.isNullOrBlank() || !isLive || streamRttMs <= 0L) return
+        val prev = healthCache[providerName]
+        val nextLatency = if (prev != null && prev.latencyMs > 0L) {
+            ((prev.latencyMs * 0.5) + (streamRttMs * 0.5)).toLong().coerceAtLeast(1L)
+        } else {
+            streamRttMs
+        }
+        val tier = when {
+            nextLatency < 1200L -> ProviderStatusTier.FAST
+            nextLatency < 4500L -> ProviderStatusTier.MEDIUM
+            else -> ProviderStatusTier.SLOW
+        }
+        val seededHeight = if ((prev?.avgResolvedHeight ?: 0) > 0) {
+            prev!!.avgResolvedHeight
+        } else {
+            qualityHeight.takeIf { it >= 360 } ?: 0
+        }
+        val updated = ProviderHealth(
+            providerName = providerName,
+            latencyMs = nextLatency,
+            isOnline = true,
+            statusTier = tier,
+            lastTestedMs = System.currentTimeMillis(),
+            errorMessage = null,
+            avgPlaybackStartMs = prev?.avgPlaybackStartMs ?: -1L,
+            avgResolvedHeight = seededHeight,
+            playbackSuccessCount = prev?.playbackSuccessCount ?: 0,
+            playbackFailureCount = prev?.playbackFailureCount ?: 0,
+            camRate = prev?.camRate ?: 0f,
+        )
+        healthCache[providerName] = updated
+        runCatching { setKey(GHOST_SCANNER_FOLDER, providerName, updated) }
+    }
+
     suspend fun pingProvider(api: MainAPI): ProviderHealth = withContext(Dispatchers.IO) {
+        if (!isPingableProviderUrl(api.mainUrl)) {
+            return@withContext healthCache[api.name] ?: ProviderHealth(
+                providerName = api.name,
+                latencyMs = -1L,
+                isOnline = false,
+                statusTier = ProviderStatusTier.SLOW,
+            )
+        }
         val start = System.currentTimeMillis()
         try {
             val probeClient = getProbeClient()
@@ -127,12 +279,21 @@ object GhostScanner {
             } catch (_: Throwable) {
                 405
             }
-            val code = if (headCode == 405 || headCode == 400 || headCode == 501) {
-                app.get(
-                    url = api.mainUrl,
-                    timeout = 8000L,
-                    verify = false
-                ).okhttpResponse.use { it.code }
+            val code = if (headCode in setOf(400, 403, 404, 405, 501)) {
+                if (testClient != null) {
+                    val getReq = Request.Builder()
+                        .url(api.mainUrl)
+                        .get()
+                        .header("User-Agent", USER_AGENT)
+                        .build()
+                    probeClient.newCall(getReq).execute().use { it.code }
+                } else {
+                    app.get(
+                        url = api.mainUrl,
+                        timeout = 8000L,
+                        verify = false
+                    ).okhttpResponse.use { it.code }
+                }
             } else {
                 headCode
             }
@@ -140,7 +301,19 @@ object GhostScanner {
             val isSuccess = code in 200..399
             val isCloudflareGated = code in setOf(401, 403, 405, 429, 503)
 
+            val prev = healthCache[api.name]
+            if (!isSuccess) {
+                tryCatalogApiFallback(api, prev)?.let { return@withContext it }
+                if (hasProvenPlayback(prev)) {
+                    val preserved = prev!!.copy(lastTestedMs = System.currentTimeMillis())
+                    healthCache[api.name] = preserved
+                    return@withContext preserved
+                }
+            }
+
+            val isRoot404 = code == 404
             val tier = when {
+                isRoot404 -> ProviderStatusTier.SLOW
                 !isSuccess && !isCloudflareGated -> ProviderStatusTier.DEAD
                 isCloudflareGated -> ProviderStatusTier.SLOW
                 latency < 1200L -> ProviderStatusTier.FAST
@@ -148,14 +321,14 @@ object GhostScanner {
                 else -> ProviderStatusTier.SLOW
             }
 
-            val prev = healthCache[api.name]
             val health = ProviderHealth(
                 providerName = api.name,
                 latencyMs = latency,
-                isOnline = isSuccess || isCloudflareGated,
+                isOnline = isSuccess || isCloudflareGated || isRoot404,
                 statusTier = tier,
                 lastTestedMs = System.currentTimeMillis(),
                 errorMessage = when {
+                    isRoot404 -> "Root HTTP 404"
                     isCloudflareGated -> "Cloudflare/anti-bot challenge (HTTP $code)"
                     !isSuccess -> "HTTP $code"
                     else -> null
@@ -177,12 +350,18 @@ object GhostScanner {
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
+            val prev = healthCache[api.name]
+            tryCatalogApiFallback(api, prev)?.let { return@withContext it }
+            if (hasProvenPlayback(prev)) {
+                val preserved = prev!!.copy(lastTestedMs = System.currentTimeMillis())
+                healthCache[api.name] = preserved
+                return@withContext preserved
+            }
             val isTerminal = t is java.net.UnknownHostException ||
                     t is java.net.ConnectException ||
                     t is java.net.NoRouteToHostException ||
                     t is javax.net.ssl.SSLHandshakeException ||
                     t is javax.net.ssl.SSLException
-            val prev = healthCache[api.name]
             val health = ProviderHealth(
                 providerName = api.name,
                 latencyMs = -1L,
@@ -1024,8 +1203,8 @@ object GhostScanner {
             ?: uri?.toString()
             ?: "Stream"
 
-        // Prefix hoster if distinct from stream title
-        val title = if (sourceHoster != null && !rawName.contains(sourceHoster, ignoreCase = true)) {
+        // Prefix hoster if distinct from stream title (token-subset dedup)
+        val title = if (sourceHoster != null && !isHosterRedundantInName(sourceHoster, rawName)) {
             "$sourceHoster • $rawName"
         } else {
             rawName

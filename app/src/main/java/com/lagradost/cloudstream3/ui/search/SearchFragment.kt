@@ -638,7 +638,9 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                     updateList(pendingSearchTypes.toList())
 
                     selectMainpageBinding.providerPingRefreshBtt.setOnClickListener {
-                        val targets = currentValidApis.filter { it.mainUrl.startsWith("http") }
+                        val targets = currentValidApis.filter {
+                            GhostScanner.isPingableProviderUrl(it.mainUrl)
+                        }
                         selectMainpageBinding.providerPingRefreshBtt.visibility = View.GONE
                         selectMainpageBinding.providerPingProgress.visibility = View.VISIBLE
                         fun refreshVisibleLabels() {
@@ -665,7 +667,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                                 if (dialog.isShowing) {
                                     selectMainpageBinding.providerPingProgress.visibility = View.GONE
                                     selectMainpageBinding.providerPingRefreshBtt.visibility = View.VISIBLE
-                                    refreshVisibleLabels()
+                                    updateList(pendingSearchTypes.toList())
                                 }
                             }
                         )

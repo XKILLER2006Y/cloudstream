@@ -1234,8 +1234,11 @@ class GeneratorPlayer : FullScreenPlayer() {
                 // Filtered and sorted links
                 var currentHiddenFooter: View? = null
                 var filteredLinks: List<DisplayLink> = emptyList()
+                var pendingSourceRefreshRunnable: Runnable? = null
 
                 fun refreshLinks(qualityProfile: Int) {
+                    pendingSourceRefreshRunnable?.let { providerList.removeCallbacks(it) }
+                    pendingSourceRefreshRunnable = null
                     val currentLinkUsed = currentSelectedLink
                     // Always display current linkFooter
                     val sortedLinks = viewModel.state.sortLinks(qualityProfile)
@@ -1265,6 +1268,16 @@ class GeneratorPlayer : FullScreenPlayer() {
                             providerList.setItemChecked(sourceIndex, true)
                         }
 
+                        fun scheduleSourceItemsUpdate() {
+                            if (pendingSourceRefreshRunnable != null) return
+                            val runnable = Runnable {
+                                pendingSourceRefreshRunnable = null
+                                updateSourceItems()
+                            }
+                            pendingSourceRefreshRunnable = runnable
+                            providerList.postDelayed(runnable, 120L)
+                        }
+
                         sourcesArrayAdapter.addAll(filteredLinks.map { displayLink ->
                             val (link, uri) = displayLink.link
                             com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(link, uri)
@@ -1274,9 +1287,18 @@ class GeneratorPlayer : FullScreenPlayer() {
                         filteredLinks.forEach { displayLink ->
                             displayLink.link.first?.let { extractorLink ->
                                 if (com.lagradost.cloudstream3.network.GhostScanner.getProbeResult(extractorLink.url) == null) {
-                                    com.lagradost.cloudstream3.network.GhostScanner.probeLinkAsync(extractorLink) {
+                                    com.lagradost.cloudstream3.network.GhostScanner.probeLinkAsync(extractorLink) { probeResult ->
+                                        val apiName = (viewModel.generator as? RepoLinkGenerator)?.page?.apiName
+                                            ?: extractorLink.source
+                                        com.lagradost.cloudstream3.network.GhostScanner.recordStreamProbeSample(
+                                            providerName = apiName,
+                                            streamRttMs = probeResult.rttMs,
+                                            qualityHeight = extractorLink.quality,
+                                            isLive = !probeResult.isDead && probeResult.httpCode in 200..399
+                                        )
+                                        viewModel.clearSortedLinksCache()
                                         runOnMainThread {
-                                            updateSourceItems()
+                                            scheduleSourceItemsUpdate()
                                         }
                                     }
                                 }
@@ -1327,6 +1349,8 @@ class GeneratorPlayer : FullScreenPlayer() {
                 refreshLinks(currentQualityProfile)
 
                 sourceDialog.setOnDismissListener {
+                    pendingSourceRefreshRunnable?.let { providerList.removeCallbacks(it) }
+                    pendingSourceRefreshRunnable = null
                     if (shouldDismiss) dismiss()
                     selectSourceDialog = null
                 }

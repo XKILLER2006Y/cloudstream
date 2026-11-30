@@ -679,7 +679,9 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 updateList(preserveSelection = false)
 
                 binding.providerPingRefreshBtt.setOnClickListener {
-                    val targets = currentValidApis.filter { it.mainUrl.startsWith("http") }
+                    val targets = currentValidApis.filter {
+                        com.lagradost.cloudstream3.network.GhostScanner.isPingableProviderUrl(it.mainUrl)
+                    }
                     binding.providerPingRefreshBtt.visibility = View.GONE
                     binding.providerPingProgress.visibility = View.VISIBLE
                     com.lagradost.cloudstream3.utils.ProviderHealthHelper.probeViewportProviders(
@@ -691,14 +693,16 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                             if (dialog.isShowing) {
                                 binding.providerPingProgress.visibility = View.GONE
                                 binding.providerPingRefreshBtt.visibility = View.VISIBLE
-                                refreshBadgesInPlace()
+                                updateList(preserveSelection = true)
                             }
                         }
                     )
                 }
 
                 com.lagradost.cloudstream3.utils.ProviderHealthHelper.probeViewportProviders(
-                    currentValidApis.filter { it.mainUrl.startsWith("http") },
+                    currentValidApis.filter {
+                        com.lagradost.cloudstream3.network.GhostScanner.isPingableProviderUrl(it.mainUrl)
+                    },
                     limit = 20,
                     onUpdate = { refreshBadgesInPlace() }
                 )
