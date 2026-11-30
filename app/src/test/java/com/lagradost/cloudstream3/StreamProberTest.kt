@@ -250,7 +250,7 @@ class StreamProberTest {
             StreamProbeResult(link1.url, 85L, 200, false, 0, 5915)
         )
         val formattedProbed = GhostScanner.formatExtractorLink(link1)
-        assertEquals("Vidplay • Hindi 1080p [HLS] [⚡ 85ms 🟢]", formattedProbed)
+        assertEquals("Vidplay • Hindi 1080p [HLS] [⚡\u00A085ms\u00A0🟢]", formattedProbed)
 
         // Link 2: Dead progressive MP4 link where source == name
         val link2 = newExtractorLink(
@@ -266,7 +266,7 @@ class StreamProberTest {
             StreamProbeResult(link2.url, 1500L, 404, true, 100000, -96000)
         )
         val formattedDead = GhostScanner.formatExtractorLink(link2)
-        assertEquals("Streamtape 720p [DEAD 🔴]", formattedDead)
+        assertEquals("Streamtape 720p [DEAD\u00A0🔴]", formattedDead)
     }
 
     @Test

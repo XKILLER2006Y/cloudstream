@@ -47,6 +47,8 @@
             android:elevation="20dp"
             android:clickable="false"
             android:focusable="false"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent">
@@ -55,6 +57,9 @@
                 android:id="@+id/nav_view"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:layout_gravity="center_vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:elevation="0dp"
                 app:labelVisibilityMode="unlabeled"
                 android:background="@android:color/transparent"

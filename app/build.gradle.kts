@@ -125,10 +125,18 @@ android {
 
     compileSdk = libs.versions.compileSdk.get().toInt()
 
+    val gitCommitTimestamp = providers.exec {
+        commandLine("git", "log", "-1", "--format=%ct")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.map { out ->
+        out.trim().toLongOrNull()?.times(1000L) ?: 1700000000000L
+    }
+
     val buildTimestamp = providers.environmentVariable("BUILD_TIMESTAMP")
         .map { it.toLong() }
         .orElse(providers.gradleProperty("buildTimestamp").map { it.toLong() })
-        .orElse(1700000000000L).get()
+        .orElse(gitCommitTimestamp)
+        .get()
 
     defaultConfig {
         applicationId = "com.lagradost.cloudstream3"

@@ -116,12 +116,26 @@ object GhostScanner {
     suspend fun pingProvider(api: MainAPI): ProviderHealth = withContext(Dispatchers.IO) {
         val start = System.currentTimeMillis()
         try {
-            val response = app.get(
-                url = api.mainUrl,
-                timeout = 8000L,
-                verify = false
-            )
-            val code = response.okhttpResponse.use { it.code }
+            val probeClient = getProbeClient()
+            val headCode = try {
+                val req = Request.Builder()
+                    .url(api.mainUrl)
+                    .head()
+                    .header("User-Agent", USER_AGENT)
+                    .build()
+                probeClient.newCall(req).execute().use { it.code }
+            } catch (_: Throwable) {
+                405
+            }
+            val code = if (headCode == 405 || headCode == 400 || headCode == 501) {
+                app.get(
+                    url = api.mainUrl,
+                    timeout = 8000L,
+                    verify = false
+                ).okhttpResponse.use { it.code }
+            } else {
+                headCode
+            }
             val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
             val isSuccess = code in 200..399
             val isCloudflareGated = code in setOf(401, 403, 405, 429, 503)
@@ -1037,12 +1051,12 @@ object GhostScanner {
         val badge = when {
             link?.url.isNullOrBlank() -> ""
             probe == null -> " [⏳]"
-            probe.isDead -> " [DEAD 🔴]"
+            probe.isDead -> " [DEAD\u00A0🔴]"
             probe.httpCode !in 200..399 && probe.rttMs <= 0 -> ""
-            probe.rttMs in 1L..599L -> " [⚡ ${probe.rttMs}ms 🟢]"
-            probe.rttMs in 600L..1799L -> " [${probe.rttMs}ms 🟢]"
-            probe.rttMs in 1800L..3499L -> " [${probe.rttMs}ms 🟡]"
-            probe.rttMs >= 3500L -> " [${probe.rttMs}ms 🟠]"
+            probe.rttMs in 1L..599L -> " [⚡\u00A0${probe.rttMs}ms\u00A0🟢]"
+            probe.rttMs in 600L..1799L -> " [${probe.rttMs}ms\u00A0🟢]"
+            probe.rttMs in 1800L..3499L -> " [${probe.rttMs}ms\u00A0🟡]"
+            probe.rttMs >= 3500L -> " [${probe.rttMs}ms\u00A0🟠]"
             else -> ""
         }
 

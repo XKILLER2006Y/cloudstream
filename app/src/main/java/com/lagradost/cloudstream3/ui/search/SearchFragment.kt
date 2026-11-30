@@ -636,6 +636,40 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                         }
                     }
                     updateList(pendingSearchTypes.toList())
+
+                    selectMainpageBinding.providerPingRefreshBtt.setOnClickListener {
+                        val targets = currentValidApis.filter { it.mainUrl.startsWith("http") }
+                        selectMainpageBinding.providerPingRefreshBtt.visibility = View.GONE
+                        selectMainpageBinding.providerPingProgress.visibility = View.VISIBLE
+                        fun refreshVisibleLabels() {
+                            val lv = listView ?: return
+                            if (!dialog.isShowing) return
+                            for (pos in currentValidApis.indices) {
+                                val api = currentValidApis[pos]
+                                val flag = if (isMultiLang) SubtitleHelper.getFlagFromIso(api.lang)?.plus(" ") ?: "" else ""
+                                val badge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(api.name)
+                                val badgeStr = if (badge.isNotBlank()) " $badge" else ""
+                                val visibleIdx = pos - lv.firstVisiblePosition
+                                if (visibleIdx in 0 until lv.childCount) {
+                                    lv.getChildAt(visibleIdx)?.findViewById<TextView>(android.R.id.text1)?.text =
+                                        "$flag${api.name}$badgeStr"
+                                }
+                            }
+                        }
+                        com.lagradost.cloudstream3.utils.ProviderHealthHelper.probeViewportProviders(
+                            apis = targets,
+                            limit = targets.size.coerceAtLeast(1),
+                            forceRefresh = true,
+                            onUpdate = { refreshVisibleLabels() },
+                            onComplete = {
+                                if (dialog.isShowing) {
+                                    selectMainpageBinding.providerPingProgress.visibility = View.GONE
+                                    selectMainpageBinding.providerPingRefreshBtt.visibility = View.VISIBLE
+                                    refreshVisibleLabels()
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }

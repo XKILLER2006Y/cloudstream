@@ -1323,9 +1323,14 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                 try {
                     navView.background = null
                     navView.elevation = 0f
+                    navView.setPadding(0, 0, 0, 0)
                     navView.itemRippleColor = ColorStateList.valueOf(dockPalette.rippleColor)
                     navView.itemActiveIndicatorColor = ColorStateList.valueOf(dockPalette.activeIndicatorColor)
                 } catch (_: Throwable) {}
+                ViewCompat.setOnApplyWindowInsetsListener(navView) { v, _ ->
+                    v.setPadding(0, 0, 0, 0)
+                    WindowInsetsCompat.CONSUMED
+                }
                 ViewCompat.setOnApplyWindowInsetsListener(liquidGlassDock) { view, insets ->
                     try {
                         val navBarInset = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
@@ -1343,7 +1348,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                             }
                         }
                     } catch (_: Throwable) {}
-                    insets
+                    WindowInsetsCompat.CONSUMED
                 }
                 try {
                     (navHostFragment.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.apply {

@@ -171,6 +171,29 @@ class GeneratorPlayer : FullScreenPlayer() {
                 (!localizedNone.isNullOrBlank() && trimmed.equals(localizedNone.trim(), ignoreCase = true))
         }
 
+        internal fun buildUniqueSubtitleLabels(groupSubtitles: List<SubtitleData>): List<String> {
+            val baseLabels = groupSubtitles.map { subtitle ->
+                val rawName = subtitle.originalName.trim()
+                val suffix = subtitle.nameSuffix.trim()
+                if (suffix.isNotBlank() && !suffix.all { it.isDigit() }) {
+                    "$rawName $suffix"
+                } else {
+                    rawName
+                }
+            }
+            val duplicateCounts = baseLabels.groupingBy { it }.eachCount().filterValues { it > 1 }
+            val seenIndex = mutableMapOf<String, Int>()
+            return baseLabels.map { base ->
+                if (base in duplicateCounts) {
+                    val next = (seenIndex[base] ?: 0) + 1
+                    seenIndex[base] = next
+                    if (base.isEmpty()) next.toString() else "$base $next"
+                } else {
+                    base
+                }
+            }
+        }
+
         private val generators = ConcurrentHashMap<String, VideoGenerator<*>>()
         fun newInstance(
             generator: VideoGenerator<*>,
@@ -1358,20 +1381,11 @@ class GeneratorPlayer : FullScreenPlayer() {
 
                     val groupSubtitles = subtitlesGroupedList.getOrNull(subtitleGroupIndex - 1)?.value
 
-                    val duplicateNames = groupSubtitles.orEmpty()
-                        .groupingBy { it.originalName }.eachCount().filterValues { it > 1 }.keys
-                    val nameIndex = mutableMapOf<String, Int>()
+                    val uniqueLabels = groupSubtitles?.let { buildUniqueSubtitleLabels(it) } ?: emptyList()
 
                     val subtitleOptions =
-                        groupSubtitles?.map { subtitle ->
-                            val label = if (subtitle.originalName in duplicateNames) {
-                                val suffix = subtitle.nameSuffix.ifBlank {
-                                    val next = (nameIndex[subtitle.originalName] ?: 0) + 1
-                                    nameIndex[subtitle.originalName] = next
-                                    next.toString()
-                                }
-                                "${subtitle.originalName} $suffix"
-                            } else subtitle.originalName
+                        groupSubtitles?.mapIndexed { idx, subtitle ->
+                            val label = uniqueLabels.getOrElse(idx) { subtitle.originalName }
                             label.html().ifBlank {
                                 when (subtitle.origin) {
                                     SubtitleOrigin.URL -> txt(R.string.subtitles_from_online)

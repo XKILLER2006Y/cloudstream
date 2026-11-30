@@ -51,7 +51,8 @@ class PerformanceEnhancementsTest {
     fun ghostScanner_pingClosesResponseAndCachesProbeClient() {
         val src = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/network/GhostScanner.kt")
             .readText()
-        assertTrue("pingProvider must close okhttpResponse via .use", src.contains("response.okhttpResponse.use { it.code }"))
+        assertTrue("pingProvider must close okhttpResponse via .use", src.contains(".okhttpResponse.use { it.code }"))
+        assertTrue("pingProvider HEAD must close response via .use", src.contains("probeClient.newCall(req).execute().use { it.code }"))
         assertTrue("getProbeClient must reuse cachedProbeClient", src.contains("cachedProbeClient?.takeIf"))
     }
 

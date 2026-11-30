@@ -230,7 +230,9 @@ object ProviderHealthHelper {
     fun probeViewportProviders(
         apis: List<MainAPI>,
         limit: Int = 18,
-        onUpdate: (() -> Unit)? = null
+        forceRefresh: Boolean = false,
+        onUpdate: (() -> Unit)? = null,
+        onComplete: (() -> Unit)? = null
     ) {
         val now = System.currentTimeMillis()
         val targets = apis
@@ -238,46 +240,53 @@ object ProviderHealthHelper {
                 val url = api.mainUrl.trim()
                 val isHttpApi = url.startsWith("http://") || url.startsWith("https://")
                 val last = lastProbeTime[api.name] ?: 0L
-                isHttpApi && (now - last > 60_000L) && !activeProbes.contains(api.name)
+                isHttpApi && (forceRefresh || now - last > 60_000L) && !activeProbes.contains(api.name)
             }
             .take(limit)
 
-        if (targets.isEmpty()) return
+        if (targets.isEmpty()) {
+            onComplete?.invoke()
+            return
+        }
 
         targets.forEach { activeProbes.add(it.name) }
         val semaphore = Semaphore(4)
         val lastNotifyMs = AtomicLong(0L)
 
         ioSafe {
-            targets.map { api ->
-                async {
-                    try {
-                        semaphore.withPermit {
-                            val health = GhostScanner.pingProvider(api)
-                            recordResult(api.name, health.isOnline)
+            try {
+                targets.map { api ->
+                    async {
+                        try {
+                            semaphore.withPermit {
+                                val health = GhostScanner.pingProvider(api)
+                                recordResult(api.name, health.isOnline)
+                                lastProbeTime[api.name] = System.currentTimeMillis()
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
                             lastProbeTime[api.name] = System.currentTimeMillis()
+                        } finally {
+                            activeProbes.remove(api.name)
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        lastProbeTime[api.name] = System.currentTimeMillis()
-                    } finally {
-                        activeProbes.remove(api.name)
-                    }
-                    if (onUpdate != null) {
-                        val tNow = System.currentTimeMillis()
-                        val prev = lastNotifyMs.get()
-                        if (tNow - prev >= 300L && lastNotifyMs.compareAndSet(prev, tNow)) {
-                            withContext(Dispatchers.Main) {
-                                onUpdate.invoke()
+                        if (onUpdate != null) {
+                            val tNow = System.currentTimeMillis()
+                            val prev = lastNotifyMs.get()
+                            if (tNow - prev >= 300L && lastNotifyMs.compareAndSet(prev, tNow)) {
+                                withContext(Dispatchers.Main) {
+                                    onUpdate.invoke()
+                                }
                             }
                         }
                     }
-                }
-            }.awaitAll()
-            if (onUpdate != null) {
-                withContext(Dispatchers.Main) {
-                    onUpdate.invoke()
+                }.awaitAll()
+            } finally {
+                if (onUpdate != null || onComplete != null) {
+                    withContext(Dispatchers.Main) {
+                        onUpdate?.invoke()
+                        onComplete?.invoke()
+                    }
                 }
             }
         }
