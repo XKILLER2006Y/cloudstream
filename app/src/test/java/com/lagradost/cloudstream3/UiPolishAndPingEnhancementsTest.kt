@@ -266,4 +266,12 @@ class UiPolishAndPingEnhancementsTest {
         assertTrue(player.contains("viewModel.clearSortedLinksCache()"))
         assertTrue(player.contains("recordStreamProbeSample("))
     }
+
+    @Test
+    fun searchViewModel_onlyRecordsSearchLatencyWhenVisibleItemsNonEmpty() {
+        val svm = resolveProjectFile("app/src/main/java/com/lagradost/cloudstream3/ui/search/SearchViewModel.kt").readText()
+        val guardIdx = svm.indexOf("if (visibleItems.isNotEmpty())")
+        val recordIdx = svm.indexOf("GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = true)")
+        assertTrue(guardIdx >= 0 && recordIdx > guardIdx)
+    }
 }

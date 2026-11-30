@@ -105,7 +105,8 @@ object GhostScanner {
             val keys = getKeys(GHOST_SCANNER_FOLDER) ?: return@ioSafe
             for (key in keys) {
                 val health = getKey<ProviderHealth>(key) ?: continue
-                if (health.isOnline && health.statusTier != ProviderStatusTier.DEAD) {
+                val isBogusZeroIoLatency = health.playbackSuccessCount == 0 && health.latencyMs in 1L..10L
+                if (health.isOnline && health.statusTier != ProviderStatusTier.DEAD && !isBogusZeroIoLatency) {
                     healthCache[health.providerName] = health
                 } else {
                     removeKey(key)

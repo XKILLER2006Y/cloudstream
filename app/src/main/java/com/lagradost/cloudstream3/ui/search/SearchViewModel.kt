@@ -390,9 +390,9 @@ class SearchViewModel : ViewModel() {
                         val visibleItems = SearchRelevanceHelper.deduplicateItems(
                             filterSearchItems(searchValue.items, allowNsfw)
                         )
-                        ProviderHealthHelper.recordResult(a.name, success = true)
-                        GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = true)
                         if (visibleItems.isNotEmpty()) {
+                            ProviderHealthHelper.recordResult(a.name, success = true)
+                            GhostScanner.recordSearchLatency(a.name, elapsed, isSuccess = true)
                             synchronized(searchMutex) {
                                 expandableSearches[a.name] =
                                     ExpandableSearchList(
