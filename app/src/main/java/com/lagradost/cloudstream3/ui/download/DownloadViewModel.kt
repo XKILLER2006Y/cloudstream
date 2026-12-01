@@ -461,7 +461,7 @@ class DownloadViewModel : ViewModel() {
         val ids = mutableSetOf<Int>()
         val parentIds = mutableSetOf<Int>()
 
-        var parentName: String? = null
+        val parentNames = mutableSetOf<String>()
 
         selectedItemsList.forEach { item ->
             when (item) {
@@ -497,7 +497,7 @@ class DownloadViewModel : ViewModel() {
                         DOWNLOAD_HEADER_CACHE,
                         item.data.parentId.toString()
                     )
-                    parentName = parent?.name
+                    parent?.name?.let { parentNames.add(it) }
                     names.add(
                         context.getNameFull(
                             item.data.name,
@@ -509,7 +509,7 @@ class DownloadViewModel : ViewModel() {
             }
         }
 
-        return DeleteData(ids, parentIds, seriesNames, names, parentName)
+        return DeleteData(ids, parentIds, seriesNames, names, parentNames.singleOrNull())
     }
 
     private fun buildDeleteMessage(

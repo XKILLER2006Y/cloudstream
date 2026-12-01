@@ -122,7 +122,8 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
         if (isLayout(PHONE)) R.layout.fragment_library else R.layout.fragment_library_tv
 
     override fun onSaveInstanceState(outState: Bundle) {
-        binding?.viewpager?.currentItem?.let { currentItem ->
+        val currentItem = binding?.viewpager?.currentItem ?: libraryViewModel.currentPage.value
+        if (currentItem != null) {
             outState.putInt(VIEWPAGER_ITEM_KEY, currentItem)
         }
         super.onSaveInstanceState(outState)
@@ -664,7 +665,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
             false,
             {},
             {
-                val method = libraryViewModel.sortingMethods[it]
+                val method = libraryViewModel.sortingMethods.getOrNull(it) ?: return@showBottomDialog
                 libraryViewModel.sort(method)
             })
     }

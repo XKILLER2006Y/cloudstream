@@ -1,5 +1,6 @@
 package com.lagradost.cloudstream3.ui.settings.extensions
 
+import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.ErrorLoadingException
 import com.lagradost.cloudstream3.InternalAPI
@@ -67,8 +68,8 @@ object AndroidRepositoryManager : RepositoryManager {
         repositoryUuid: Uuid
     ): Pair<RepositoryInfo, List<Plugin>> =
         withContext(Dispatchers.IO) {
-            val activity =
-                CommonActivity.activity ?: throw ErrorLoadingException("No activity found")
+            val activity = CommonActivity.activity ?: CloudStreamApp.context
+                ?: throw ErrorLoadingException("No activity found")
 
             val url = parseRepoUrl(repository.url)
             if (url.isNullOrBlank()) {
@@ -164,7 +165,8 @@ object AndroidRepositoryManager : RepositoryManager {
         source: PluginDownloadSource,
         downloadProgress: (Long, Long?) -> Unit
     ): String = withContext(Dispatchers.IO) {
-        val context = CommonActivity.activity ?: throw ErrorLoadingException("No activity found")
+        val context = CommonActivity.activity ?: CloudStreamApp.context
+            ?: throw ErrorLoadingException("No activity found")
         val file = getPluginPath(
             context = context,
             internalName = source.internalName,
@@ -217,10 +219,9 @@ object AndroidRepositoryManager : RepositoryManager {
                 }
             }
 
-            // Always load the plugin
+            // Always unload before replacing atomically so active classloaders stay safe
             unloadPlugin(file.absolutePath)
 
-            file.delete() // delete if we somehow already have this downloaded?
             file.parentFile?.mkdirs() // make the directories as Files.move needs this to work
 
             try {
@@ -293,7 +294,8 @@ object AndroidRepositoryManager : RepositoryManager {
     }
 
     override suspend fun deleteRepository(repository: RepositoryInfo) {
-        val context = CommonActivity.activity ?: throw ErrorLoadingException("No activity found")
+        val context = CommonActivity.activity ?: CloudStreamApp.context
+            ?: throw ErrorLoadingException("No activity found")
         removeRepository(
             context,
             repository.toData()

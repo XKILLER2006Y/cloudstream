@@ -9,7 +9,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
 import com.lagradost.cloudstream3.CommonActivity.activity
-import com.lagradost.cloudstream3.CommonActivity.onDialogDismissedEvent
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.syncproviders.AccountManager.Companion.aniListApi
 import com.lagradost.cloudstream3.syncproviders.AccountManager.Companion.animeSkipApi
@@ -70,7 +69,7 @@ object SettingsAccountScreen : SearchableSettings, BiometricAuthenticator.Biomet
             context.showBottomDialogText(
                 context.getString(R.string.biometric_setting),
                 context.getString(R.string.biometric_warning).html()
-            ) { onDialogDismissedEvent }
+            ) {}
         } else {
             updateAuthPreference(context, false)
         }
@@ -96,7 +95,7 @@ object SettingsAccountScreen : SearchableSettings, BiometricAuthenticator.Biomet
         androidx.compose.runtime.DisposableEffect(Unit) {
             onDispose {
                 pendingBiometricTarget = null
-                BiometricAuthenticator.clear()
+                BiometricAuthenticator.clear(this@SettingsAccountScreen)
             }
         }
 

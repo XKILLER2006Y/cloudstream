@@ -93,6 +93,8 @@ import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
 import com.lagradost.cloudstream3.utils.UIHelper.navigate
 import com.lagradost.cloudstream3.utils.UIHelper.toPx
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val TAG = "HomeFragment"
 
@@ -804,6 +806,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
     private var homeMasterAdapter: HomeParentItemAdapterPreview? = null
 
     var lastSavedHomepage: String? = null
+    private val tvChannelMutex = Mutex()
 
     fun saveHomepageToTV(page: Map<String, HomeViewModel.ExpandableHomepageList>) {
         // No need to update for phone
@@ -818,10 +821,12 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
         Log.i(TAG, "Adding programs $name to TV")
         lastSavedHomepage = name
         ioSafe {
-            // empty the channel
-            deleteAll()
-            // insert the program from first array
-            addMovies(data.list.list)
+            tvChannelMutex.withLock {
+                // empty the channel
+                deleteAll()
+                // insert the program from first array
+                addMovies(data.list.list)
+            }
         }
     }
 

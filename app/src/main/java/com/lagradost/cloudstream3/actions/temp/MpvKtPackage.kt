@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
+import com.lagradost.cloudstream3.ErrorLoadingException
 import com.lagradost.cloudstream3.actions.OpenInAppAction
 import com.lagradost.cloudstream3.actions.updateDurationAndPosition
 import com.lagradost.cloudstream3.ui.result.LinkLoadingResult
@@ -40,7 +41,9 @@ open class MpvKtPackage(
         result: LinkLoadingResult,
         index: Int?
     ) {
-        val link = result.links.getOrNull(index ?: 0) ?: return
+        val link = index?.let { result.links.getOrNull(it) }
+            ?: result.links.firstOrNull()
+            ?: throw ErrorLoadingException("No playable streams found")
 
         intent.apply {
             putExtra("subs", result.subs.map { it.url.toUri() }.toTypedArray())

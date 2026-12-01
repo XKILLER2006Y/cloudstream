@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -25,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lagradost.cloudstream3.mvvm.getStackTracePretty
@@ -112,7 +115,12 @@ object MainActivityScreen : Screen {
 
                 cancelable = true
                 title = stringResource(R.string.download_failed)
-                body = { Text(text = state.error.getStackTracePretty()) }
+                body = {
+                    Text(
+                        text = state.error.getStackTracePretty(),
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    )
+                }
                 confirmButton = {
                     WhiteButton(text = stringResource(R.string.check_for_update), onClick = {
                         onAction(SearchForUpdate)
@@ -264,6 +272,9 @@ object MainActivityScreen : Screen {
         }
 
         AlertDialog(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 560.dp),
             properties = DialogProperties(usePlatformDefaultWidth = false),
             containerColor = MaterialTheme.colorScheme.background,
             onDismissRequest = {

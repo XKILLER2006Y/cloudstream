@@ -968,4 +968,5 @@
     <string name="enter_episode_number">Enter episode number</string>
     <string name="episode_not_found">Episode %d not found</string>
     <string name="jumped_to_episode">Jumped to Episode %d</string>
+    <string name="download_waiting_for_network">Waiting for network…</string>
 </resources>

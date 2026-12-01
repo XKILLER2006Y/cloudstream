@@ -78,9 +78,9 @@ object CastHelper {
         main {
             val res = withContext(Dispatchers.IO) { pending.await() }
             when (res.status.statusCode) {
-                CastStatusCodes.FAILED -> {
+                CastStatusCodes.FAILED, CastStatusCodes.CANCELED -> {
                     callback.invoke(true)
-                    Log.w("CastHelper", "Failed to load next item")
+                    Log.w("CastHelper", "Failed to load next item (code=${res.status.statusCode})")
                 }
                 else -> Unit //IDK DO SMTH HERE
             }

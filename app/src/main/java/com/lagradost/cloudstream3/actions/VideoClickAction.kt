@@ -88,23 +88,36 @@ object VideoClickActionHolder {
     }
 
     private const val ACTION_ID_OFFSET = 1000
+    private val nextActionId = java.util.concurrent.atomic.AtomicInteger(ACTION_ID_OFFSET)
+    private val actionIdByUniqueId = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val actionByAssignedId = java.util.concurrent.ConcurrentHashMap<Int, VideoClickAction>()
 
-    fun makeOptionMap(activity: Activity?, video: ResultEpisode) = allVideoClickActions
-        // We need to have index before filtering
-        .mapIndexed { id, it -> it to id + ACTION_ID_OFFSET }
-        .filter { it.first.shouldShowSafe(activity, video) }
-        .map { it.first.name to it.second }
+    private fun getOrAssignId(action: VideoClickAction): Int {
+        val uid = action.uniqueId()
+        val id = actionIdByUniqueId.getOrPut(uid) { nextActionId.getAndIncrement() }
+        actionByAssignedId[id] = action
+        return id
+    }
 
-    fun getActionById(id: Int): VideoClickAction? = allVideoClickActions.getOrNull(id - ACTION_ID_OFFSET)
+    fun makeOptionMap(activity: Activity?, video: ResultEpisode) = allVideoClickActions.withLock {
+        filter { it.shouldShowSafe(activity, video) }
+            .map { it.name to getOrAssignId(it) }
+    }
 
-    fun getByUniqueId(uniqueId: String): VideoClickAction? = allVideoClickActions.firstOrNull { it.uniqueId() == uniqueId }
+    fun getActionById(id: Int): VideoClickAction? =
+        actionByAssignedId[id] ?: allVideoClickActions.withLock {
+            getOrNull(id - ACTION_ID_OFFSET)
+        }
+
+    fun getByUniqueId(uniqueId: String): VideoClickAction? = allVideoClickActions.withLock {
+        firstOrNull { it.uniqueId() == uniqueId }
+    }
 
     fun uniqueIdToId(uniqueId: String?): Int? {
         if (uniqueId == null) return null
-        return allVideoClickActions
-            .mapIndexed { id, it -> it to id + ACTION_ID_OFFSET }
-            .firstOrNull { it.first.uniqueId() == uniqueId }
-            ?.second
+        return actionIdByUniqueId[uniqueId] ?: allVideoClickActions.withLock {
+            firstOrNull { it.uniqueId() == uniqueId }?.let(::getOrAssignId)
+        }
     }
 
     fun getPlayers(context: Context? = null) = allVideoClickActions.filter { it.isPlayer && it.shouldShowSafe(context, null) }

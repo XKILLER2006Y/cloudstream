@@ -73,7 +73,11 @@ fun buildDefaultClient(context: Context, ignoreSSL: Boolean = false): OkHttpClie
         .followRedirects(true)
         .followSslRedirects(true)
         .connectionPool(sharedConnectionPool)
-        .cache(getOrCreateCache(context))
+        .apply {
+            if (!ignoreSSL) {
+                cache(getOrCreateCache(context))
+            }
+        }
         .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
         .writeTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
@@ -134,8 +138,8 @@ fun getHeaders(
 ): Headers {
     val cookieMap =
         if (cookie.isNotEmpty()) mapOf(
-            "Cookie" to cookie.entries.joinToString(" ") {
-                "${it.key}=${it.value};"
+            "Cookie" to cookie.entries.joinToString("; ") {
+                "${it.key}=${it.value}"
             }) else mapOf()
     val filteredHeaders =
         if (cookieMap.isNotEmpty()) {

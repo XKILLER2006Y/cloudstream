@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
+import com.lagradost.cloudstream3.ErrorLoadingException
 import com.lagradost.cloudstream3.actions.OpenInAppAction
 import com.lagradost.cloudstream3.ui.result.LinkLoadingResult
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
@@ -35,7 +36,7 @@ open class MxPlayerPackage(
     ) {
         val selected = index?.let { result.links.getOrNull(it) }
             ?: result.links.singleOrNull()
-            ?: throw IllegalArgumentException("Choose a server before opening MX Player")
+            ?: throw ErrorLoadingException("Choose a server before opening MX Player")
 
         intent.action = Intent.ACTION_VIEW
         intent.setDataAndType(selected.url.toUri(), "video/*")

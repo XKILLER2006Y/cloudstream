@@ -158,11 +158,15 @@ object SearchResultBuilder {
         val isLiquidGlass = GlassHelper.isLiquidGlassEnabled(itemView.context)
         if (isLiquidGlass) {
             try {
+                val isLight = GlassHelper.isLightTheme(itemView.context)
                 bg.radius = 16.toPx.toFloat()
                 bg.cardElevation = 6.toPx.toFloat()
                 bg.foreground = ContextCompat.getDrawable(itemView.context, R.drawable.liquid_glass_card_rim)
-                val pillBase = ContextCompat.getDrawable(itemView.context, R.drawable.liquid_glass_capsule_pill)
-                val pillColor = Color.parseColor("#F5F6FA")
+                val pillBase = ContextCompat.getDrawable(
+                    itemView.context,
+                    if (isLight) R.drawable.liquid_glass_capsule_pill_light else R.drawable.liquid_glass_capsule_pill
+                )
+                val pillColor = if (isLight) Color.parseColor("#0F1117") else Color.parseColor("#F5F6FA")
                 val getPill = { pillBase?.constantState?.newDrawable(itemView.context.resources)?.mutate() }
                 rating?.let {
                     it.background = getPill()
@@ -185,6 +189,16 @@ object SearchResultBuilder {
                     it.setTextColor(pillColor)
                 }
             } catch (_: Throwable) {}
+        } else {
+            bg.radius = itemView.context.resources.getDimension(R.dimen.rounded_image_radius)
+            bg.cardElevation = 10.toPx.toFloat()
+            bg.foreground = ContextCompat.getDrawable(itemView.context, R.drawable.outline_drawable)
+            textIsDub?.setTextColor(ContextCompat.getColor(itemView.context, R.color.dubColorText))
+            textIsSub?.setTextColor(ContextCompat.getColor(itemView.context, R.color.subColorText))
+            val defaultTextColor = ContextCompat.getColor(itemView.context, R.color.textColor)
+            rating?.setTextColor(defaultTextColor)
+            textQuality?.setTextColor(defaultTextColor)
+            episodeText?.setTextColor(defaultTextColor)
         }
 
         val dimCompleted = showCache["dim_completed_media_key"] ?: false

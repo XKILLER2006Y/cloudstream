@@ -164,7 +164,7 @@ class APIRepository(val api: MainAPI) {
                     val add = SavedLoadResponse(unixTime, response, lookingForHash)
 
                     cache.withLock {
-                        if (cache.size > CACHE_SIZE) {
+                        if (cache.size >= CACHE_SIZE) {
                             cache[cacheIndex] = add // rolling cache
                             cacheIndex = (cacheIndex + 1) % CACHE_SIZE
                         } else {
@@ -223,7 +223,7 @@ class APIRepository(val api: MainAPI) {
             val cachedOnDisk = CloudStreamApp.getKey<SavedHomePageResponse>(HOME_CACHE_FOLDER, diskKey)
             if (cachedOnDisk != null && unixTime - cachedOnDisk.unixTime < cacheTtl) {
                 homeCache.withLock {
-                    if (homeCache.size > HOME_CACHE_SIZE) {
+                    if (homeCache.size >= HOME_CACHE_SIZE) {
                         homeCache[homeCacheIndex] = cachedOnDisk
                         homeCacheIndex = (homeCacheIndex + 1) % HOME_CACHE_SIZE
                     } else {
@@ -259,23 +259,36 @@ class APIRepository(val api: MainAPI) {
                             )
                         }
                     } else {
-                        coroutineScope {
+                        val firstError = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+                        val sectionResults = kotlinx.coroutines.supervisorScope {
                             api.mainPage.map { data ->
                                 async {
-                                    api.getMainPage(
-                                        page,
-                                        MainPageRequest(data.name, data.data, data.horizontalImages)
-                                    )
+                                    try {
+                                        api.getMainPage(
+                                            page,
+                                            MainPageRequest(data.name, data.data, data.horizontalImages)
+                                        )
+                                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                                        throw ce
+                                    } catch (t: Throwable) {
+                                        logError(t)
+                                        firstError.compareAndSet(null, t)
+                                        null
+                                    }
                                 }
                             }.awaitAll()
                         }
+                        if (sectionResults.all { it == null }) {
+                            firstError.get()?.let { throw it }
+                        }
+                        sectionResults
                     }
                 }
 
                 if (isCacheEnabled && res.isNotEmpty()) {
                     val add = SavedHomePageResponse(unixTime, res, lookingForHash)
                     homeCache.withLock {
-                        if (homeCache.size > HOME_CACHE_SIZE) {
+                        if (homeCache.size >= HOME_CACHE_SIZE) {
                             homeCache[homeCacheIndex] = add // rolling cache
                             homeCacheIndex = (homeCacheIndex + 1) % HOME_CACHE_SIZE
                         } else {
@@ -313,6 +326,8 @@ class APIRepository(val api: MainAPI) {
             }
             if (linksEmitted.get() > 0) {
                 com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(api.name, true)
+            } else if (!res) {
+                com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(api.name, false)
             }
             res
         } catch (throwable: Throwable) {
@@ -320,6 +335,9 @@ class APIRepository(val api: MainAPI) {
                 throwable !is kotlinx.coroutines.TimeoutCancellationException
             ) {
                 throw throwable
+            }
+            if (linksEmitted.get() == 0) {
+                com.lagradost.cloudstream3.utils.ProviderHealthHelper.recordResult(api.name, false)
             }
             logError(throwable)
             return false

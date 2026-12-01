@@ -4,7 +4,9 @@ import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.dnsoverhttps.DnsOverHttps
+import java.io.InterruptedIOException
 import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
@@ -73,11 +75,32 @@ class ResilientDnsResolver(
             "upcloud", "dokicloud", "embed", "stream", "cloudstream", "hubcloud"
         )
 
+        private val IPV4_LITERAL_REGEX = Regex("""^\d{1,3}(?:\.\d{1,3}){3}$""")
+
         /**
          * Checks whether an IP address is an ISP sinkhole, loopback, or unauthorized private range bogon.
          */
         fun isPoisonedAddress(address: InetAddress): Boolean {
-            if (address.isAnyLocalAddress || address.isLoopbackAddress) return true
+            if (address.isAnyLocalAddress ||
+                address.isLoopbackAddress ||
+                address.isLinkLocalAddress ||
+                address.isSiteLocalAddress ||
+                address.isMulticastAddress
+            ) return true
+
+            val bytes = address.address
+            if (address is Inet6Address && bytes.size == 16) {
+                // IPv6 Unique Local Address (fc00::/7)
+                if ((bytes[0].toInt() and 0xFE) == 0xFC) return true
+                // IPv4-mapped IPv6 (::ffff:a.b.c.d) -> unwrap to IPv4 checks
+                val isV4Mapped = (0 until 10).all { bytes[it] == 0.toByte() } &&
+                    bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
+                if (isV4Mapped) {
+                    val v4 = runCatching { InetAddress.getByAddress(bytes.copyOfRange(12, 16)) }.getOrNull()
+                    if (v4 != null && isPoisonedAddress(v4)) return true
+                }
+            }
+
             val hostAddress = address.hostAddress ?: return false
 
             // 0.0.0.0 or 127.x.x.x loopback
@@ -116,13 +139,16 @@ class ResilientDnsResolver(
     }
 
     private fun isLocalHostname(hostname: String): Boolean {
-        return hostname == "localhost" ||
+        if (hostname == "localhost" ||
             hostname.endsWith(".local") ||
             hostname.endsWith(".lan") ||
-            hostname.endsWith(".internal") ||
+            hostname.endsWith(".internal")
+        ) return true
+        return IPV4_LITERAL_REGEX.matches(hostname) && (
             hostname.startsWith("192.168.") ||
-            hostname.startsWith("10.") ||
-            hostname.startsWith("127.")
+                hostname.startsWith("10.") ||
+                hostname.startsWith("127.")
+            )
     }
 
     private fun filterAndSanitize(hostname: String, addresses: List<InetAddress>): List<InetAddress> {
@@ -145,7 +171,7 @@ class ResilientDnsResolver(
             return cached.addresses
         }
 
-        // Bounded cache maintenance (evict expired entries if cache exceeds capacity)
+        // Bounded cache maintenance (evict expired first, then oldest entries if still over capacity)
         if (cache.size > MAX_CACHE_ENTRIES) {
             val iterator = cache.entries.iterator()
             while (iterator.hasNext()) {
@@ -155,7 +181,12 @@ class ResilientDnsResolver(
                 }
             }
             if (cache.size > MAX_CACHE_ENTRIES) {
-                cache.clear()
+                val targetSize = (MAX_CACHE_ENTRIES * 3) / 4
+                val toRemove = (cache.size - targetSize).coerceAtLeast(1)
+                cache.entries
+                    .sortedBy { it.value.expiryTimeMs }
+                    .take(toRemove)
+                    .forEach { cache.remove(it.key, it.value) }
             }
         }
 
@@ -170,6 +201,9 @@ class ResilientDnsResolver(
                     cache[lowerHost] = CachedDnsRecord(sanitized, now + clampedTtlMs)
                     return sanitized
                 }
+            } catch (e: InterruptedIOException) {
+                if (Thread.currentThread().isInterrupted) throw e
+                lastException = e
             } catch (e: Exception) {
                 lastException = e
             }
@@ -200,6 +234,7 @@ object UpstreamDnsFactory {
             .connectTimeout(1500, TimeUnit.MILLISECONDS)
             .readTimeout(1500, TimeUnit.MILLISECONDS)
             .writeTimeout(1500, TimeUnit.MILLISECONDS)
+            .callTimeout(3000, TimeUnit.MILLISECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
@@ -246,22 +281,46 @@ object UpstreamDnsFactory {
             .build()
     }
 
+    private val resolverCache = ConcurrentHashMap<String, ResilientDnsResolver>()
+
+    private fun builtInForUrl(url: String): Dns? = when (url) {
+        "https://cloudflare-dns.com/dns-query" -> cloudflare
+        "https://dns.google/dns-query" -> google
+        "https://dns.adguard-dns.com/dns-query" -> adguard
+        "https://dns.quad9.net/dns-query" -> quad9
+        else -> null
+    }
+
     /**
      * Builds a default multi-tier resilient resolver (Cloudflare -> Google -> AdGuard -> Quad9).
      */
     fun createDefaultResolver(): ResilientDnsResolver {
-        return ResilientDnsResolver(
-            upstreams = listOf(cloudflare, google, adguard, quad9),
-            fallback = Dns.SYSTEM
-        )
+        return resolverCache.getOrPut("default") {
+            ResilientDnsResolver(
+                upstreams = listOf(cloudflare, google, adguard, quad9),
+                fallback = Dns.SYSTEM
+            )
+        }
     }
 
     fun createResolverForPrimary(primary: Dns): ResilientDnsResolver {
-        val others = listOf(cloudflare, google, adguard, quad9).filter { it != primary }
+        val others = listOf(cloudflare, google, adguard, quad9).filter { it !== primary }
         return ResilientDnsResolver(
             upstreams = listOf(primary) + others,
             fallback = Dns.SYSTEM
         )
+    }
+
+    fun createResolverForUrl(url: String, ips: List<String>): ResilientDnsResolver {
+        val key = "$url|${ips.joinToString(",")}"
+        return resolverCache.getOrPut(key) {
+            val primary = builtInForUrl(url) ?: DnsOverHttps.Builder()
+                .client(bootstrapClient)
+                .url(url.toHttpUrl())
+                .bootstrapDnsHosts(ips.map { InetAddress.getByName(it) })
+                .build()
+            createResolverForPrimary(primary)
+        }
     }
 }
 
@@ -281,15 +340,7 @@ class AutoFallbackDns(
 }
 
 fun OkHttpClient.Builder.addGenericDns(url: String, ips: List<String>): OkHttpClient.Builder {
-    val doh = DnsOverHttps
-        .Builder()
-        .client(UpstreamDnsFactory.bootstrapClient)
-        .url(url.toHttpUrl())
-        .bootstrapDnsHosts(
-            ips.map { InetAddress.getByName(it) }
-        )
-        .build()
-    return dns(UpstreamDnsFactory.createResolverForPrimary(doh))
+    return dns(UpstreamDnsFactory.createResolverForUrl(url, ips))
 }
 
 fun OkHttpClient.Builder.addSmartAutoDns(): OkHttpClient.Builder {
@@ -310,9 +361,7 @@ fun OkHttpClient.Builder.addCloudFlareDns() = (
         "https://cloudflare-dns.com/dns-query",
         listOf(
             "1.1.1.1",
-            "1.0.0.1",
-            "2606:4700:4700::1111",
-            "2606:4700:4700::1001"
+            "1.0.0.1"
         )
     ))
 

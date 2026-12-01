@@ -23,7 +23,7 @@ object ShortLink {
 
     private val adflyRegex =
         """adf\.ly|j\.gs|q\.gs|u\.bb|ay\.gy|atominik\.com|tinyium\.com|microify\.com|threadsphere\.bid|clearload\.bid|activetect\.net|swiftviz\.net|briskgram\.net|activetect\.net|stoodsef\.com|baymaleti\.net|thouth\.net|uclaut\.net|gloyah\.net|larati\.net|scuseami\.net"""
-    private val linkupRegex = """linkup\.pro|buckler.link"""
+    private val linkupRegex = """linkup\.pro|buckler\.link"""
     private val linksafeRegex = """linksafe\.cc"""
     private val nuovoIndirizzoRegex = """mixdrop\.nuovoindirizzo\.com"""
     private val nuovoLinkRegex = """nuovolink\.com"""

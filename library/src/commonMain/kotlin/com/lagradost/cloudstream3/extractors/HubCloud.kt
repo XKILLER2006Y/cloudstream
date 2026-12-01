@@ -10,6 +10,7 @@ import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import io.ktor.http.Url
+import kotlinx.coroutines.CancellationException
 
 class HubCloud : ExtractorApi() {
     override val name = "Hub-Cloud"
@@ -40,6 +41,8 @@ class HubCloud : ExtractorApi() {
                     baseUrl.trimEnd('/') + "/" + rawHref.trimStart('/')
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(tag, "Failed to extract href: ${e.message}")
             ""

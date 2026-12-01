@@ -1,12 +1,16 @@
 package com.lagradost.cloudstream3.services
 
+import android.Manifest
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
 import android.os.Build.VERSION.SDK_INT
 import androidx.core.app.NotificationCompat
 import androidx.core.app.PendingIntentCompat
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.work.*
 import com.lagradost.cloudstream3.*
@@ -21,7 +25,6 @@ import com.lagradost.cloudstream3.utils.Coroutines.ioWork
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getAllSubscriptions
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getDub
-import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.getImageBitmapFromUrl
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -76,7 +79,7 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setColor(context.colorFromAttribute(R.attr.colorPrimary))
+            .setColor(ContextCompat.getColor(context, R.color.colorPrimary))
             .setContentTitle(context.getString(R.string.subscription_in_progress_notification))
             .setSmallIcon(com.google.android.gms.cast.framework.R.drawable.quantum_ic_refresh_white_24)
             .setProgress(max, progress, indeterminate)
@@ -85,7 +88,7 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
     private fun buildUpdateNotification(
         title: String?,
         description: String,
-        pendingIntent: android.app.PendingIntent?,
+        pendingIntent: PendingIntent?,
         poster: android.graphics.Bitmap?
     ) =
         NotificationCompat.Builder(context, SUBSCRIPTION_CHANNEL_ID)
@@ -93,7 +96,7 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setColor(context.colorFromAttribute(R.attr.colorPrimary))
+            .setColor(ContextCompat.getColor(context, R.color.colorPrimary))
             .setSmallIcon(R.drawable.ic_cloudstream_monochrome_big)
             .setContentTitle(title)
             .setContentText(description)
@@ -104,7 +107,15 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
     private val notificationManager: NotificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+    private fun hasNotificationPermission(): Boolean {
+        return SDK_INT < 33 || ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     private fun updateProgress(max: Int, progress: Int, indeterminate: Boolean) {
+        if (!hasNotificationPermission()) return
         notificationManager.notify(
             SUBSCRIPTION_NOTIFICATION_ID, buildProgressNotification(max, progress, indeterminate)
         )
@@ -209,7 +220,13 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
                                 }.putExtra(MainActivity.API_NAME_EXTRA_KEY, api.name)
 
                                 val pendingIntent =
-                                    PendingIntentCompat.getActivity(context, 0, intent, 0, false)
+                                    PendingIntentCompat.getActivity(
+                                        context,
+                                        id,
+                                        intent,
+                                        PendingIntent.FLAG_UPDATE_CURRENT,
+                                        false
+                                    )
 
                                 val poster = ioWork {
                                     savedData.posterUrl?.let { url ->
@@ -227,7 +244,9 @@ class SubscriptionWorkManager(val context: Context, workerParams: WorkerParamete
                                     poster
                                 )
 
-                                notificationManager.notify(id, updateNotification)
+                                if (hasNotificationPermission()) {
+                                    notificationManager.notify(id, updateNotification)
+                                }
                             }
 
                             val doneCount = progress.incrementAndGet()

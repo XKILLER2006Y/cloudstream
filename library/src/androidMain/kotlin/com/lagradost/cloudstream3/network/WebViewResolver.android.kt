@@ -201,8 +201,10 @@ actual class WebViewResolver actual constructor(
                             request.toRequest()?.let {
                                 extraRequestList.add(it)
                                 if (requestCallBack(it)) {
+                                    val resolved = fixedRequest ?: it
+                                    fixedRequest = resolved
                                     destroyWebView()
-                                    deferred.complete(fixedRequest)
+                                    deferred.complete(resolved)
                                 }
                             }
                         }
@@ -266,14 +268,26 @@ actual class WebViewResolver actual constructor(
                                     app.get(
                                         webViewUrl,
                                         headers = request.requestHeaders
-                                    ).okhttpResponse.toWebResourceResponse()
+                                    ).okhttpResponse.let { resp ->
+                                        if (resp.isSuccessful) resp.toWebResourceResponse()
+                                        else {
+                                            resp.close()
+                                            null
+                                        }
+                                    }
                                 }
 
                                 useOkhttp && request.method == "POST" -> runBlocking(Dispatchers.IO) {
                                     app.post(
                                         webViewUrl,
                                         headers = request.requestHeaders
-                                    ).okhttpResponse.toWebResourceResponse()
+                                    ).okhttpResponse.let { resp ->
+                                        if (resp.isSuccessful) resp.toWebResourceResponse()
+                                        else {
+                                            resp.close()
+                                            null
+                                        }
+                                    }
                                 }
 
                                 else -> super.shouldInterceptRequest(
@@ -334,6 +348,8 @@ actual class WebViewResolver actual constructor(
                     return@main
                 }
                 webView?.loadUrl(url, headers.toMap())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logError(e)
                 deferred.complete(null)

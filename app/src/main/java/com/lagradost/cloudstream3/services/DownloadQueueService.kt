@@ -16,6 +16,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.PendingIntentCompat
+import androidx.core.content.ContextCompat
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.removeKey
 import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.MainActivity.Companion.lastError
@@ -29,7 +30,6 @@ import com.lagradost.cloudstream3.plugins.PluginManager
 import com.lagradost.cloudstream3.utils.AppContextUtils.createNotificationChannel
 import com.lagradost.cloudstream3.utils.AppContextUtils.isNetworkAvailable
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
-import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.downloader.DownloadQueueManager
 import com.lagradost.cloudstream3.utils.downloader.VideoDownloadManager
 import com.lagradost.cloudstream3.utils.downloader.VideoDownloadManager.KEY_RESUME_IN_QUEUE
@@ -116,7 +116,7 @@ class DownloadQueueService : Service() {
             .setShowWhen(false)
             // If low priority then the notification might not show :(
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setColor(this.colorFromAttribute(R.attr.colorPrimary))
+            .setColor(ContextCompat.getColor(this, R.color.colorPrimary))
             .setContentText(activeDownloads)
             .setSubText(activeQueue)
             .setContentIntent(pendingIntent)
@@ -230,7 +230,7 @@ class DownloadQueueService : Service() {
             resources.getQuantityString(R.plurals.downloads_active, downloads).format(downloads)
         }
         val activeQueue = if (isWaitingNetwork) {
-            "Waiting for network…"
+            getString(R.string.download_waiting_for_network)
         } else {
             resources.getQuantityString(R.plurals.downloads_queued, queued).format(queued)
         }
@@ -316,7 +316,9 @@ class DownloadQueueService : Service() {
             logError(e)
             try {
                 if (wakeLock?.isHeld == true) wakeLock?.release()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                logError(e)
+            }
             wakeLock = null
             isLoopActive = false
             isRunning = false

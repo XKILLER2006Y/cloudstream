@@ -425,22 +425,22 @@ open class TmdbProvider : MainAPI() {
             {
                 discoverMovies = parseJson<TmdbPageResult>(
                     getApi("/discover/movie", mapOf("page" to "$page"))
-                ).results?.map { it.toSearchResponse() as MovieSearchResponse } ?: listOf()
+                ).results?.mapNotNull { it.toSearchResponse() as? MovieSearchResponse } ?: listOf()
             },
             {
                 discoverSeries = parseJson<TmdbPageResult>(
                     getApi("/discover/tv", mapOf("page" to "$page"))
-                ).results?.map { it.toSearchResponse() as TvSeriesSearchResponse } ?: listOf()
+                ).results?.mapNotNull { it.toSearchResponse() as? TvSeriesSearchResponse } ?: listOf()
             },
             {
                 topMovies = parseJson<TmdbPageResult>(
                     getApi("/movie/top_rated", mapOf("page" to "$page", "language" to "en-US", "region" to "US"))
-                ).results?.map { it.toSearchResponse() as MovieSearchResponse } ?: listOf()
+                ).results?.mapNotNull { it.toSearchResponse() as? MovieSearchResponse } ?: listOf()
             },
             {
                 topSeries = parseJson<TmdbPageResult>(
                     getApi("/tv/top_rated", mapOf("page" to "$page", "language" to "en-US"))
-                ).results?.map { it.toSearchResponse() as TvSeriesSearchResponse } ?: listOf()
+                ).results?.mapNotNull { it.toSearchResponse() as? TvSeriesSearchResponse } ?: listOf()
             },
         )
 
