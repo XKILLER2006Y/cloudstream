@@ -99,28 +99,30 @@ object VideoClickActionHolder {
         return id
     }
 
-    fun makeOptionMap(activity: Activity?, video: ResultEpisode) = allVideoClickActions.withLock {
-        filter { it.shouldShowSafe(activity, video) }
+    fun makeOptionMap(activity: Activity?, video: ResultEpisode) = allVideoClickActions.withLock { list ->
+        list.filter { it.shouldShowSafe(activity, video) }
             .map { it.name to getOrAssignId(it) }
     }
 
     fun getActionById(id: Int): VideoClickAction? =
-        actionByAssignedId[id] ?: allVideoClickActions.withLock {
-            getOrNull(id - ACTION_ID_OFFSET)
+        actionByAssignedId[id] ?: allVideoClickActions.withLock { list ->
+            list.getOrNull(id - ACTION_ID_OFFSET)
         }
 
-    fun getByUniqueId(uniqueId: String): VideoClickAction? = allVideoClickActions.withLock {
-        firstOrNull { it.uniqueId() == uniqueId }
+    fun getByUniqueId(uniqueId: String): VideoClickAction? = allVideoClickActions.withLock { list ->
+        list.firstOrNull { it.uniqueId() == uniqueId }
     }
 
     fun uniqueIdToId(uniqueId: String?): Int? {
         if (uniqueId == null) return null
-        return actionIdByUniqueId[uniqueId] ?: allVideoClickActions.withLock {
-            firstOrNull { it.uniqueId() == uniqueId }?.let(::getOrAssignId)
+        return actionIdByUniqueId[uniqueId] ?: allVideoClickActions.withLock { list ->
+            list.firstOrNull { it.uniqueId() == uniqueId }?.let(::getOrAssignId)
         }
     }
 
-    fun getPlayers(context: Context? = null) = allVideoClickActions.filter { it.isPlayer && it.shouldShowSafe(context, null) }
+    fun getPlayers(context: Context? = null) = allVideoClickActions.withLock { list ->
+        list.filter { it.isPlayer && it.shouldShowSafe(context, null) }
+    }
 }
 
 abstract class VideoClickAction {

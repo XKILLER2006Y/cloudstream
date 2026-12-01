@@ -162,10 +162,16 @@ class PackageInstallerService : Service() {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setColor(this.colorFromAttribute(R.attr.colorPrimary))
+            .setColor(ContextCompat.getColor(this, R.color.colorPrimary))
             .setContentTitle(getString(text))
             .setContentIntent(
-                PendingIntentCompat.getActivity(this, 0, Intent(this, MainActivity::class.java), 0, false)
+                PendingIntentCompat.getActivity(
+                    this,
+                    0,
+                    Intent(this, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT,
+                    false
+                )
             )
             .setSmallIcon(if (state == ApkInstaller.InstallProgressStatus.Failed) R.drawable.rderror else R.drawable.rdload)
             .apply {
