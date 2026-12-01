@@ -99,30 +99,34 @@ object VideoClickActionHolder {
         return id
     }
 
-    fun makeOptionMap(activity: Activity?, video: ResultEpisode) = allVideoClickActions.withLock { list ->
-        list.filter { it.shouldShowSafe(activity, video) }
-            .map { it.name to getOrAssignId(it) }
-    }
-
-    fun getActionById(id: Int): VideoClickAction? =
-        actionByAssignedId[id] ?: allVideoClickActions.withLock { list ->
-            list.getOrNull(id - ACTION_ID_OFFSET)
+    fun makeOptionMap(activity: Activity?, video: ResultEpisode): List<Pair<UiText, Int>> =
+        allVideoClickActions.withLock {
+            allVideoClickActions
+                .filter { it.shouldShowSafe(activity, video) }
+                .map { it.name to getOrAssignId(it) }
         }
 
-    fun getByUniqueId(uniqueId: String): VideoClickAction? = allVideoClickActions.withLock { list ->
-        list.firstOrNull { it.uniqueId() == uniqueId }
-    }
+    fun getActionById(id: Int): VideoClickAction? =
+        actionByAssignedId[id] ?: allVideoClickActions.withLock {
+            allVideoClickActions.getOrNull(id - ACTION_ID_OFFSET)
+        }
+
+    fun getByUniqueId(uniqueId: String): VideoClickAction? =
+        allVideoClickActions.withLock {
+            allVideoClickActions.firstOrNull { it.uniqueId() == uniqueId }
+        }
 
     fun uniqueIdToId(uniqueId: String?): Int? {
         if (uniqueId == null) return null
-        return actionIdByUniqueId[uniqueId] ?: allVideoClickActions.withLock { list ->
-            list.firstOrNull { it.uniqueId() == uniqueId }?.let(::getOrAssignId)
+        return actionIdByUniqueId[uniqueId] ?: allVideoClickActions.withLock {
+            allVideoClickActions.firstOrNull { it.uniqueId() == uniqueId }?.let(::getOrAssignId)
         }
     }
 
-    fun getPlayers(context: Context? = null) = allVideoClickActions.withLock { list ->
-        list.filter { it.isPlayer && it.shouldShowSafe(context, null) }
-    }
+    fun getPlayers(context: Context? = null): List<VideoClickAction> =
+        allVideoClickActions.withLock {
+            allVideoClickActions.filter { it.isPlayer && it.shouldShowSafe(context, null) }
+        }
 }
 
 abstract class VideoClickAction {
