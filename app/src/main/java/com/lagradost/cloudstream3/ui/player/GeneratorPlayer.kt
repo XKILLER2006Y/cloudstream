@@ -111,6 +111,7 @@ import com.lagradost.cloudstream3.utils.DataStoreHelper.LiveRecent
 import com.lagradost.cloudstream3.utils.toResultEpisode
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showDialog
 import com.lagradost.cloudstream3.utils.SubtitleHelper.fromCodeToLangTagIETF
@@ -1030,11 +1031,13 @@ class GeneratorPlayer : FullScreenPlayer() {
                 // It lies, it can be null if file manager quits.
                 if (uri == null) return@safe
                 val ctx = context ?: CloudStreamApp.context ?: return@safe
-                // RW perms for the path
-                ctx.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
+                // Read-only persistable grant when supported by document provider
+                safe {
+                    ctx.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
 
                 val file = SafeFile.fromUri(ctx, uri)
                 val fileName = file?.name()
@@ -1148,6 +1151,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                 selectSourceDialog = sourceDialog
 
                 sourceDialog.show()
+                GlassHelper.applyDialogSurface(sourceDialog, binding.root)
                 val providerList = binding.sortProviders
                 val subtitleList = binding.sortSubtitles
                 val subtitleOptionList = binding.sortSubtitlesOptions
@@ -1256,18 +1260,11 @@ class GeneratorPlayer : FullScreenPlayer() {
                         startSource = filteredLinks.indexOfFirst { it.link == currentLinkUsed }
                         sourceIndex = startSource
 
-                        val sourcesArrayAdapter =
-                            ArrayAdapter<String>(ctx, R.layout.sort_bottom_single_choice)
+                        val sourcesAdapter = PlayerSourceAdapter(ctx)
 
                         fun updateSourceItems() {
                             if (!sourceDialog.isShowing) return
-                            val items = filteredLinks.map { displayLink ->
-                                val (link, uri) = displayLink.link
-                                com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(link, uri)
-                            }
-                            sourcesArrayAdapter.clear()
-                            sourcesArrayAdapter.addAll(items)
-                            sourcesArrayAdapter.notifyDataSetChanged()
+                            sourcesAdapter.updateItems(filteredLinks.map { it.link })
                             providerList.setItemChecked(sourceIndex, true)
                         }
 
@@ -1281,10 +1278,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                             providerList.postDelayed(runnable, 120L)
                         }
 
-                        sourcesArrayAdapter.addAll(filteredLinks.map { displayLink ->
-                            val (link, uri) = displayLink.link
-                            com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(link, uri)
-                        })
+                        sourcesAdapter.updateItems(filteredLinks.map { it.link })
 
                         // Dispatch background probes for any unprobed links and refresh live
                         filteredLinks.forEach { displayLink ->
@@ -1309,7 +1303,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                         }
 
                         providerList.choiceMode = AbsListView.CHOICE_MODE_SINGLE
-                        providerList.adapter = sourcesArrayAdapter
+                        providerList.adapter = sourcesAdapter
                         providerList.setSelection(sourceIndex)
                         providerList.setItemChecked(sourceIndex, true)
 
@@ -1623,6 +1617,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                 this.selectTrackDialog = trackDialog
                 trackDialog.setContentView(binding.root)
                 trackDialog.show()
+                GlassHelper.applyDialogSurface(trackDialog, binding.root)
 
                 fixSystemBarsPadding(binding.root)
 
@@ -1921,10 +1916,14 @@ class GeneratorPlayer : FullScreenPlayer() {
 
     private var isFailingOver = false
     private var failoverJob: kotlinx.coroutines.Job? = null
+    private val attemptedFailoverApis = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private var failoverAttemptCount = 0
 
     private fun terminateNoLinks() {
         viewModel.forceClearCache = true
         isFailingOver = false
+        attemptedFailoverApis.clear()
+        failoverAttemptCount = 0
         val hiddenLinks = viewModel.state.sortLinks(currentQualityProfile).count { !it.shouldUseLink }
 
         context?.let { ctx ->
@@ -1955,6 +1954,7 @@ class GeneratorPlayer : FullScreenPlayer() {
                 com.lagradost.cloudstream3.APIHolder.apis.withLock {
                     com.lagradost.cloudstream3.APIHolder.apis.filter { api ->
                         api.name != curApiName &&
+                        api.name !in attemptedFailoverApis &&
                         api.supportedTypes.contains(currentLoad.type) &&
                         com.lagradost.cloudstream3.utils.ProviderHealthHelper.isHealthy(api.name)
                     }.sortedWith(
@@ -2095,8 +2095,10 @@ class GeneratorPlayer : FullScreenPlayer() {
         } ?: true
 
         val movieName = currentLoad?.name
-        if (failoverEnabled && !isFailingOver && !movieName.isNullOrBlank()) {
+        currentApi?.let { attemptedFailoverApis.add(it) }
+        if (failoverEnabled && !isFailingOver && !movieName.isNullOrBlank() && failoverAttemptCount < 2) {
             isFailingOver = true
+            failoverAttemptCount++
             attemptCrossProviderFailover(movieName, currentLoad)
             return
         }
@@ -2129,7 +2131,7 @@ class GeneratorPlayer : FullScreenPlayer() {
             activity?.let { act ->
                 CommonActivity.showToast(
                     act,
-                    "⚡ Auto-Upgraded to ${Qualities.getStringByInt(betterLink.first?.quality)} HD",
+                    "Upgraded to ${Qualities.getStringByInt(betterLink.first?.quality)} HD",
                     Toast.LENGTH_SHORT
                 )
             }
@@ -2318,7 +2320,7 @@ class GeneratorPlayer : FullScreenPlayer() {
 
         val nextLink = getNextLink()
         if (nextLink == null) {
-            if (allSorted.size == 1 && allSorted.first().link == currentSelectedLink) {
+            if (currentSelectedLink != null) {
                 showToast(R.string.player_no_alternate_mirrors)
             } else {
                 noLinksFound()
@@ -2337,6 +2339,8 @@ class GeneratorPlayer : FullScreenPlayer() {
         failoverJob?.cancel()
         failoverJob = null
         isFailingOver = false
+        attemptedFailoverApis.clear()
+        failoverAttemptCount = 0
         cancelBingeCountdown()
         resetBufferWatchdog()
         val btn = playerBinding?.skipChapterButton
@@ -2345,12 +2349,14 @@ class GeneratorPlayer : FullScreenPlayer() {
         ResultFragment.updateUI()
         currentVerifyLink?.cancel()
         val uuid = arguments?.getString("uuid")
-        if (activity?.isChangingConfigurations != true && uuid != null) {
-            generators.remove(uuid)
-        }
-        ioSafe {
-            Torrent.clearAll()
-            Torrent.deleteAllFiles()
+        if (activity?.isChangingConfigurations != true) {
+            if (uuid != null) {
+                generators.remove(uuid)
+            }
+            ioSafe {
+                Torrent.clearAll()
+                Torrent.deleteAllFiles()
+            }
         }
         super.onDestroy()
     }
@@ -3229,7 +3235,9 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putInt("index", viewModel.episodeIndex)
+        if (::viewModel.isInitialized) {
+            outState.putInt("index", viewModel.episodeIndex)
+        }
         super.onSaveInstanceState(outState)
     }
 

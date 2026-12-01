@@ -1,5 +1,6 @@
 package com.mihon.presentation.settings
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -8,9 +9,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,8 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
-import com.lagradost.cloudstream4.compose.LiquidGlassCard
+import com.lagradost.cloudstream4.theme.GlassSurfaceRole
 import com.lagradost.cloudstream4.theme.LocalGlassEnabled
+import com.lagradost.cloudstream4.theme.frostedGlassSurface
 import com.mihon.presentation.settings.widget.PreferenceGroupHeader
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
@@ -66,18 +71,43 @@ fun PreferenceScreen(
 
                     item {
                         if (LocalGlassEnabled.current) {
-                            LiquidGlassCard(
+                            val visibleItems = preference.preferenceItems.filter { it.enabled }
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
                             ) {
-                                Column {
-                                    PreferenceGroupHeader(title = preference.title)
-                                    preference.preferenceItems.forEach { item ->
-                                        PreferenceItem(
-                                            item = item,
-                                            highlightKey = activeHighlightKey,
+                                PreferenceGroupHeader(title = preference.title)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .frostedGlassSurface(
+                                            role = GlassSurfaceRole.FrostedCard,
+                                            shape = RoundedCornerShape(20.dp),
                                         )
+                                ) {
+                                    CompositionLocalProvider(
+                                        LocalContentColor provides MaterialTheme.colorScheme.onSurface
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp)
+                                        ) {
+                                            visibleItems.forEachIndexed { idx, item ->
+                                                PreferenceItem(
+                                                    item = item,
+                                                    highlightKey = activeHighlightKey,
+                                                )
+                                                if (idx < visibleItems.lastIndex && item !is Preference.PreferenceItem.CustomPreference) {
+                                                    HorizontalDivider(
+                                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                                        thickness = 0.5.dp,
+                                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

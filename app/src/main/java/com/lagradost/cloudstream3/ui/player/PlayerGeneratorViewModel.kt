@@ -422,6 +422,7 @@ class PlayerGeneratorViewModel : ViewModel() {
         Log.i(TAG, "preLoadNextLinks for index=$nextIndex id=$nextId")
         preloadJob?.cancel()
         preloadJob = viewModelScope.launchSafe {
+            val preloadScope = this
             try {
                 safeApiCall {
                     val warmed = AtomicBoolean(false)
@@ -432,20 +433,24 @@ class PlayerGeneratorViewModel : ViewModel() {
                         callback = { videoLink ->
                             val extractorLink = videoLink.first
                             if (extractorLink != null && extractorLink.url.isNotBlank() && warmed.compareAndSet(false, true)) {
-                                warmNextEpisodeStream(extractorLink)
+                                preloadScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                    warmNextEpisodeStream(extractorLink)
+                                }
                             }
                         },
                         subtitleCallback = {},
                         offset = nextIndex
                     )
                 }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 logError(t)
             }
         }
     }
 
-    private fun warmNextEpisodeStream(link: ExtractorLink) = ioSafe {
+    private fun warmNextEpisodeStream(link: ExtractorLink) {
         try {
             val sanitizedHost = try { android.net.Uri.parse(link.url).host ?: link.name } catch (_: Throwable) { link.name }
             Log.d(TAG, "warmNextEpisodeStream: Warming CDN connection for ${link.name} ($sanitizedHost)")
@@ -472,6 +477,8 @@ class PlayerGeneratorViewModel : ViewModel() {
                     Log.d(TAG, "warmNextEpisodeStream: Pre-warmed $bytesRead bytes into connection pool")
                 }
             }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             Log.d(TAG, "warmNextEpisodeStream non-fatal warmup exception: ${t.message}")
         }

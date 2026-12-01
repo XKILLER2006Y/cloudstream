@@ -12,35 +12,39 @@ import kotlin.jvm.Throws
 class FcastSession(private val hostAddress: String): AutoCloseable {
     val tag = "FcastSession"
 
+    private val socketLock = Any()
     private var socket: Socket? = null
     @Throws
     @WorkerThread
-    fun open(): Socket {
-        val socket = Socket(hostAddress, FcastManager.TCP_PORT)
-        this.socket = socket
-        return socket
+    fun open(): Socket = synchronized(socketLock) {
+        val sock = Socket().apply {
+            connect(java.net.InetSocketAddress(hostAddress, FcastManager.TCP_PORT), 5_000)
+            soTimeout = 10_000
+        }
+        this.socket = sock
+        return sock
     }
 
-    override fun close() {
+    override fun close() = synchronized(socketLock) {
         socket?.closeQuietly()
         socket = null
     }
 
     @Throws
-    private fun acquireSocket(): Socket {
-        return socket ?: open()
+    private fun acquireSocket(): Socket = synchronized(socketLock) {
+        return socket?.takeIf { !it.isClosed } ?: open()
     }
 
     fun ping() {
         sendMessage(Opcode.Ping, null)
     }
 
-    fun <T> sendMessageSync(opcode: Opcode, message: T) {
+    fun <T> sendMessageSync(opcode: Opcode, message: T) = synchronized(socketLock) {
         val socket = acquireSocket()
         val outputStream = DataOutputStream(socket.getOutputStream())
 
         val json = message?.toJson()
-        val content = json?.toByteArray() ?: ByteArray(0)
+        val content = json?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
 
         // Little endian starting from 1
         // https://gitlab.com/futo-org/fcast/-/wikis/Protocol-version-1

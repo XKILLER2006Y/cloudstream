@@ -62,6 +62,8 @@ class CloudflareKiller : Interceptor {
                 val response = chain.proceed(request)
                 if (!(response.header("Server") in CLOUDFLARE_SERVERS && response.code in ERROR_CODES)) {
                     return@runBlocking response
+                } else if (chain.call().isCanceled() || WebViewSearchGuard.isBulkSearchActive()) {
+                    return@runBlocking response
                 } else {
                     response.close()
                     bypassCloudflare(chain, request)?.let {
@@ -73,9 +75,12 @@ class CloudflareKiller : Interceptor {
             else -> {
                 val response = proceed(chain, request, cookies)
                 if (response.header("Server") in CLOUDFLARE_SERVERS && response.code in ERROR_CODES) {
+                    if (chain.call().isCanceled() || WebViewSearchGuard.isBulkSearchActive()) {
+                        return@runBlocking response
+                    }
                     response.close()
                     savedCookies.remove(request.url.host, cookies)
-                    bypassCloudflare(chain, request)?.let {
+                    bypassCloudflare(chain, request, forceWebView = true)?.let {
                         Log.d(TAG, "Succeeded refreshing expired cloudflare cookies: ${request.url}")
                         return@runBlocking it
                     }
@@ -123,7 +128,11 @@ class CloudflareKiller : Interceptor {
         )
     }
 
-    private suspend fun bypassCloudflare(chain: Interceptor.Chain, request: Request): Response? {
+    private suspend fun bypassCloudflare(
+        chain: Interceptor.Chain,
+        request: Request,
+        forceWebView: Boolean = false
+    ): Response? {
         if (chain.call().isCanceled()) return null
         val host = request.url.host
         val lock = hostLocks.computeIfAbsent(host) { Mutex() }
@@ -137,9 +146,8 @@ class CloudflareKiller : Interceptor {
 
             val url = request.url.toString()
 
-            // If no cookies then try to get them
-            // Remove this if statement if cookies expire
-            if (!trySolveWithSavedCookies(request)) {
+            // Force WebView refresh when retrying after expired cf_clearance cookies
+            if (forceWebView || !trySolveWithSavedCookies(request)) {
                 if (chain.call().isCanceled() || WebViewSearchGuard.isBulkSearchActive()) {
                     Log.d(TAG, "Skipping interactive cloudflare WebView during canceled/bulk search: ${request.url}")
                     return@withLock null

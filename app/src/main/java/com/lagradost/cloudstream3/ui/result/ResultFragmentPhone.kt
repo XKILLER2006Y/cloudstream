@@ -25,6 +25,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
+import androidx.core.widget.TextViewCompat
 import androidx.core.widget.doOnTextChanged
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -137,8 +138,8 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
      * This is to defer the download to after a file path is set, due to perms.
      * */
     private fun requirePathForActions(list: Collection<Pair<Int, ResultEpisode>>) {
-        pendingPathActions.addAll(list)
         val (_, path) = context?.getBasePath() ?: return
+        pendingPathActions.addAll(list)
         if (path == null) {
             /** If we have not set any download path, then ask the user for it before we download it */
             try {
@@ -163,17 +164,22 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
     /** Clear all the items in the queue and dispatch them to the viewmodel in order */
     private fun processPendingActions() = viewModel.viewModelScope.launchSafe {
-        while (!pendingPathActions.isEmpty()) {
-            try {
-                val (action, data) = pendingPathActions.pop()
-                viewModel.handleAction(
-                    EpisodeClickEvent(
-                        action,
-                        data
-                    )
-                )
-            } catch (_: NoSuchElementException) {
-                /** In case of a race */
+        val drained = mutableListOf<Pair<Int, ResultEpisode>>()
+        while (true) {
+            val next = pendingPathActions.pollFirst() ?: break
+            drained.add(next)
+        }
+        val batchDownloadEpisodes = drained
+            .filter { it.first == ACTION_DOWNLOAD_EPISODE }
+            .map { it.second }
+        if (batchDownloadEpisodes.size > 1) {
+            viewModel.queueBatchDownloads(batchDownloadEpisodes)
+            drained.filter { it.first != ACTION_DOWNLOAD_EPISODE }.forEach { (action, data) ->
+                viewModel.handleAction(EpisodeClickEvent(action, data))
+            }
+        } else {
+            drained.forEach { (action, data) ->
+                viewModel.handleAction(EpisodeClickEvent(action, data))
             }
         }
     }
@@ -506,20 +512,89 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
 
         if (GlassHelper.isLiquidGlassEnabled(ctx)) {
             try {
-                val pillTextColor = android.graphics.Color.parseColor("#F5F6FA")
-                val pillBgTint = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#A6101828"))
-                val pillStrokeColor = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#4DFFFFFF"))
-                val strokeW = 1.toPx
+                val isLight = GlassHelper.isLightTheme(ctx)
+                val pillTextColor = android.graphics.Color.parseColor(if (isLight) "#0F1117" else "#F5F6F8")
+                val pillBgTint = android.content.res.ColorStateList.valueOf(
+                    android.graphics.Color.parseColor(if (isLight) "#FAFFFFFF" else "#D914151A")
+                )
+                val pillStrokeColor = android.content.res.ColorStateList.valueOf(
+                    android.graphics.Color.parseColor(if (isLight) "#240F172A" else "#24FFFFFF")
+                )
+                val pillTextCsl = ColorStateList.valueOf(pillTextColor)
+                val strokeW = ((if (isLight) 0.85f else 0.75f) * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
                 val cornerR = 999.toPx
 
                 resultBinding?.apply {
-                    listOf(resultSeasonButton, resultEpisodeSelect, resultDubSelect).forEach { btn ->
+                    listOf(resultSeasonButton, resultEpisodeSelect, resultDubSelect, resultSortButton).forEach { btn ->
                         btn.cornerRadius = cornerR
                         btn.backgroundTintList = pillBgTint
                         btn.strokeColor = pillStrokeColor
                         btn.strokeWidth = strokeW
                         btn.setTextColor(pillTextColor)
+                        btn.iconTint = pillTextCsl
+                        TextViewCompat.setCompoundDrawableTintList(btn, pillTextCsl)
                     }
+                    listOf(resultMetaSite, resultMetaContentRating).forEach { pill ->
+                        pill.cornerRadius = cornerR
+                        pill.backgroundTintList = pillBgTint
+                        pill.strokeColor = pillStrokeColor
+                        pill.strokeWidth = strokeW
+                        pill.setTextColor(pillTextColor)
+                    }
+                    downloadButton.findViewById<MaterialButton>(R.id.download_movie_button)?.let { dlBtn ->
+                        dlBtn.cornerRadius = cornerR
+                        dlBtn.backgroundTintList = pillBgTint
+                        dlBtn.strokeColor = pillStrokeColor
+                        dlBtn.strokeWidth = strokeW
+                    }
+                    listOf(resultPlayMovie, resultResumeSeriesButton, resultNextSeriesButton, resultAddSync).forEach { cta ->
+                        cta.cornerRadius = cornerR
+                    }
+                    if (isLight) {
+                        val obsidianInk = ColorStateList.valueOf(android.graphics.Color.parseColor("#111318"))
+                        val pureWhite = ColorStateList.valueOf(android.graphics.Color.WHITE)
+                        listOf(resultPlayMovie, resultResumeSeriesButton, resultNextSeriesButton).forEach { cta ->
+                            cta.backgroundTintList = obsidianInk
+                            cta.setTextColor(android.graphics.Color.WHITE)
+                            cta.iconTint = pureWhite
+                            TextViewCompat.setCompoundDrawableTintList(cta, pureWhite)
+                        }
+                        binding.resultBookmarkFab.apply {
+                            backgroundTintList = obsidianInk
+                            setTextColor(android.graphics.Color.WHITE)
+                            iconTint = pureWhite
+                        }
+                        resultResumeSeriesTitle.setTextColor(android.graphics.Color.WHITE)
+                        resultResumeSeriesProgressText.setTextColor(android.graphics.Color.WHITE)
+                        androidx.core.widget.ImageViewCompat.setImageTintList(episodePlayIcon, pureWhite)
+                        resultResumeSeriesProgress.setIndicatorColor(android.graphics.Color.WHITE)
+                        resultResumeSeriesProgress.trackColor = android.graphics.Color.parseColor("#3DFFFFFF")
+                    }
+                    resultBatchDownloadButton.setBackgroundResource(
+                        if (isLight) R.drawable.search_mic_glass_bg_light else R.drawable.search_mic_glass_bg
+                    )
+                    resultScroll.getChildAt(0)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                }
+            } catch (_: Throwable) {}
+            try {
+                if (savedInstanceState == null &&
+                    storedData.transitionName == null &&
+                    android.provider.Settings.Global.getFloat(
+                        ctx.contentResolver,
+                        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                        1f,
+                    ) > 0f
+                ) {
+                    binding.root.alpha = 0f
+                    binding.root.scaleX = 0.97f
+                    binding.root.scaleY = 0.97f
+                    binding.root.animate()
+                        .alpha(1f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(210L)
+                        .setInterpolator(DecelerateInterpolator(1.8f))
+                        .start()
                 }
             } catch (_: Throwable) {}
         }
@@ -969,6 +1044,9 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                     register(resultCastItems)
                 }
                 (data as? Resource.Success)?.value?.let { d ->
+                    (resultEpisodes.adapter as? EpisodeAdapter)?.updateDownloadSupport(
+                        viewModel.currentRepo?.api?.hasDownloadSupport == true
+                    )
                     bindResultMetadataHeader(
                         data = d,
                         vpnView = resultVpn,
@@ -994,66 +1072,80 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                             )
                         }
                     }
-                    val backdropUrl = d.posterBackgroundImage ?: d.posterImage
-                    resultPosterBackground.loadImage(
-                        backdropUrl,
-                        headers = d.posterHeaders
-                    ) {
-                        listener(
-                            onError = { _, _ ->
-                                val fallback = d.posterImage
-                                if (d.posterBackgroundImage != null && !fallback.isNullOrBlank() && fallback != d.posterBackgroundImage) {
-                                    activity?.runOnUiThread {
-                                        if (isAdded) {
-                                            resultBinding?.resultPosterBackground?.loadImage(fallback, headers = d.posterHeaders)
-                                        }
-                                    }
-                                }
-                            },
-                            onSuccess = { _, result ->
-                                try {
-                                    val res = context?.resources ?: return@listener
-                                    val bitmap = try {
-                                        result.image.asDrawable(res).toBitmap()
-                                    } catch (_: Throwable) {
-                                        null
-                                    }
-                                    val url = d.posterBackgroundImage ?: return@listener
-                                    if (bitmap != null) {
-                                        com.lagradost.cloudstream3.utils.UIHelper.createPaletteAsync(url, bitmap) { palette ->
-                                            activity?.runOnUiThread {
-                                                try {
-                                                    if (!isAdded || resultBinding == null) return@runOnUiThread
-                                                    val darkColor = palette.getDarkVibrantColor(
-                                                        palette.getDarkMutedColor(
-                                                            palette.getDominantColor(android.graphics.Color.TRANSPARENT)
-                                                        )
-                                                    )
-                                                    if (darkColor != android.graphics.Color.TRANSPARENT) {
-                                                        val bgGradient = android.graphics.drawable.GradientDrawable(
-                                                            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                                                            intArrayOf(
-                                                                com.lagradost.cloudstream3.utils.UIHelper.adjustAlpha(darkColor, 0.45f),
-                                                                android.graphics.Color.TRANSPARENT
-                                                            )
-                                                        )
-                                                        resultBinding?.resultTopHolder?.foreground = bgGradient
-                                                        GlassHelper.applyAmbientAuroraGlow(resultBinding?.resultTopHolder, palette, alpha = 0.22f)
-                                                    }
-                                                } catch (_: Throwable) {}
+                    fun loadBackdrop(url: String?, allowFallback: Boolean) {
+                        val targetView = resultBinding?.resultPosterBackground ?: return
+                        targetView.loadImage(
+                            url,
+                            headers = d.posterHeaders
+                        ) {
+                            listener(
+                                onError = { _, _ ->
+                                    val fallback = d.posterImage
+                                    if (allowFallback && !fallback.isNullOrBlank() && fallback != url) {
+                                        activity?.runOnUiThread {
+                                            if (isAdded) {
+                                                loadBackdrop(fallback, allowFallback = false)
                                             }
                                         }
                                     }
-                                } catch (_: Throwable) {}
-                            }
-                        )
-                        error {
-                            getImageFromDrawable(
-                                context ?: return@error null,
-                                R.drawable.default_cover
+                                },
+                                onSuccess = { _, result ->
+                                    try {
+                                        val res = context?.resources ?: return@listener
+                                        val bitmap = try {
+                                            result.image.asDrawable(res).toBitmap()
+                                        } catch (_: Throwable) {
+                                            null
+                                        }
+                                        val cacheKey = url ?: return@listener
+                                        if (bitmap != null) {
+                                            com.lagradost.cloudstream3.utils.UIHelper.createPaletteAsync(cacheKey, bitmap) { palette ->
+                                                activity?.runOnUiThread {
+                                                    try {
+                                                        if (!isAdded || resultBinding == null) return@runOnUiThread
+                                                        val darkColor = palette.getDarkVibrantColor(
+                                                            palette.getDarkMutedColor(
+                                                                palette.getDominantColor(android.graphics.Color.TRANSPARENT)
+                                                            )
+                                                        )
+                                                        if (darkColor != android.graphics.Color.TRANSPARENT) {
+                                                            val bgGradient = android.graphics.drawable.GradientDrawable(
+                                                                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                                                                intArrayOf(
+                                                                    com.lagradost.cloudstream3.utils.UIHelper.adjustAlpha(darkColor, 0.45f),
+                                                                    android.graphics.Color.TRANSPARENT
+                                                                )
+                                                            )
+                                                            resultBinding?.resultTopHolder?.foreground = bgGradient
+                                                            GlassHelper.applyAmbientAuroraGlow(resultBinding?.resultTopHolder, palette, alpha = 0.22f)
+                                                        }
+                                                        val rCtx = resultBinding?.resultRoot?.context
+                                                        if (rCtx != null && GlassHelper.isLiquidGlassEnabled(rCtx)) {
+                                                            GlassHelper.applyAdaptiveCinemaWash(
+                                                                resultBinding?.resultRoot,
+                                                                palette,
+                                                                GlassHelper.isLightTheme(rCtx),
+                                                            )
+                                                        }
+                                                    } catch (_: Throwable) {}
+                                                }
+                                            }
+                                        }
+                                    } catch (_: Throwable) {}
+                                }
                             )
+                            error {
+                                getImageFromDrawable(
+                                    context ?: return@error null,
+                                    R.drawable.default_cover
+                                )
+                            }
                         }
                     }
+                    loadBackdrop(
+                        url = d.posterBackgroundImage ?: d.posterImage,
+                        allowFallback = d.posterBackgroundImage != null,
+                    )
 
                     bindLogo(
                         url = d.logoUrl,
@@ -1342,7 +1434,16 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
         observe(viewModel.watchStatus) { watchType ->
             binding.resultBookmarkFab.apply {
                 setText(watchType.buttonLabelRes())
-                if (watchType == WatchType.NONE) {
+                val isLightGlass = context?.let {
+                    GlassHelper.isLiquidGlassEnabled(it) && GlassHelper.isLightTheme(it)
+                } == true
+                if (isLightGlass) {
+                    if (watchType == WatchType.NONE) {
+                        android.graphics.Color.WHITE
+                    } else {
+                        android.graphics.Color.parseColor("#64D2FF")
+                    }
+                } else if (watchType == WatchType.NONE) {
                     context?.colorFromAttribute(R.attr.white)
                 } else {
                     context?.colorFromAttribute(R.attr.colorPrimary)

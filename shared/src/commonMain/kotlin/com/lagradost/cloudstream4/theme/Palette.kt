@@ -34,10 +34,10 @@ internal object CloudStreamPalette {
     val PrimaryDark = Color(0xFF0071E3)
     val Ongoing = Color(0xFF64D2FF)
 
-    val DarkPrimaryGrayBg = Color(0xFF10141E) // Frosted Obsidian Glass Container
-    val DarkBlackBg = Color(0xFF07090E)        // Deep Obsidian Space Black Base
-    val DarkIconGrayBg = Color(0xFF151B28)     // Liquid Glass Elevated Element
-    val DarkBoxItemBg = Color(0xFF192233)      // Liquid Glass Card Surface
+    val DarkPrimaryGrayBg = Color(0xFF121317) // Neutral Smoked Obsidian Container
+    val DarkBlackBg = Color(0xFF08090C)       // Deep Neutral Cinema Obsidian Base
+    val DarkIconGrayBg = Color(0xFF181A20)    // Neutral Elevated Surface
+    val DarkBoxItemBg = Color(0xFF1A1C23)     // Neutral Card Surface
     val DarkText = Color(0xFFFFFFFF)           // Crisp High-Contrast Pure White
     val DarkGrayText = Color(0xFF98A2B3)       // Apple Secondary Label Slate
     val DarkIcon = Color(0xFF98A2B3)
@@ -46,14 +46,14 @@ internal object CloudStreamPalette {
     val AmoledBlack = Color(0xFF000000)
     val AmoledNearBlack = Color(0xFF121212)
 
-    // Light
-    val LightPrimaryGrayBg = Color(0xFFF1F1F1)
-    val LightBlackBg = Color(0xFFFFFFFF)
-    val LightIconGrayBg = Color(0xFFEEEEEE)
-    val LightBoxItemBg = Color(0xFFEEEEEE)
-    val LightText = Color(0xFF202125)
-    val LightGrayText = Color(0xFF5F6267)
-    val LightIcon = Color(0xFF5F6267)
+    // Light (Apple iOS 26 Porcelain Depth)
+    val LightPrimaryGrayBg = Color(0xFFFFFFFF)
+    val LightBlackBg = Color(0xFFECEEF3)
+    val LightIconGrayBg = Color(0xFFE3E6EE)
+    val LightBoxItemBg = Color(0xFFE3E6EE)
+    val LightText = Color(0xFF0F1117)
+    val LightGrayText = Color(0xFF5A6170)
+    val LightIcon = Color(0xFF474E5C)
 
     // Dracula
     val DraculaPrimaryGrayBg = Color(0xFF414450)

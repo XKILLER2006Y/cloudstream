@@ -2,7 +2,10 @@ package com.lagradost.cloudstream3
 
 import android.os.Build
 import com.lagradost.cloudstream3.ui.widget.LiquidGlassNavBar
+import com.lagradost.cloudstream3.ui.widget.LiquidPillPhysics
 import com.lagradost.cloudstream3.utils.GlassHelper
+import com.lagradost.cloudstream4.theme.LiquidGlassConfig
+import com.lagradost.cloudstream4.theme.LiquidGlassPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -243,17 +246,87 @@ class LiquidGlassTest {
 
         assertTrue(dark.tintR < 0.2f && dark.tintB < 0.3f)
         assertEquals(0.34f, dark.tintAlpha, 0.001f)
-        assertEquals(0xFF38BDF8.toInt(), dark.activeIconColor)
-        assertEquals(0xE6FFFFFF.toInt(), dark.inactiveIconColor)
-        assertEquals(0x3338BDF8, dark.activeIndicatorColor)
-        assertEquals(0x2038BDF8, dark.rippleColor)
+        assertEquals(0xFFFFFFFF.toInt(), dark.activeIconColor)
+        assertEquals(0x99FFFFFF.toInt(), dark.inactiveIconColor)
+        assertEquals(0x22FFFFFF, dark.activeIndicatorColor)
+        assertEquals(0x1AFFFFFF, dark.rippleColor)
 
         assertTrue(light.tintR > 0.9f && light.tintG > 0.9f && light.tintB > 0.9f)
-        assertEquals(0.62f, light.tintAlpha, 0.001f)
-        assertEquals(0xFF0284C7.toInt(), light.activeIconColor)
-        assertEquals(0xCC0F172A.toInt(), light.inactiveIconColor)
-        assertEquals(0x260284C7, light.activeIndicatorColor)
-        assertEquals(0x1A0284C7, light.rippleColor)
+        assertEquals(0.66f, light.tintAlpha, 0.001f)
+        assertEquals(0xFF111318.toInt(), light.activeIconColor)
+        assertEquals(0x8A111318.toInt(), light.inactiveIconColor)
+        assertEquals(0x18111318, light.activeIndicatorColor)
+        assertEquals(0x14111318, light.rippleColor)
         assertTrue(light.inactiveIconColor != dark.inactiveIconColor)
+    }
+
+    @Test
+    fun liquidGlassConfig_defaultsMatchInstaZenConstantsAndPresetsMatch() {
+        val def = LiquidGlassConfig()
+        assertEquals(60, def.rimIntensity)
+        assertEquals(25, def.saturationBoost)
+        assertEquals(60, def.shadowDepth)
+        assertEquals(25, def.jellyStretch)
+        assertTrue(LiquidGlassPreset.LIQUID_CLEAR.matches(def))
+
+        for (preset in LiquidGlassPreset.entries) {
+            val cfg = preset.toConfig()
+            assertTrue(preset.matches(cfg))
+            assertTrue(cfg.blurRadius in 4..36)
+            assertTrue(cfg.tintOpacity in 5..85)
+            assertTrue(cfg.cornerRadiusPct in 35..100)
+        }
+        assertFalse(LiquidGlassPreset.IOS_FROSTED.toConfig().useShaderEngine)
+        assertTrue(LiquidGlassPreset.VIBRANT_PRISM.toConfig().chromaticAberration > def.chromaticAberration)
+    }
+
+    @Test
+    fun liquidPillPhysics_convergesToTargetAndInflatesOnPress() {
+        val physics = LiquidPillPhysics()
+        physics.configure(wobbleEnabled = true, stretchPct = 25)
+        physics.snapTo(100f)
+        assertEquals(100f, physics.x, 0.001f)
+        assertFalse(physics.moving())
+
+        physics.press()
+        for (i in 0 until 20) {
+            physics.step(0.016f)
+        }
+        assertTrue(physics.pressClamped() > 0.7f)
+        assertTrue(physics.sx > 1f)
+
+        physics.setTarget(420f)
+        var stillMoving = true
+        for (i in 0 until 120) {
+            stillMoving = physics.step(0.016f)
+            if (!stillMoving) break
+        }
+        assertEquals(420f, physics.x, 1.0f)
+
+        physics.release()
+        for (i in 0 until 80) {
+            physics.step(0.016f)
+        }
+        assertEquals(0f, physics.pressClamped(), 0.05f)
+        assertEquals(1f, physics.sx, 0.05f)
+    }
+
+    @Test
+    fun liquidPillPhysics_clampsLargeDeltaTimeAndHonorsWobbleOff() {
+        val physics = LiquidPillPhysics()
+        physics.configure(wobbleEnabled = false, stretchPct = 0)
+        physics.snapTo(50f)
+        physics.setTarget(300f)
+        // Huge dt must clamp to 0.033s cleanly without exploding NaN or diverging past 2x target span
+        val moving = physics.step(5.0f)
+        assertTrue(physics.x.isFinite())
+        assertTrue(physics.x > 50f && physics.x < 500f)
+        assertTrue(moving || kotlin.math.abs(physics.x - 300f) < 1f)
+    }
+
+    @Test
+    fun glassHelper_attachDialogHostBlur_nullSafeAndRefCountZero() {
+        GlassHelper.attachDialogHostBlur(null)
+        assertEquals(0, GlassHelper.activeHostBlurCount(null))
     }
 }

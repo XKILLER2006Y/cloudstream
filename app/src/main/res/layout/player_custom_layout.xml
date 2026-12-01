@@ -298,25 +298,26 @@
 
                 <LinearLayout
                     android:id="@+id/player_go_back_holder"
-                    android:layout_width="70dp"
-                    android:layout_height="70dp"
-                    android:layout_margin="5dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_marginTop="14dp"
                     android:orientation="horizontal"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toTopOf="parent">
 
                     <LinearLayout
                         android:id="@+id/player_go_back_root"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
                         android:orientation="vertical">
 
                         <ImageView
                             android:id="@+id/player_go_back"
-                            android:layout_width="70dp"
-                            android:layout_height="70dp"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
                             android:layout_gravity="center"
-                            android:background="@drawable/video_tap_button_always_white"
+                            android:background="@drawable/search_mic_glass_bg"
                             android:clickable="true"
                             android:contentDescription="@string/go_back_img_des"
                             android:focusable="true"
@@ -324,7 +325,7 @@
                             android:nextFocusRight="@id/player_restart"
                             android:nextFocusUp="@id/player_go_back"
                             android:nextFocusDown="@id/player_pause_play"
-                            android:padding="20dp"
+                            android:padding="10dp"
                             android:src="@drawable/ic_baseline_arrow_back_24"
                             android:tag="@string/tv_no_focus_tag"
                             app:tint="@android:color/white" />
@@ -865,13 +866,15 @@
                         android:layout_height="30dp"
                         android:layout_gravity="center"
                         android:layout_marginStart="12dp"
+                        android:fontFamily="@font/google_sans"
+                        android:fontFeatureSettings="tnum"
                         android:gravity="end|center_vertical"
                         android:includeFontPadding="false"
                         android:minWidth="46dp"
                         android:paddingLeft="4dp"
                         android:paddingRight="4dp"
                         android:textColor="@android:color/white"
-                        android:textSize="14sp"
+                        android:textSize="13sp"
                         android:textStyle="normal"
                         app:layout_constraintBottom_toBottomOf="parent"
                         app:layout_constraintStart_toStartOf="parent"
@@ -883,32 +886,36 @@
                         android:layout_height="30dp"
                         android:layout_weight="1"
                         app:bar_height="3.5dp"
+                        app:buffered_color="#59FFFFFF"
                         app:layout_constraintBottom_toBottomOf="@id/exo_position"
                         app:layout_constraintEnd_toStartOf="@id/exo_duration"
                         app:layout_constraintStart_toEndOf="@+id/exo_position"
-                        app:played_color="?attr/colorPrimary"
-
-                        app:scrubber_color="?attr/colorPrimary"
-                        app:scrubber_dragged_size="26dp"
-                        app:scrubber_enabled_size="22dp"
-                        app:unplayed_color="#4DFFFFFF" />
+                        app:played_color="#FFFFFFFF"
+                        app:scrubber_color="#FFFFFFFF"
+                        app:scrubber_dragged_size="18dp"
+                        app:scrubber_enabled_size="12dp"
+                        app:unplayed_color="#33FFFFFF" />
 
                     <TextView
                         android:id="@id/exo_duration"
                         android:layout_width="wrap_content"
                         android:layout_height="30dp"
                         android:layout_gravity="center|center_vertical"
-
+                        android:alpha="0.80"
+                        android:fontFamily="@font/google_sans"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="start|center_vertical"
                         android:layout_marginEnd="12dp"
                         android:includeFontPadding="false"
                         android:minWidth="46dp"
                         android:paddingLeft="4dp"
                         android:paddingRight="4dp"
                         android:textColor="@android:color/white"
-                        android:textSize="14sp"
+                        android:textSize="13sp"
                         android:textStyle="normal"
-                        app:layout_constraintBaseline_toBaselineOf="@id/exo_position"
+                        app:layout_constraintBottom_toBottomOf="@id/exo_position"
                         app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="@id/exo_position"
                         tools:text="23:20" />
 
                     <TextView
@@ -917,16 +924,20 @@
                         android:layout_height="30dp"
                         android:layout_gravity="center|center_vertical"
                         android:layout_marginEnd="12dp"
+                        android:fontFamily="@font/google_sans"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="start|center_vertical"
                         android:includeFontPadding="false"
                         android:minWidth="46dp"
                         android:paddingLeft="4dp"
                         android:paddingRight="4dp"
                         android:textColor="@android:color/white"
-                        android:textSize="14sp"
+                        android:textSize="13sp"
                         android:textStyle="normal"
                         android:visibility="gone"
-                        app:layout_constraintBaseline_toBaselineOf="@id/exo_position"
+                        app:layout_constraintBottom_toBottomOf="@id/exo_position"
                         app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="@id/exo_position"
                         android:text="@string/player_is_live" />
 
                     <TextView
@@ -934,18 +945,22 @@
                         android:layout_width="wrap_content"
                         android:layout_height="30dp"
                         android:layout_gravity="center|center_vertical"
-
+                        android:alpha="0.80"
+                        android:fontFamily="@font/google_sans"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="start|center_vertical"
                         android:layout_marginEnd="12dp"
                         android:includeFontPadding="false"
                         android:minWidth="46dp"
                         android:paddingLeft="4dp"
                         android:paddingRight="4dp"
                         android:textColor="@android:color/white"
-                        android:textSize="14sp"
+                        android:textSize="13sp"
                         android:textStyle="normal"
                         android:visibility="gone"
-                        app:layout_constraintBaseline_toBaselineOf="@id/exo_position"
+                        app:layout_constraintBottom_toBottomOf="@id/exo_position"
                         app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="@id/exo_position"
                         tools:text="-23:20" />
 
                 </androidx.constraintlayout.widget.ConstraintLayout>
@@ -1092,90 +1107,97 @@
 
             <RelativeLayout
                 android:id="@+id/player_progressbar_left_holder"
-                android:layout_width="100dp"
+                android:layout_width="46dp"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_vertical"
-                android:gravity="start"
+                android:layout_marginStart="24dp"
+                android:background="@drawable/bg_player_gesture_gauge"
+                android:paddingHorizontal="8dp"
+                android:paddingTop="14dp"
+                android:paddingBottom="16dp"
                 android:visibility="gone"
                 tools:alpha="1"
                 tools:visibility="visible">
 
                 <ImageView
                     android:id="@+id/player_progressbar_left_icon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_alignParentTop="true"
                     android:layout_centerHorizontal="true"
-                    android:layout_above="@id/player_progressbar_left_level1"
-                    android:layout_marginBottom="12dp"
+                    android:layout_marginBottom="10dp"
                     android:src="@drawable/ic_baseline_volume_up_24"
                     app:tint="@android:color/white"
                     tools:ignore="ContentDescription" />
 
                 <ProgressBar
                     android:id="@+id/player_progressbar_left_level1"
-                    android:layout_width="5dp"
-                    android:layout_height="150dp"
-                    android:layout_centerInParent="true"
-                    android:layout_gravity="end|center_vertical"
-                    android:layout_marginStart="40dp"
+                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                    android:layout_width="7dp"
+                    android:layout_height="132dp"
+                    android:layout_below="@id/player_progressbar_left_icon"
+                    android:layout_centerHorizontal="true"
                     android:indeterminate="false"
                     android:max="100"
                     android:progress="100"
                     android:progressDrawable="@drawable/progress_drawable_vertical"
                     android:progressTint="@color/white"
                     android:progressTintMode="src_in"
-                    tools:progress="30"
-                    style="@android:style/Widget.Material.ProgressBar.Horizontal" />
+                    tools:progress="30" />
 
                 <ProgressBar
                     android:id="@+id/player_progressbar_left_level2"
-                    android:layout_width="5dp"
-                    android:layout_height="150dp"
-                    android:layout_centerInParent="true"
-                    android:layout_gravity="end|center_vertical"
-                    android:layout_marginStart="40dp"
+                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                    android:layout_width="7dp"
+                    android:layout_height="132dp"
+                    android:layout_below="@id/player_progressbar_left_icon"
+                    android:layout_centerHorizontal="true"
                     android:indeterminate="false"
                     android:max="100"
                     android:progress="0"
                     android:progressDrawable="@drawable/progress_drawable_vertical"
                     android:progressTint="@color/colorPrimaryOrange"
                     android:progressTintMode="src_in"
-                    tools:progress="0"
-                    style="@android:style/Widget.Material.ProgressBar.Horizontal" />
+                    tools:progress="0" />
             </RelativeLayout>
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
 
             <RelativeLayout
                 android:id="@+id/player_progressbar_right_holder"
-                android:layout_width="match_parent"
+                android:layout_width="46dp"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_vertical"
-                android:gravity="right"
+                android:layout_marginEnd="68dp"
+                android:background="@drawable/bg_player_gesture_gauge"
+                android:paddingHorizontal="8dp"
+                android:paddingTop="14dp"
+                android:paddingBottom="16dp"
                 android:visibility="gone"
                 tools:alpha="1"
-                tools:ignore="RtlHardcoded"
                 tools:visibility="visible">
 
                 <ImageView
                     android:id="@+id/player_progressbar_right_icon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_alignParentTop="true"
                     android:layout_centerHorizontal="true"
-                    android:layout_above="@id/player_progressbar_right_level1"
-                    android:layout_marginBottom="12dp"
+                    android:layout_marginBottom="10dp"
                     android:src="@drawable/ic_baseline_brightness_7_24"
                     app:tint="@android:color/white"
-                    tools:ignore="ContentDescription">
-
-                </ImageView>
+                    tools:ignore="ContentDescription" />
 
                 <ProgressBar
                     android:id="@+id/player_progressbar_right_level1"
                     style="@android:style/Widget.Material.ProgressBar.Horizontal"
-                    android:layout_width="5dp"
-                    android:layout_height="150dp"
-                    android:layout_centerInParent="true"
-                    android:layout_gravity="end|center_vertical"
-                    android:layout_marginEnd="40dp"
+                    android:layout_width="7dp"
+                    android:layout_height="132dp"
+                    android:layout_below="@id/player_progressbar_right_icon"
+                    android:layout_centerHorizontal="true"
                     android:indeterminate="false"
                     android:max="100"
                     android:progress="100"
@@ -1186,11 +1208,10 @@
                 <ProgressBar
                     android:id="@+id/player_progressbar_right_level2"
                     style="@android:style/Widget.Material.ProgressBar.Horizontal"
-                    android:layout_width="5dp"
-                    android:layout_height="150dp"
-                    android:layout_centerInParent="true"
-                    android:layout_gravity="end|center_vertical"
-                    android:layout_marginEnd="40dp"
+                    android:layout_width="7dp"
+                    android:layout_height="132dp"
+                    android:layout_below="@id/player_progressbar_right_icon"
+                    android:layout_centerHorizontal="true"
                     android:indeterminate="false"
                     android:max="100"
                     android:progress="0"

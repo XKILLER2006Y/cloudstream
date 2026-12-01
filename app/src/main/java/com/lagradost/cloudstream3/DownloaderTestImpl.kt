@@ -20,6 +20,8 @@ class DownloaderTestImpl private constructor(builder: OkHttpClient.Builder) : Do
         var requestBody: RequestBody? = null
         if (dataToSend != null) {
             requestBody = dataToSend.toRequestBody(null, 0, dataToSend.size)
+        } else if (httpMethod.uppercase() in setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")) {
+            requestBody = ByteArray(0).toRequestBody(null, 0, 0)
         }
         val requestBuilder: okhttp3.Request.Builder = okhttp3.Request.Builder()
             .method(httpMethod, requestBody).url(url)
@@ -55,6 +57,7 @@ class DownloaderTestImpl private constructor(builder: OkHttpClient.Builder) : Do
     companion object {
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Safari/537.36"
+        @Volatile
         private var instance: DownloaderTestImpl? = null
 
         /**
@@ -63,6 +66,7 @@ class DownloaderTestImpl private constructor(builder: OkHttpClient.Builder) : Do
          * @param builder if null, default builder will be used
          * @return a new instance of [DownloaderTestImpl]
          */
+        @Synchronized
         fun init(builder: OkHttpClient.Builder?): DownloaderTestImpl? {
             instance = DownloaderTestImpl(
                 builder ?: OkHttpClient.Builder()
@@ -70,6 +74,7 @@ class DownloaderTestImpl private constructor(builder: OkHttpClient.Builder) : Do
             return instance
         }
 
+        @Synchronized
         fun getInstance(): DownloaderTestImpl? {
             if (instance == null) {
                 init(null)

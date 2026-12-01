@@ -278,7 +278,7 @@ class GithubViewModel(
             newSha = sha.take(7)
 
             // Only match the first 7 chars, as that is what is saved
-            if (oldSha == newSha) {
+            if (oldSha.isNotBlank() && newSha.isNotBlank() && oldSha == newSha) {
                 updateState {
                     copy(dialog = baseDialog.copy(state = GithubUpdateDialogState.NoUpdateFound))
                 }

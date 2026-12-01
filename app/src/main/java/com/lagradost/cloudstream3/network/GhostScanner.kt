@@ -65,6 +65,35 @@ data class CachedStreamProbe(
     val timestampMs: Long
 )
 
+enum class SourceHealthTier {
+    PROBING,
+    FAST,
+    GOOD,
+    FAIR,
+    SLOW,
+    DEAD,
+    UNKNOWN
+}
+
+data class SourceDisplayInfo(
+    val title: String,
+    val qualityTag: String?,
+    val protocolTag: String?,
+    val audioTrackCount: Int,
+    val healthTier: SourceHealthTier,
+    val latencyMs: Long?,
+) {
+    fun healthLabel(): String? = when (healthTier) {
+        SourceHealthTier.PROBING -> "Checking…"
+        SourceHealthTier.FAST,
+        SourceHealthTier.GOOD,
+        SourceHealthTier.FAIR,
+        SourceHealthTier.SLOW -> latencyMs?.let { "${it}ms" }
+        SourceHealthTier.DEAD -> "Offline"
+        SourceHealthTier.UNKNOWN -> null
+    }
+}
+
 object GhostScanner {
     private const val GHOST_SCANNER_FOLDER = "ghost_scanner_health_v1"
     private val healthCache = ConcurrentHashMap<String, ProviderHealth>()
@@ -277,6 +306,8 @@ object GhostScanner {
                     .header("User-Agent", USER_AGENT)
                     .build()
                 probeClient.newCall(req).execute().use { it.code }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (_: Throwable) {
                 405
             }
@@ -291,8 +322,7 @@ object GhostScanner {
                 } else {
                     app.get(
                         url = api.mainUrl,
-                        timeout = 8000L,
-                        verify = false
+                        timeout = 8L,
                     ).okhttpResponse.use { it.code }
                 }
             } else {
@@ -956,13 +986,23 @@ object GhostScanner {
 
             if (segBytes.isEmpty()) return false
 
-            val isTs = segBytes[0] == 0x47.toByte()
-            val isFmp4 = segBytes.size >= 8 && (
-                String(segBytes.copyOfRange(4, 8), Charsets.US_ASCII) == "ftyp" ||
-                String(segBytes.copyOfRange(4, 8), Charsets.US_ASCII) == "styp"
-            )
+            val isEncryptedHls = mediaPlaylistText.contains("#EXT-X-KEY", ignoreCase = true) &&
+                !mediaPlaylistText.contains("METHOD=NONE", ignoreCase = true)
+            val segPeek = String(segBytes.take(32).toByteArray(), Charsets.UTF_8).lowercase().trimStart()
+            val segIsHtml = segPeek.startsWith("<!doctype") ||
+                segPeek.startsWith("<html") ||
+                segPeek.startsWith("{\"error\"") ||
+                segPeek.startsWith("{\"message\"")
 
-            return isTs || isFmp4
+            val isTs = segBytes[0] == 0x47.toByte()
+            val isId3Prefixed = segBytes.size >= 3 &&
+                segBytes[0] == 0x49.toByte() &&
+                segBytes[1] == 0x44.toByte() &&
+                segBytes[2] == 0x33.toByte()
+            val boxType = if (segBytes.size >= 8) String(segBytes.copyOfRange(4, 8), Charsets.US_ASCII) else ""
+            val isFmp4 = boxType == "ftyp" || boxType == "styp" || boxType == "moof"
+
+            return isTs || isId3Prefixed || isFmp4 || (isEncryptedHls && !segIsHtml)
         } catch (_: Throwable) {
             return false
         }
@@ -1195,51 +1235,114 @@ object GhostScanner {
     }
 
     /**
-     * Unified, human-readable source & stream formatter with hoster, protocol, multi-audio, and latency telemetry.
+     * Extracts structured display metadata (title, quality, protocol, audio count, probe health)
+     * for rendering clean source pills without inline emoji strings.
      */
-    fun formatExtractorLink(link: ExtractorLink?, uri: Any? = null): String {
-        if (link == null && uri == null) return "Unknown Source"
+    fun describeExtractorLink(link: ExtractorLink?, uri: Any? = null): SourceDisplayInfo {
+        if (link == null && uri == null) {
+            return SourceDisplayInfo(
+                title = "Unknown Source",
+                qualityTag = null,
+                protocolTag = null,
+                audioTrackCount = 0,
+                healthTier = SourceHealthTier.UNKNOWN,
+                latencyMs = null
+            )
+        }
+
         val sourceHoster = link?.source?.trim()?.takeIf { it.isNotBlank() }
         val rawName = link?.name?.trim()?.takeIf { it.isNotBlank() }
-            ?: uri?.toString()
+            ?: uri?.toString()?.trim()?.takeIf { it.isNotBlank() }
             ?: "Stream"
 
         // Prefix hoster if distinct from stream title (token-subset dedup)
-        val title = if (sourceHoster != null && !isHosterRedundantInName(sourceHoster, rawName)) {
+        val baseTitle = if (sourceHoster != null && !isHosterRedundantInName(sourceHoster, rawName)) {
             "$sourceHoster • $rawName"
         } else {
             rawName
         }
 
-        val qualityStr = Qualities.getStringByInt(link?.quality).trim()
-        val qualityPart = if (qualityStr.isNotBlank() && !title.contains(qualityStr, ignoreCase = true)) " $qualityStr" else ""
-
-        // Stream protocol tag
-        val formatTag = when {
-            link?.isM3u8 == true -> " [HLS]"
-            link?.isDash == true -> " [DASH]"
-            else -> ""
+        val qualityTag = Qualities.getStringByInt(link?.quality).trim().takeIf { it.isNotBlank() }
+        val protocolTag = when {
+            link?.isM3u8 == true -> "HLS"
+            link?.isDash == true -> "DASH"
+            else -> null
         }
+        val audioTrackCount = link?.audioTracks?.size ?: 0
 
-        // Multi-audio track indicator
-        val audioTag = if (!link?.audioTracks.isNullOrEmpty()) {
-            " [${link.audioTracks.size} Audio]"
-        } else ""
+        // Strip trailing redundant protocol/quality tokens when they will render in dedicated pills
+        var cleaned = baseTitle.trim()
+        var changed = true
+        val escapedQuality = qualityTag?.let { Regex.escape(it) }
+        val trailingQualityRegex = escapedQuality?.let {
+            Regex("""\s*(?:\[$it\]|\($it\)|$it)\s*$""", RegexOption.IGNORE_CASE)
+        }
+        val trailingProtocolRegex = Regex("""\s*\[(?:HLS|DASH)\]\s*$""", RegexOption.IGNORE_CASE)
+        while (changed) {
+            changed = false
+            if (protocolTag != null) {
+                val next = cleaned.replace(trailingProtocolRegex, "").trimEnd()
+                if (next != cleaned) {
+                    cleaned = next
+                    changed = true
+                }
+            }
+            if (trailingQualityRegex != null) {
+                val next = cleaned.replace(trailingQualityRegex, "").trimEnd(' ', '-', '·', '|')
+                if (next != cleaned) {
+                    cleaned = next
+                    changed = true
+                }
+            }
+        }
+        val cleanTitle = cleaned.ifBlank { baseTitle }
 
-        // Telemetry badge
         val probe = getProbeResult(link?.url)
-        val badge = when {
-            link?.url.isNullOrBlank() -> ""
-            probe == null -> " [⏳]"
-            probe.isDead -> " [DEAD\u00A0🔴]"
-            probe.httpCode !in 200..399 && probe.rttMs <= 0 -> ""
-            probe.rttMs in 1L..599L -> " [⚡\u00A0${probe.rttMs}ms\u00A0🟢]"
-            probe.rttMs in 600L..1799L -> " [${probe.rttMs}ms\u00A0🟢]"
-            probe.rttMs in 1800L..3499L -> " [${probe.rttMs}ms\u00A0🟡]"
-            probe.rttMs >= 3500L -> " [${probe.rttMs}ms\u00A0🟠]"
-            else -> ""
+        val (healthTier, latencyMs) = when {
+            link?.url.isNullOrBlank() -> SourceHealthTier.UNKNOWN to null
+            probe == null -> SourceHealthTier.PROBING to null
+            probe.isDead -> SourceHealthTier.DEAD to null
+            probe.httpCode !in 200..399 && probe.rttMs <= 0L -> SourceHealthTier.UNKNOWN to null
+            probe.rttMs in 1L..599L -> SourceHealthTier.FAST to probe.rttMs
+            probe.rttMs in 600L..1799L -> SourceHealthTier.GOOD to probe.rttMs
+            probe.rttMs in 1800L..3499L -> SourceHealthTier.FAIR to probe.rttMs
+            probe.rttMs >= 3500L -> SourceHealthTier.SLOW to probe.rttMs
+            else -> SourceHealthTier.UNKNOWN to null
         }
 
-        return "$title$qualityPart$formatTag$audioTag$badge".trim()
+        return SourceDisplayInfo(
+            title = cleanTitle,
+            qualityTag = qualityTag,
+            protocolTag = protocolTag,
+            audioTrackCount = audioTrackCount,
+            healthTier = healthTier,
+            latencyMs = latencyMs
+        )
+    }
+
+    /**
+     * Clean editorial plain-text source formatter for single-line contexts (toasts, TV/sheets, downloads).
+     */
+    fun formatExtractorLink(link: ExtractorLink?, uri: Any? = null): String {
+        val info = describeExtractorLink(link, uri)
+        val headline = if (info.qualityTag != null && !info.title.contains(info.qualityTag, ignoreCase = true)) {
+            "${info.title} ${info.qualityTag}"
+        } else {
+            info.title
+        }
+
+        val metaParts = buildList {
+            info.protocolTag?.let { add(it) }
+            if (info.audioTrackCount > 0) {
+                add("${info.audioTrackCount}\u00A0Audio")
+            }
+            info.healthLabel()?.let { add(it) }
+        }
+
+        return if (metaParts.isNotEmpty()) {
+            "$headline · ${metaParts.joinToString(" · ")}"
+        } else {
+            headline
+        }
     }
 }

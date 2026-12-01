@@ -304,7 +304,7 @@ private class M3u8PreviewGenerator(override var params: ImageParams) : IPreviewG
         currentJob?.cancel()
         currentJob = ioSafe {
             withContext(Dispatchers.IO) {
-                Log.i(TAG, "Loading with url = $url headers = $headers")
+                Log.i(TAG, "Loading with url = $url headerKeys = ${headers.keys}")
                 val retriever = MediaMetadataRetriever()
                 try {
                     val hsl = M3u8Helper2.hslLazy(
@@ -380,6 +380,8 @@ private class M3u8PreviewGenerator(override var params: ImageParams) : IPreviewG
                                     images[index] = img
                                     loadedImages += 1
                                 }
+                            } catch (ce: kotlinx.coroutines.CancellationException) {
+                                throw ce
                             } catch (t: Throwable) {
                                 logError(t)
                                 continue
@@ -423,15 +425,15 @@ private class Mp4PreviewGenerator(override var params: ImageParams) : IPreviewGe
             }
             Log.i(TAG, "Requesting preview for $fraction")
 
-            var bestIdx = 0
-            var bestDiff = 0.5f.minus(fraction).absoluteValue
+            var bestIdx = -1
+            var bestDiff = Float.MAX_VALUE
 
             // this should be done mathematically, but for now we just loop all images
             for (l in 1..loadedLod + 1) {
                 val items = (1 shl (l - 1))
                 for (i in 0 until items) {
                     val idx = items - 1 + i
-                    if (idx > loadedImages) {
+                    if (idx > loadedImages || idx >= images.size) {
                         break
                     }
                     if (images[idx] == null) {
@@ -446,8 +448,8 @@ private class Mp4PreviewGenerator(override var params: ImageParams) : IPreviewGe
                     }
                 }
             }
-            Log.i(TAG, "Best diff found at ${bestDiff * 100}% diff (${bestIdx})")
-            return images[bestIdx]
+            Log.i(TAG, "Best diff found at ${bestDiff * 100}% diff ($bestIdx)")
+            return if (bestIdx >= 0) images[bestIdx] else null
         }
     }
 

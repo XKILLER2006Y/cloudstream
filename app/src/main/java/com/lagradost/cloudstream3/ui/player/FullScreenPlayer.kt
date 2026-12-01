@@ -378,7 +378,10 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             }
 
             val playerBarMove = if (isShowing) 0f else 50.toPx.toFloat()
-            bottomPlayerBar.animateY(playerBarMove)
+            val liquidGlassEnabled = GlassHelper.isLiquidGlassEnabled(bottomPlayerBar.context)
+            if (!liquidGlassEnabled) {
+                bottomPlayerBar.animateY(playerBarMove)
+            }
 
             if (isLayout(PHONE)) {
                 playerEpisodesButton.animateX(if (isShowing) 0f else 50.toPx.toFloat())
@@ -403,12 +406,19 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
                 downloadBothHeader.startAnimation(fadeAnimation)
             }
 
-            if (GlassHelper.isLiquidGlassEnabled(bottomPlayerBar.context)) {
+            if (liquidGlassEnabled) {
+                val interpolator = if (isShowing) {
+                    android.view.animation.OvershootInterpolator(0.55f)
+                } else {
+                    android.view.animation.DecelerateInterpolator()
+                }
                 bottomPlayerBar.animate()
                     .alpha(if (isShowing) 1f else 0f)
-                    .scaleX(if (isShowing) 1f else 0.95f)
-                    .scaleY(if (isShowing) 1f else 0.95f)
-                    .setDuration(200)
+                    .scaleX(if (isShowing) 1f else 0.94f)
+                    .scaleY(if (isShowing) 1f else 0.94f)
+                    .translationY(if (isShowing) 0f else 18f)
+                    .setInterpolator(interpolator)
+                    .setDuration(if (isShowing) 240L else 170L)
                     .start()
             } else {
                 bottomPlayerBar.startAnimation(fadeAnimation)
@@ -563,7 +573,9 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     override fun onDestroy() {
-        cancelActiveSleepTimer()
+        if (activity?.isChangingConfigurations != true) {
+            cancelActiveSleepTimer()
+        }
         playerHostView?.exitFullscreen()
         super.onDestroy()
     }
@@ -870,6 +882,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         sleepTimerEndTime = System.currentTimeMillis() + delayMs
         sleepTimerJob = main {
             delay(delayMs)
+            if (!isAdded || view == null) return@main
             player.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.UI)
             sleepTimerType = 0
             sleepTimerJob = null

@@ -124,6 +124,7 @@ fun CloudStreamTheme(
     mode: CloudStreamThemeMode = CloudStreamThemeMode.FollowSystem,
     primaryColor: CloudStreamPrimaryColor = CloudStreamPrimaryColor.NORMAL,
     glassEnabled: Boolean = true,
+    glassConfig: LiquidGlassConfig = LiquidGlassConfig(enabled = glassEnabled),
     content: @Composable () -> Unit,
 ) {
     val csColors = modeToTheme(mode, primaryColor)
@@ -132,6 +133,7 @@ fun CloudStreamTheme(
     CompositionLocalProvider(
         LocalSharedInfiniteTransition provides globalTransition,
         LocalGlassEnabled provides glassEnabled,
+        LocalLiquidGlassConfig provides glassConfig.copy(enabled = glassEnabled),
     ) {
         MaterialTheme(
             colorScheme = csColors.toMaterial3ColorScheme(),

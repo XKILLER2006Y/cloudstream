@@ -144,9 +144,11 @@ open class ParentItemAdapter(
                 nextLeft = startFocus,
                 nextRight = endFocus,
             )
-            val detailedBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(info.name)
-            val healthBadge = if (detailedBadge.isNotBlank()) detailedBadge else com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(info.name)
-            homeChildMoreInfo.text = if (healthBadge.isNotBlank()) "${info.name}  $healthBadge" else info.name
+            homeChildMoreInfo.text = com.lagradost.cloudstream3.utils.ProviderHealthHelper.formatProviderLabel(
+                apiName = info.name,
+                displayName = info.name,
+                detailed = true,
+            )
             val isLiquid = GlassHelper.isLiquidGlassEnabled(holder.itemView.context)
             homeChildMoreInfo.setCompoundDrawablesRelativeWithIntrinsicBounds(
                 null,

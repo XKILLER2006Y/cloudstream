@@ -35,7 +35,7 @@ object LiveHelper {
                     }
                     val window = Timeline.Window()
                     timeline.getWindow(p.currentMediaItemIndex, window)
-                    if (window.isDynamic) {
+                    if (window.isDynamic && window.durationMs != androidx.media3.common.C.TIME_UNSET && window.durationMs > 0L) {
                         liveManager.submitLivestreamChunk(LivestreamChunk(window.durationMs))
                     }
                     super.onTimelineChanged(timeline, reason)
@@ -49,11 +49,12 @@ object LiveHelper {
                     super.onPositionDiscontinuity(oldPosition, newPosition, reason)
                     if (reason == Player.DISCONTINUITY_REASON_SEEK) return
                     val p = weakPlayer.get() ?: return
+                    if (newPosition.positionMs == androidx.media3.common.C.TIME_UNSET) return
                     val timeAheadOfLive = liveManager.getTimeAheadOfLive(newPosition.positionMs)
 
                     // Seek back to the optimal live spot
                     if (timeAheadOfLive > 100) {
-                        p.seekTo(newPosition.positionMs - timeAheadOfLive)
+                        p.seekTo((newPosition.positionMs - timeAheadOfLive).coerceAtLeast(0L))
                     }
                 }
             }

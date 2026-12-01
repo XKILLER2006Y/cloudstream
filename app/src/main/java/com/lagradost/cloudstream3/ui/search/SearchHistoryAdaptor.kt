@@ -1,9 +1,13 @@
 package com.lagradost.cloudstream3.ui.search
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.view.isGone
+import androidx.core.widget.TextViewCompat
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.databinding.SearchHistoryFooterBinding
 import com.lagradost.cloudstream3.databinding.SearchHistoryItemBinding
@@ -13,6 +17,7 @@ import com.lagradost.cloudstream3.ui.ViewHolderState
 import com.lagradost.cloudstream3.ui.settings.Globals.EMULATOR
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
+import com.lagradost.cloudstream3.utils.GlassHelper
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -65,6 +70,15 @@ class SearchHistoryAdaptor(
         val binding = holder.view as? SearchHistoryItemBinding ?: return
         binding.apply {
             homeHistoryTitle.text = item.searchText
+            val ctx = homeHistoryTab.context
+            if (GlassHelper.isLiquidGlassEnabled(ctx) && GlassHelper.isLightTheme(ctx)) {
+                homeHistoryTab.setBackgroundResource(R.drawable.search_history_item_glass_light)
+                val ink = Color.parseColor("#0F1117")
+                val slate = ColorStateList.valueOf(Color.parseColor("#474E5C"))
+                homeHistoryTitle.setTextColor(ink)
+                TextViewCompat.setCompoundDrawableTintList(homeHistoryTitle, slate)
+                homeHistoryRemove.imageTintList = slate
+            }
 
             if (isLayout(TV or EMULATOR)) {
                 holder.itemView.isFocusable = false
@@ -113,6 +127,12 @@ class SearchHistoryAdaptor(
         // Hide footer when list is empty
         binding.searchClearCallHistory.apply {
             isGone = immutableCurrentList.isEmpty()
+            if (GlassHelper.isLiquidGlassEnabled(context) && GlassHelper.isLightTheme(context)) {
+                val ink = Color.parseColor("#0F1117")
+                setBackgroundResource(R.drawable.search_history_item_glass_light)
+                setTextColor(ink)
+                iconTint = ColorStateList.valueOf(ink)
+            }
             if (isLayout(TV or EMULATOR)) {
                 isFocusable = true
                 setOnFocusChangeListener { v, hasFocus ->

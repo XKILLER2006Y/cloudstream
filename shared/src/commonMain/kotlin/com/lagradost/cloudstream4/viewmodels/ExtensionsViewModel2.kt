@@ -539,6 +539,7 @@ class ExtensionsViewModel2(
                 val repositories = state.value.repositories.data.values
                 viewModelScope.launch {
                     for (repository in repositories) {
+                        if (repository.uuid == localUuid) continue
                         deleteRepository(repository)
                     }
                 }
@@ -591,10 +592,13 @@ class ExtensionsViewModel2(
             is ExtensionsAction.DownloadPluginsInRepository -> {
                 viewModelScope.launch {
                     val allPlugins = state.value.plugins
+                    val downloadSemaphore = Semaphore(4)
                     for (plugin in allPlugins.data.values) {
                         if (plugin.repository == action.uuid && plugin.downloadLocation == null) {
                             downloadDispatcher.launch(plugin.uuid) {
-                                downloadPlugin(plugin)
+                                downloadSemaphore.withPermit {
+                                    downloadPlugin(plugin)
+                                }
                             }
                         }
                     }

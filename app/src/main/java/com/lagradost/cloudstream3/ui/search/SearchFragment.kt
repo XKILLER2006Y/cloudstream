@@ -17,6 +17,7 @@ import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SearchView
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
 import androidx.preference.PreferenceManager
@@ -81,6 +82,7 @@ import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.attachBackPres
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.detachBackPressedCallback
 import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
+import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
 import com.lagradost.cloudstream3.network.GhostScanner
@@ -267,8 +269,12 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
     private fun updateFilterBadge() {
         val ctx = context ?: return
         val isFiltered = selectedApis.isNotEmpty()
-        val tint = ctx.colorFromAttribute(if (isFiltered) R.attr.colorPrimary else R.attr.textColor)
-        binding?.searchFilter?.setColorFilter(tint)
+        val useGlass = com.lagradost.cloudstream3.utils.GlassHelper.isLiquidGlassEnabled(ctx)
+        val tint = ctx.colorFromAttribute(if (isFiltered && !useGlass) R.attr.colorPrimary else R.attr.textColor)
+        binding?.searchFilter?.apply {
+            setColorFilter(tint)
+            alpha = if (!useGlass || isFiltered) 1.0f else 0.72f
+        }
     }
 
     /**
@@ -335,14 +341,20 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                 R.style.ChipFilled
             )
             chip.setChipDrawable(chipDrawable)
+            ContextCompat.getColorStateList(ctx, R.color.chip_color_text)?.let {
+                chip.setTextColor(it)
+            }
             chip.tag = api.name
-            val healthBadge = ProviderHealthHelper.getDetailedHealthBadge(api.name)
-            chip.text = if (healthBadge.isNotBlank()) "${api.name} $healthBadge" else api.name
+            chip.text = ProviderHealthHelper.formatProviderLabel(api.name, detailed = true)
             chip.isCheckable = true
             chip.isFocusable = true
             chip.isFocusableInTouchMode = isLayout(TV)
             chip.isClickable = true
-            chip.isChecked = selectedApis.isEmpty() || selectedApis.contains(api.name)
+            // When unfiltered (selectedApis.isEmpty()), keep chips in calm frosted glass rather than blinding solid white.
+            val isFiltering = selectedApis.isNotEmpty()
+            val dimAlpha = if (com.lagradost.cloudstream3.utils.GlassHelper.isLightTheme(ctx)) 0.62f else 0.48f
+            chip.isChecked = isFiltering && selectedApis.contains(api.name)
+            chip.alpha = if (!isFiltering || chip.isChecked) 1.0f else dimAlpha
             if (isLayout(TV)) {
                 chip.setOnFocusChangeListener { v, hasFocus ->
                     if (hasFocus) {
@@ -356,8 +368,8 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
             chip.setOnClickListener {
                 if (selectedApis.isEmpty()) {
-                    selectedApis.addAll(validAPIs.map { it.name })
-                    selectedApis.remove(api.name)
+                    // Tapping a quiet chip isolates/activates that specific provider filter
+                    selectedApis.add(api.name)
                 } else {
                     if (selectedApis.contains(api.name)) {
                         selectedApis.remove(api.name)
@@ -393,18 +405,21 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i) as? Chip ?: continue
                 val name = (c.tag as? String) ?: continue
-                val badge = ProviderHealthHelper.getDetailedHealthBadge(name)
-                c.text = if (badge.isNotBlank()) "$name $badge" else name
+                c.text = ProviderHealthHelper.formatProviderLabel(name, detailed = true)
             }
         }
     }
 
     private fun updateProviderChipsState(validAPIs: List<MainAPI>) {
         val chipGroup = binding?.providerChipsGroup ?: return
+        val isFiltering = selectedApis.isNotEmpty()
+        val dimAlpha = if (com.lagradost.cloudstream3.utils.GlassHelper.isLightTheme(chipGroup.context)) 0.62f else 0.48f
         for (i in 0 until chipGroup.childCount) {
             val chip = chipGroup.getChildAt(i) as? Chip ?: continue
             val apiName = (chip.tag as? String) ?: chip.text?.toString()?.split(" ")?.firstOrNull() ?: continue
-            chip.isChecked = selectedApis.isEmpty() || selectedApis.contains(apiName)
+            val checked = isFiltering && selectedApis.contains(apiName)
+            chip.isChecked = checked
+            chip.alpha = if (!isFiltering || checked) 1.0f else dimAlpha
         }
     }
 
@@ -451,12 +466,24 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
         reloadRepos()
         binding.apply {
             val ctx = searchRoot.context
-            if (com.lagradost.cloudstream3.utils.GlassHelper.isLightTheme(ctx)) {
+            val isGlass = com.lagradost.cloudstream3.utils.GlassHelper.isLiquidGlassEnabled(ctx)
+            val isLight = com.lagradost.cloudstream3.utils.GlassHelper.isLightTheme(ctx)
+            if (isLight) {
                 searchRoot.setBackgroundResource(R.drawable.bg_ambient_aurora_mesh_light)
                 (mainSearch.parent?.parent as? View)?.setBackgroundResource(R.drawable.search_background_light)
                 if (!isLayout(TV)) {
                     voiceSearch.setBackgroundResource(R.drawable.search_mic_glass_bg_light)
                 }
+            } else if (!isGlass) {
+                searchRoot.setBackgroundColor(ctx.colorFromAttribute(R.attr.primaryBlackBackground))
+            }
+            if (isGlass && !isLayout(TV)) {
+                searchSuggestionsRecycler.setBackgroundResource(
+                    com.lagradost.cloudstream3.utils.GlassHelper.resolveDialogDrawableRes(
+                        enabled = true,
+                        isLightTheme = isLight,
+                    )
+                )
             }
             val adapter =
                 SearchAdapter(
@@ -531,6 +558,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                         false
                     )
                 builder.setContentView(selectMainpageBinding.root)
+                com.lagradost.cloudstream3.utils.GlassHelper.applyDialogSurface(builder, selectMainpageBinding.root, 28)
                 builder.show()
                 builder.let { dialog ->
                     val previousSelectedApis = selectedApis.toSet()
@@ -544,7 +572,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                     val applyBtt = dialog.findViewById<MaterialButton>(R.id.apply_btt)
 
                     val listView = dialog.findViewById<ListView>(R.id.listview1)
-                    val arrayAdapter = ArrayAdapter<String>(ctx, R.layout.sort_bottom_single_choice)
+                    val arrayAdapter = ArrayAdapter<CharSequence>(ctx, R.layout.sort_bottom_single_choice)
                     listView?.adapter = arrayAdapter
                     listView?.choiceMode = AbsListView.CHOICE_MODE_MULTIPLE
 
@@ -571,9 +599,12 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
                         val names = currentValidApis.map {
                             val flag = if (isMultiLang) SubtitleHelper.getFlagFromIso(it.lang)?.plus(" ") ?: "" else ""
-                            val badge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(it.name)
-                            val badgeStr = if (badge.isNotBlank()) " $badge" else ""
-                            "$flag${it.name}$badgeStr"
+                            com.lagradost.cloudstream3.utils.ProviderHealthHelper.formatProviderLabel(
+                                apiName = it.name,
+                                displayName = it.name,
+                                detailed = true,
+                                prefix = flag,
+                            )
                         }
                         for ((index, api) in currentValidApis.map { it.name }.withIndex()) {
                             listView?.setItemChecked(index, currentSelectedApis.contains(api))
@@ -649,12 +680,15 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                             for (pos in currentValidApis.indices) {
                                 val api = currentValidApis[pos]
                                 val flag = if (isMultiLang) SubtitleHelper.getFlagFromIso(api.lang)?.plus(" ") ?: "" else ""
-                                val badge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(api.name)
-                                val badgeStr = if (badge.isNotBlank()) " $badge" else ""
                                 val visibleIdx = pos - lv.firstVisiblePosition
                                 if (visibleIdx in 0 until lv.childCount) {
                                     lv.getChildAt(visibleIdx)?.findViewById<TextView>(android.R.id.text1)?.text =
-                                        "$flag${api.name}$badgeStr"
+                                        com.lagradost.cloudstream3.utils.ProviderHealthHelper.formatProviderLabel(
+                                            apiName = api.name,
+                                            displayName = api.name,
+                                            detailed = true,
+                                            prefix = flag,
+                                        )
                                 }
                             }
                         }

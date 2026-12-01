@@ -1,38 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Deep Midnight Atmospheric Base -->
+    <!-- Deep Neutral Cinema Obsidian Base -->
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:angle="270"
-                android:startColor="#0D1322"
-                android:centerColor="#070A12"
-                android:endColor="#0A0E18"
+                android:startColor="#0B0C0F"
+                android:centerColor="#08090C"
+                android:endColor="#060608"
                 android:type="linear" />
         </shape>
     </item>
 
-    <!-- Upper-Left Volumetric Aurora Spotlight -->
+    <!-- Whisper-soft Neutral Zenith Luminance -->
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:gradientRadius="600dp"
-                android:centerX="0.25"
-                android:centerY="0.18"
-                android:startColor="#263A5C"
-                android:endColor="#00000000"
-                android:type="radial" />
-        </shape>
-    </item>
-
-    <!-- Lower-Right Volumetric Ambient Refraction Field (Glow behind Floating Dock) -->
-    <item>
-        <shape android:shape="rectangle">
-            <gradient
-                android:gradientRadius="550dp"
-                android:centerX="0.75"
-                android:centerY="0.82"
-                android:startColor="#1F2E4A"
+                android:gradientRadius="620dp"
+                android:centerX="0.50"
+                android:centerY="0.06"
+                android:startColor="#0CFFFFFF"
                 android:endColor="#00000000"
                 android:type="radial" />
         </shape>

@@ -30,6 +30,7 @@ import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.html
 import com.lagradost.cloudstream3.utils.Coroutines.main
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
 import com.lagradost.cloudstream3.utils.UIHelper.toPx
 import com.lagradost.cloudstream3.utils.downloader.DownloadObjects
@@ -86,7 +87,7 @@ private fun episodeDisplayName(item: ResultEpisode, context: Context): String {
 }
 
 class EpisodeAdapter(
-    private val hasDownloadSupport: Boolean,
+    private var hasDownloadSupport: Boolean,
     private val clickCallback: (EpisodeClickEvent) -> Unit,
     private val downloadClickCallback: (DownloadClickEvent) -> Unit,
 ) : NoStateAdapter<ResultEpisode>(diffCallback = BaseDiffCallback(itemSame = { a, b ->
@@ -94,6 +95,11 @@ class EpisodeAdapter(
 }, contentSame = { a, b ->
     a == b
 })) {
+    fun updateDownloadSupport(enabled: Boolean) {
+        if (hasDownloadSupport == enabled) return
+        hasDownloadSupport = enabled
+        notifyDataSetChanged()
+    }
     companion object {
         const val HAS_POSTER: Int = 0
         const val HAS_NO_POSTER: Int = 1
@@ -166,7 +172,18 @@ class EpisodeAdapter(
                     episodeHolderLarge.layoutParams.width = setWidth
                     episodeHolder.layoutParams.width = setWidth
 
-                    if (isLayout(PHONE or EMULATOR) && CommonActivity.appliedTheme == R.style.AmoledMode) {
+                    val epCtx = itemView.context
+                    val isLiquidGlass = GlassHelper.isLiquidGlassEnabled(epCtx) && !isLayout(TV)
+                    if (isLiquidGlass) {
+                        val isLight = GlassHelper.isLightTheme(epCtx)
+                        episodeHolderLarge.setCardBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        episodeHolderLarge.cardElevation = 0f
+                        episodeHolder.setBackgroundResource(
+                            if (isLight) R.drawable.liquid_glass_card_bg_light else R.drawable.liquid_glass_card_bg
+                        )
+                        val pad = 12.toPx
+                        episodeHolder.setPadding(pad, pad, pad, pad)
+                    } else if (isLayout(PHONE or EMULATOR) && CommonActivity.appliedTheme == R.style.AmoledMode) {
                         episodeHolderLarge.radius = 0.0f
                         episodeHolder.setPadding(0)
                     }
@@ -417,6 +434,18 @@ class EpisodeAdapter(
                 }
 
                 binding.apply {
+                    val epCtx = itemView.context
+                    if (GlassHelper.isLiquidGlassEnabled(epCtx) && !isLayout(TV)) {
+                        val isLight = GlassHelper.isLightTheme(epCtx)
+                        episodeHolder.setCardBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        episodeHolder.cardElevation = 0f
+                        episodeHolder.getChildAt(0)?.apply {
+                            setBackgroundResource(
+                                if (isLight) R.drawable.liquid_glass_card_bg_light else R.drawable.liquid_glass_card_bg
+                            )
+                            setPadding(10.toPx, 0, 6.toPx, 0)
+                        }
+                    }
                     downloadButton.isVisible = hasDownloadSupport
                     downloadButton.setDefaultClickListener(
                         DownloadObjects.DownloadEpisodeCached(

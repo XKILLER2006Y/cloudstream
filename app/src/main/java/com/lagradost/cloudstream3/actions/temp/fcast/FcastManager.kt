@@ -260,7 +260,7 @@ class FcastManager {
 }
 
 class PublicDeviceInfo(serviceInfo: NsdServiceInfo) {
-    val rawName: String = serviceInfo.serviceName
+    val rawName: String = serviceInfo.serviceName ?: ""
     val host: String? = if (
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
         SdkExtensions.getExtensionVersion(

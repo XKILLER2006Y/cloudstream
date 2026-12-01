@@ -249,6 +249,7 @@ abstract class BaseBottomSheetDialogFragment<T : ViewBinding>(
 
     final override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        com.lagradost.cloudstream3.utils.GlassHelper.applyDialogSurface(dialog, view, 28)
         onViewReady(view, savedInstanceState)
     }
 

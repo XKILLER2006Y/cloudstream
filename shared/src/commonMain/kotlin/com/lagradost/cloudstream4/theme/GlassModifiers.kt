@@ -56,9 +56,8 @@ fun GlassAuroraBackdrop(
     val baseBg = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
     val isLight = baseBg.luminance() > 0.5f
-    val secondaryOrb = if (isLight) Color(0xFF38BDF8) else Color(0xFF1D4ED8)
-    val orbAlphaPrimary = if (isLight) 0.22f else 0.24f
-    val orbAlphaSecondary = if (isLight) 0.16f else 0.18f
+    val zenithAlpha = if (isLight) 0.16f else 0.035f
+    val accentAlpha = if (isLight) 0.025f else 0.03f
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -67,25 +66,25 @@ fun GlassAuroraBackdrop(
                 .hazeSource(state = hazeState)
                 .drawBehind {
                     drawRect(color = baseBg)
-                    val radiusMain = max(size.width, size.height) * 0.72f
+                    val radiusZenith = max(size.width, size.height) * 0.78f
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(primary.copy(alpha = orbAlphaPrimary), Color.Transparent),
-                            center = Offset(size.width * 0.85f, size.height * 0.12f),
-                            radius = radiusMain,
+                            colors = listOf(Color.White.copy(alpha = zenithAlpha), Color.Transparent),
+                            center = Offset(size.width * 0.50f, -size.height * 0.05f),
+                            radius = radiusZenith,
                         ),
-                        radius = radiusMain,
-                        center = Offset(size.width * 0.85f, size.height * 0.12f),
+                        radius = radiusZenith,
+                        center = Offset(size.width * 0.50f, -size.height * 0.05f),
                     )
-                    val radiusSub = max(size.width, size.height) * 0.68f
+                    val radiusAccent = max(size.width, size.height) * 0.70f
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(secondaryOrb.copy(alpha = orbAlphaSecondary), Color.Transparent),
-                            center = Offset(size.width * 0.15f, size.height * 0.78f),
-                            radius = radiusSub,
+                            colors = listOf(primary.copy(alpha = accentAlpha), Color.Transparent),
+                            center = Offset(size.width * 0.82f, size.height * 0.14f),
+                            radius = radiusAccent,
                         ),
-                        radius = radiusSub,
-                        center = Offset(size.width * 0.15f, size.height * 0.78f),
+                        radius = radiusAccent,
+                        center = Offset(size.width * 0.82f, size.height * 0.14f),
                     )
                 }
         )
@@ -119,10 +118,12 @@ fun Modifier.frostedGlassSurface(
 
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val accentColor = MaterialTheme.colorScheme.primary
+    val glassConfig = LocalLiquidGlassConfig.current
     val tokens = CloudStreamGlassTokens.forRole(
         role = role,
         isLight = isLight,
         accentColor = accentColor,
+        config = glassConfig,
     )
 
     val clipped = this.clip(shape)
@@ -145,7 +146,7 @@ fun Modifier.frostedGlassSurface(
     return blurredBase.drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         val strokePx = tokens.rimWidth.toPx()
-        val meniscusHeight = (size.height * 0.42f).coerceAtLeast(1f)
+        val meniscusHeight = (size.height * 0.24f).coerceAtMost(28.dp.toPx()).coerceAtLeast(1f)
         val meniscusBrush = Brush.verticalGradient(
             colors = listOf(tokens.meniscusTopColor, Color.Transparent),
             startY = 0f,
@@ -165,7 +166,7 @@ fun Modifier.frostedGlassSurface(
             drawOutline(
                 outline = outline,
                 brush = rimBrush,
-                style = Stroke(width = strokePx * 2f),
+                style = Stroke(width = strokePx),
             )
         }
     }

@@ -48,6 +48,8 @@ object Torrent {
         } catch (_: ConnectException) {
             // `Failed to connect to /127.0.0.1:8090` if the server is down
             false
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             logError(t)
             false
@@ -65,6 +67,8 @@ object Torrent {
             app.get(
                 "$TORRENT_SERVER_URL/shutdown",
             ).isSuccessful
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             logError(t)
             false
@@ -102,6 +106,8 @@ object Torrent {
                 timeout = TIMEOUT,
                 headers = emptyMap()
             ).isSuccessful
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             logError(t)
             false
@@ -123,6 +129,8 @@ object Torrent {
                 timeout = TIMEOUT,
                 headers = emptyMap()
             ).isSuccessful
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             logError(t)
             false
@@ -161,6 +169,8 @@ object Torrent {
                 }
             }
             allSuccess
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             logError(t)
             false

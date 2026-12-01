@@ -4,6 +4,7 @@ import androidx.annotation.AnyThread
 import com.lagradost.cloudstream3.app
 import com.lagradost.nicehttp.Requests
 import com.lagradost.nicehttp.cookies
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -24,6 +25,7 @@ class DdosGuardKiller(private val alwaysBypass: Boolean) : Interceptor {
 
     private val hostLocks = ConcurrentHashMap<String, Mutex>()
     private val bypassPathLock = Mutex()
+    @Volatile
     private var ddosBypassPath: String? = null
 
     override fun intercept(chain: Interceptor.Chain): Response = runBlocking(Dispatchers.IO) {
@@ -42,7 +44,11 @@ class DdosGuardKiller(private val alwaysBypass: Boolean) : Interceptor {
         val response = chain.proceed(initialRequest)
         return@runBlocking if (response.code == 403) {
             response.close()
-            savedCookiesMap.remove(host)
+            if (cachedCookies != null) {
+                savedCookiesMap.remove(host, cachedCookies)
+            } else {
+                savedCookiesMap.remove(host)
+            }
             bypassDdosGuard(chain, request)
         } else response
     }
@@ -54,25 +60,33 @@ class DdosGuardKiller(private val alwaysBypass: Boolean) : Interceptor {
         val cookies = lock.withLock {
             savedCookiesMap[host] ?: run {
                 val path = ddosBypassPath ?: bypassPathLock.withLock {
-                    ddosBypassPath ?: runCatching {
+                    ddosBypassPath ?: try {
                         Regex("'(.*?)'").find(
                             app.get(
                                 "https://check.ddos-guard.net/check.js"
                             ).text
                         )?.groupValues?.getOrNull(1)?.also { ddosBypassPath = it }
-                    }.getOrNull()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        null
+                    }
                 }
 
                 val bypassCookies = if (path != null) {
                     val bypassUrl = request.url.scheme + "://" + host + path
-                    runCatching {
+                    try {
                         val resp = app.get(bypassUrl)
                         resp.okhttpResponse.use {
                             resp.cookies.also { fetchedCookies ->
                                 savedCookiesMap[host] = fetchedCookies
                             }
                         }
-                    }.getOrNull() ?: emptyMap()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        null
+                    } ?: emptyMap()
                 } else {
                     emptyMap()
                 }

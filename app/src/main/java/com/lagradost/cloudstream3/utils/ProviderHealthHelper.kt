@@ -1,5 +1,10 @@
 package com.lagradost.cloudstream3.utils
 
+import android.graphics.Color
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.network.GhostScanner
 import com.lagradost.cloudstream3.network.ProviderStatusTier
@@ -211,6 +216,86 @@ object ProviderHealthHelper {
         if (apiName.isNullOrBlank()) return ""
         val badge = if (detailed) getDetailedHealthBadge(apiName) else getHealthBadge(apiName)
         return if (badge.isNotBlank()) "$apiName $badge" else apiName
+    }
+
+    private fun statusDotColor(status: HealthStatus): Int? = when (status) {
+        HealthStatus.ONLINE -> Color.parseColor("#34D399")
+        HealthStatus.DEGRADED -> Color.parseColor("#FBBF24")
+        HealthStatus.OFFLINE -> Color.parseColor("#F87171")
+        HealthStatus.UNKNOWN -> null
+    }
+
+    /**
+     * Clean editorial status badge using a subtle colored vector dot (no structural emojis)
+     * plus optional latency/resolution telemetry.
+     */
+    fun formatCleanBadge(apiName: String?, detailed: Boolean = false): CharSequence {
+        if (apiName.isNullOrBlank()) return ""
+        var resolvedStatus = getHealth(apiName)
+        var metricText = ""
+
+        if (detailed) {
+            val ghost = GhostScanner.getHealth(apiName)
+            if (ghost != null) {
+                val playTotal = ghost.playbackSuccessCount + ghost.playbackFailureCount
+                if (playTotal > 0) {
+                    val playRate = ghost.playbackSuccessCount.toFloat() / playTotal
+                    if (resolvedStatus == HealthStatus.OFFLINE || (ghost.playbackFailureCount >= 2 && playRate < 0.30f)) {
+                        resolvedStatus = HealthStatus.OFFLINE
+                    } else {
+                        val secLabel = if (ghost.avgPlaybackStartMs > 0L) {
+                            String.format(Locale.US, "%.1fs", ghost.avgPlaybackStartMs / 1000.0)
+                        } else {
+                            ""
+                        }
+                        val resLabel = when {
+                            ghost.avgResolvedHeight >= 2160 -> "4K"
+                            ghost.avgResolvedHeight >= 1080 -> "1080p"
+                            ghost.avgResolvedHeight >= 720 -> "720p"
+                            ghost.avgResolvedHeight > 0 -> "${ghost.avgResolvedHeight}p"
+                            else -> ""
+                        }
+                        metricText = listOf(secLabel, resLabel).filter { it.isNotBlank() }.joinToString(" · ")
+                        val isHealthyPlay = playRate >= 0.50f && ghost.avgPlaybackStartMs <= 7_000L
+                        resolvedStatus = if (isHealthyPlay) HealthStatus.ONLINE else HealthStatus.DEGRADED
+                    }
+                } else if (ghost.latencyMs > 0 && ghost.isOnline) {
+                    metricText = "${ghost.latencyMs}ms"
+                    resolvedStatus = when (ghost.statusTier) {
+                        ProviderStatusTier.FAST, ProviderStatusTier.MEDIUM -> HealthStatus.ONLINE
+                        ProviderStatusTier.SLOW -> HealthStatus.DEGRADED
+                        ProviderStatusTier.DEAD -> HealthStatus.OFFLINE
+                    }
+                }
+            }
+        }
+
+        val dotColor = statusDotColor(resolvedStatus) ?: return metricText
+        val sb = SpannableStringBuilder()
+        sb.append("●")
+        sb.setSpan(ForegroundColorSpan(dotColor), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(RelativeSizeSpan(0.68f), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (metricText.isNotBlank()) {
+            sb.append(" ").append(metricText)
+        }
+        return sb
+    }
+
+    fun formatProviderLabel(
+        apiName: String?,
+        displayName: String? = apiName,
+        detailed: Boolean = false,
+        prefix: String = "",
+    ): CharSequence {
+        val base = displayName ?: apiName ?: return ""
+        val badge = formatCleanBadge(apiName, detailed = detailed)
+        val sb = SpannableStringBuilder()
+        if (prefix.isNotBlank()) sb.append(prefix)
+        sb.append(base)
+        if (badge.isNotEmpty()) {
+            sb.append("  ").append(badge)
+        }
+        return sb
     }
 
     fun recordResponse(apiName: String?, latencyMs: Long, success: Boolean) {

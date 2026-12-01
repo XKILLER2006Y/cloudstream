@@ -299,7 +299,9 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
                 if (str != null && this != null) {
                     if (str.startsWith("https://cs.repo")) {
-                        val realUrl = "https://" + str.substringAfter("?")
+                        val query = str.substringAfter("?", "")
+                        if (query.isBlank()) return false
+                        val realUrl = if (query.startsWith("http://") || query.startsWith("https://")) query else "https://$query"
                         Log.d(TAG, "Repository url: $realUrl")
                         loadRepository(realUrl)
                         return true
@@ -777,7 +779,6 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         hidePreviewPopupDialog()
         TvFocus.destroy()
         binding = null
-        activityResultLauncher = null
         BiometricAuthenticator.clear(this)
         super.onDestroy()
     }
@@ -805,8 +806,8 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         navHostFragment: NavHostFragment? = null
     ): Boolean {
         val currentTime = System.currentTimeMillis()
-        // safeDebounce: Check if a previous tap happened within the last 400ms
-        if (currentTime - lastNavTime < 400) return false
+        // safeDebounce: Check if a previous tap happened within the last 140ms
+        if (currentTime - lastNavTime < 140) return false
         lastNavTime = currentTime
 
         val destinationId = item.itemId
@@ -821,6 +822,21 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         if (currentDestinationId == destinationId) return false
 
         updateNavRailRightFocus(destinationId)
+
+        val quickTabIndex = when (destinationId) {
+            R.id.navigation_home -> 0
+            R.id.navigation_search -> 1
+            R.id.navigation_library -> 2
+            R.id.navigation_downloads -> 3
+            R.id.navigation_settings -> 4
+            else -> null
+        }
+        if (quickTabIndex != null) {
+            binding?.liquidGlassDock?.setActiveTabFraction(
+                LiquidGlassNavBar.tabFractionForIndex(quickTabIndex, 5),
+                animate = true,
+            )
+        }
 
         val builder = NavOptions.Builder().setLaunchSingleTop(true).setRestoreState(true)
             .setEnterAnim(R.anim.enter_anim)
@@ -934,10 +950,15 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
             bottomPreviewBinding = binding
             builder.setContentView(root)
+            if (isLayout(PHONE)) {
+                GlassHelper.applyDialogSurface(builder, root, 28)
+            }
             builder.setOnDismissListener {
-                bottomPreviewPopup = null
-                bottomPreviewBinding = null
-                viewModel.clear()
+                if (bottomPreviewPopup === builder) {
+                    bottomPreviewPopup = null
+                    bottomPreviewBinding = null
+                    viewModel.clear()
+                }
             }
             builder.setCanceledOnTouchOutside(true)
             builder.show()
@@ -1325,7 +1346,8 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     navView.elevation = 0f
                     navView.setPadding(0, 0, 0, 0)
                     navView.itemRippleColor = ColorStateList.valueOf(dockPalette.rippleColor)
-                    navView.itemActiveIndicatorColor = ColorStateList.valueOf(dockPalette.activeIndicatorColor)
+                    // LiquidGlassNavBar renders the floating refractive lens pill directly via AGSL/Canvas
+                    navView.itemActiveIndicatorColor = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
                 } catch (_: Throwable) {}
                 ViewCompat.setOnApplyWindowInsetsListener(navView) { v, _ ->
                     v.setPadding(0, 0, 0, 0)
@@ -1772,10 +1794,17 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 //            }
 //        }
 
-        // init accounts
+        SearchResultBuilder.updateCache(this)
+
+        // init accounts and providers strictly after initAll() completes
         ioSafe {
-            // we need to run this after we init all apis, otherwise currentSyncApi will fuck itself
+            initAll()
+            // No duplicates (which can happen by registerMainAPI)
+            allProviders.withLock {
+                APIHolder.setApis(allProviders.distinctBy { it })
+            }
             this@MainActivity.runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 // Change library icon with logo of current api in sync
                 libraryViewModel =
                     ViewModelProvider(this@MainActivity)[LibraryViewModel::class.java]
@@ -1794,14 +1823,6 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     }
                 }
             }
-        }
-
-        SearchResultBuilder.updateCache(this)
-
-        ioSafe {
-            initAll()
-            // No duplicates (which can happen by registerMainAPI)
-            APIHolder.setApis(allProviders.distinctBy { it })
         }
 
         //  val navView: BottomNavigationView = findViewById(R.id.nav_view)
@@ -1844,7 +1865,13 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         val isLiquidGlassNav = GlassHelper.isLiquidGlassEnabled(this)
         val dockPalette = LiquidGlassNavBar.resolveDockPalette(GlassHelper.isLightTheme(this))
         binding?.navView?.apply {
-            val activeColor = if (isLiquidGlassNav) ColorStateList.valueOf(dockPalette.activeIndicatorColor) else rippleColor
+            val activeColor = if (isLiquidGlassNav && isLayout(PHONE)) {
+                ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
+            } else if (isLiquidGlassNav) {
+                ColorStateList.valueOf(dockPalette.activeIndicatorColor)
+            } else {
+                rippleColor
+            }
             val itemRipple = if (isLiquidGlassNav) ColorStateList.valueOf(dockPalette.rippleColor) else rippleColor
             try {
                 itemRippleColor = itemRipple
@@ -1871,6 +1898,21 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     navController,
                     navHostFragment
                 )
+            }
+            binding?.liquidGlassDock?.onTabScrubSelected = { tabIndex ->
+                val destId = when (tabIndex) {
+                    0 -> R.id.navigation_home
+                    1 -> R.id.navigation_search
+                    2 -> R.id.navigation_library
+                    3 -> R.id.navigation_downloads
+                    else -> R.id.navigation_settings
+                }
+                try {
+                    val item = menu.findItem(destId)
+                    if (item != null && navController.currentDestination?.id != destId) {
+                        onNavDestinationSelected(item, navController, navHostFragment)
+                    }
+                } catch (_: Throwable) {}
             }
 
         }
@@ -2059,17 +2101,19 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         }*/
 
         if (BuildConfig.DEBUG) {
-            val providersAndroidManifestString = buildString {
-                append("Current androidmanifest should be:\n")
-                allProviders.withLock {
-                    for (api in allProviders) {
-                        append("<data android:scheme=\"https\" android:host=\"")
-                        append(api.mainUrl.removePrefix("https://"))
-                        append("\" android:pathPrefix=\"/\"/>\n")
+            ioSafe {
+                val providersAndroidManifestString = buildString {
+                    append("Current androidmanifest should be:\n")
+                    allProviders.withLock {
+                        for (api in allProviders) {
+                            append("<data android:scheme=\"https\" android:host=\"")
+                            append(api.mainUrl.removePrefix("https://"))
+                            append("\" android:pathPrefix=\"/\"/>\n")
+                        }
                     }
                 }
+                Log.d(TAG, providersAndroidManifestString)
             }
-            Log.d(TAG, providersAndroidManifestString)
         }
 
         handleAppIntent(intent)

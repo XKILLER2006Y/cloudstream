@@ -368,6 +368,7 @@ object SingleSelectionHelper {
         val dialog = BottomSheetDialog(this)
 
         dialog.setContentView(binding.root)
+        GlassHelper.applyDialogSurface(dialog, binding.root, 28)
 
         binding.dialogTitle.text = title
         binding.dialogText.text = text

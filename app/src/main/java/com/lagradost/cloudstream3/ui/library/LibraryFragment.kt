@@ -51,6 +51,7 @@ import com.lagradost.cloudstream3.utils.AppContextUtils.loadResult
 import com.lagradost.cloudstream3.utils.AppContextUtils.loadSearchResult
 import com.lagradost.cloudstream3.utils.AppContextUtils.reduceDragSensitivity
 import com.lagradost.cloudstream3.utils.DataStoreHelper.currentAccount
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialog
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
@@ -155,6 +156,56 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
         binding: FragmentLibraryBinding,
         savedInstanceState: Bundle?
     ) {
+        val ctx = binding.root.context
+        if (GlassHelper.isLiquidGlassEnabled(ctx) && isLayout(PHONE)) {
+            val isLight = GlassHelper.isLightTheme(ctx)
+            try {
+                binding.libraryRoot.setBackgroundResource(
+                    if (isLight) R.drawable.bg_ambient_aurora_mesh_light else R.drawable.bg_ambient_aurora_mesh
+                )
+                binding.searchBar.setBackgroundResource(
+                    if (isLight) R.drawable.liquid_glass_toolbar_bg_light else R.drawable.liquid_glass_toolbar_bg
+                )
+                binding.searchBar.elevation = 0f
+                binding.libraryTabLayout.setBackgroundResource(android.R.color.transparent)
+                binding.libraryTabLayout.setSelectedTabIndicator(R.drawable.liquid_glass_tab_indicator)
+                binding.libraryTabLayout.setSelectedTabIndicatorColor(
+                    android.graphics.Color.parseColor(if (isLight) "#1A0F1117" else "#26FFFFFF")
+                )
+                (binding.viewpager.parent as? View)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                binding.libraryLoadingOverlay.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+
+                val searchBgRes = if (isLight) R.drawable.search_background_light else R.drawable.search_background
+                (binding.mainSearch.parent as? View)?.setBackgroundResource(searchBgRes)
+
+                val fabBgRes = GlassHelper.resolveFabDrawableRes(enabled = true, isLightTheme = isLight)
+                if (fabBgRes != 0) {
+                    binding.sortFab.setBackgroundResource(fabBgRes)
+                    binding.libraryRandom.setBackgroundResource(fabBgRes)
+                }
+                val fabTextColor = if (isLight) {
+                    android.graphics.Color.parseColor("#111318")
+                } else {
+                    android.graphics.Color.parseColor("#F5F6F8")
+                }
+                val fabIconTint = android.content.res.ColorStateList.valueOf(fabTextColor)
+                binding.sortFab.iconTint = fabIconTint
+                binding.libraryRandom.iconTint = fabIconTint
+                binding.sortFab.setTextColor(fabTextColor)
+                binding.libraryRandom.setTextColor(fabTextColor)
+
+                val dockMargin = resources.getDimensionPixelSize(R.dimen.fab_margin_bottom) + 12
+                listOf(binding.sortFab, binding.libraryRandom).forEach { fab ->
+                    (fab.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+                        if (lp.bottomMargin < dockMargin) {
+                            lp.bottomMargin = dockMargin
+                            fab.layoutParams = lp
+                        }
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+
         binding.sortFab.setOnClickListener(sortChangeClickListener)
         binding.librarySort.setOnClickListener(sortChangeClickListener)
         binding.emptyExploreButton.setOnClickListener {

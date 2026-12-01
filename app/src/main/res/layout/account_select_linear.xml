@@ -7,6 +7,13 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
+    <View
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_sheet_drag_handle" />
+
     <TextView
         android:paddingStart="?android:attr/listPreferredItemPaddingStart"
         android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
@@ -37,9 +44,11 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="10dp"
         android:text="@string/manage_accounts"
         android:textSize="16sp"
+        app:cornerRadius="999dp"
         app:icon="@drawable/ic_baseline_edit_24"
         style="@style/BlackButton" />
 

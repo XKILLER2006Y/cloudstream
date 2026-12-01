@@ -5,6 +5,8 @@ import com.lagradost.cloudstream3.AllLanguagesName
 import com.lagradost.cloudstream3.DubStatus
 import com.lagradost.cloudstream3.SearchQuality
 import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream4.theme.LiquidGlassConfig
+import com.lagradost.cloudstream4.theme.LiquidGlassPreset
 import com.mihon.common.preference.PreferenceStore
 import com.mihon.common.preference.getEnumSet
 
@@ -67,6 +69,86 @@ class UIPreferences(preferences: PreferenceStore) {
     val iosLiquidGlass = preferences.getBoolean(
         "ios_liquid_glass_ui_key", true
     )
+    val glassUseShaderEngine = preferences.getBoolean(
+        "liquid_glass_shader_engine_key", true
+    )
+    val glassBlurRadius = preferences.getInt(
+        "liquid_glass_blur_radius_key", 18
+    )
+    val glassRefractionStrength = preferences.getInt(
+        "liquid_glass_refraction_strength_key", 55
+    )
+    val glassRefractionDepth = preferences.getInt(
+        "liquid_glass_refraction_depth_key", 45
+    )
+    val glassChromaticAberration = preferences.getInt(
+        "liquid_glass_chroma_key", 35
+    )
+    val glassCornerRadiusPct = preferences.getInt(
+        "liquid_glass_corner_pct_key", 100
+    )
+    val glassTintOpacity = preferences.getInt(
+        "liquid_glass_tint_opacity_key", 34
+    )
+    val glassRimIntensity = preferences.getInt(
+        "liquid_glass_rim_intensity_key", LiquidGlassConfig.DEFAULT_RIM
+    )
+    val glassSaturationBoost = preferences.getInt(
+        "liquid_glass_saturation_key", LiquidGlassConfig.DEFAULT_SAT
+    )
+    val glassShadowDepth = preferences.getInt(
+        "liquid_glass_shadow_depth_key", LiquidGlassConfig.DEFAULT_SHADOW
+    )
+    val glassJellyStretch = preferences.getInt(
+        "liquid_glass_stretch_key", LiquidGlassConfig.DEFAULT_STRETCH
+    )
+    val glassWobble = preferences.getBoolean(
+        "liquid_glass_wobble_key", true
+    )
+    val glassHaptic = preferences.getBoolean(
+        "liquid_glass_haptic_key", true
+    )
+    val glassDialogBlur = preferences.getBoolean(
+        "liquid_glass_dialog_blur_key", true
+    )
+
+    fun readLiquidGlassConfig(): LiquidGlassConfig = LiquidGlassConfig(
+        enabled = iosLiquidGlass.get(),
+        useShaderEngine = glassUseShaderEngine.get(),
+        blurRadius = glassBlurRadius.get().coerceIn(4, 36),
+        refractionStrength = glassRefractionStrength.get().coerceIn(0, 100),
+        refractionDepth = glassRefractionDepth.get().coerceIn(10, 100),
+        chromaticAberration = glassChromaticAberration.get().coerceIn(0, 100),
+        cornerRadiusPct = glassCornerRadiusPct.get().coerceIn(35, 100),
+        tintOpacity = glassTintOpacity.get().coerceIn(5, 85),
+        rimIntensity = glassRimIntensity.get().coerceIn(0, 100),
+        saturationBoost = glassSaturationBoost.get().coerceIn(0, 80),
+        shadowDepth = glassShadowDepth.get().coerceIn(0, 100),
+        jellyStretch = glassJellyStretch.get().coerceIn(0, 100),
+        wobbleEnabled = glassWobble.get(),
+        hapticEnabled = glassHaptic.get(),
+        dialogBackdropBlur = glassDialogBlur.get(),
+    )
+
+    fun applyLiquidGlassPreset(preset: LiquidGlassPreset) {
+        val cfg = preset.toConfig(
+            enabled = iosLiquidGlass.get(),
+            wobbleEnabled = glassWobble.get(),
+            hapticEnabled = glassHaptic.get(),
+            dialogBackdropBlur = glassDialogBlur.get(),
+        )
+        glassUseShaderEngine.set(cfg.useShaderEngine)
+        glassBlurRadius.set(cfg.blurRadius)
+        glassRefractionStrength.set(cfg.refractionStrength)
+        glassRefractionDepth.set(cfg.refractionDepth)
+        glassChromaticAberration.set(cfg.chromaticAberration)
+        glassCornerRadiusPct.set(cfg.cornerRadiusPct)
+        glassTintOpacity.set(cfg.tintOpacity)
+        glassRimIntensity.set(cfg.rimIntensity)
+        glassSaturationBoost.set(cfg.saturationBoost)
+        glassShadowDepth.set(cfg.shadowDepth)
+        glassJellyStretch.set(cfg.jellyStretch)
+    }
     val primaryColor = preferences.getString(
         "primary_color_key", "Normal"
     )

@@ -112,7 +112,49 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
     }
 
     override fun onBindingCreated(binding: FragmentDownloadsBinding) {
-        updateFabBottomMargin(binding.root.context)
+        val ctx = binding.root.context
+        if (GlassHelper.isLiquidGlassEnabled(ctx) && !isLayout(TV)) {
+            val isLight = GlassHelper.isLightTheme(ctx)
+            try {
+                binding.downloadRoot.setBackgroundResource(
+                    if (isLight) R.drawable.bg_ambient_aurora_mesh_light else R.drawable.bg_ambient_aurora_mesh
+                )
+                val toolbarBg = if (isLight) R.drawable.liquid_glass_toolbar_bg_light else R.drawable.liquid_glass_toolbar_bg
+                (binding.downloadAppbar.parent as? View)?.apply {
+                    setBackgroundResource(toolbarBg)
+                    elevation = 0f
+                }
+                binding.downloadAppbar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                binding.downloadDeleteAppbar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                (binding.downloadList.parent as? View)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+
+                val pillBg = GlassHelper.resolveCapsuleDrawableRes(enabled = true, isLightTheme = isLight)
+                if (pillBg != 0) {
+                    binding.downloadQueueButton.setBackgroundResource(pillBg)
+                }
+                (binding.downloadQueueButton.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    val marginH = 20.toPx
+                    lp.leftMargin = marginH
+                    lp.rightMargin = marginH
+                    binding.downloadQueueButton.layoutParams = lp
+                }
+
+                val fabBg = GlassHelper.resolveFabDrawableRes(enabled = true, isLightTheme = isLight)
+                if (fabBg != 0) {
+                    binding.downloadStreamButton.setBackgroundResource(fabBg)
+                }
+                val monochromeColor = android.graphics.Color.parseColor(
+                    if (isLight) "#111318" else "#F5F6F8"
+                )
+                val accentTint = android.content.res.ColorStateList.valueOf(monochromeColor)
+                binding.downloadStreamButton.iconTint = accentTint
+                binding.downloadStreamButton.setTextColor(monochromeColor)
+                binding.openLocalVideoButton.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                    android.graphics.Color.parseColor(if (isLight) "#F2FFFFFF" else "#E014151A")
+                )
+            } catch (_: Throwable) {}
+        }
+        updateFabBottomMargin(ctx)
         hideKeyboard()
         binding.downloadAppbar.setAppBarNoScrollFlagsOnTV()
         binding.downloadDeleteAppbar.setAppBarNoScrollFlagsOnTV()

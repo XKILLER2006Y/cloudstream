@@ -1317,6 +1317,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                currentLastTouchAction = null
                 isCurrentTouchValid = isValidTouch(event.rawX, event.rawY)
                 if (isCurrentTouchValid) {
                     playerView.callbacks?.onTouchDown()
@@ -1440,7 +1441,7 @@ class PlayerGestureHelper(private val playerView: PlayerView) {
                 lastTouchEndTime = System.currentTimeMillis()
                 isCurrentTouchValid = false
                 currentTouchStart = null
-                currentLastTouchAction = currentTouchAction
+                currentLastTouchAction = null
                 currentTouchAction = null
                 currentTouchStartPlayerTime = null
                 currentTouchLast = null

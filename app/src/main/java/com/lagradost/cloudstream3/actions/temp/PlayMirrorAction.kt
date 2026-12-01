@@ -36,7 +36,7 @@ class PlayMirrorAction : VideoClickAction() {
     ) {
         //Implemented a generator to handle the single
         val activity = context as? Activity ?: return
-        val link = index?.let { result.links.getOrNull(it) }
+        val link = index?.let { result.links.getOrNull(it) } ?: result.links.firstOrNull()
         val generatorMirror = object : VideoGenerator<ResultEpisode>(listOf(video)) {
             override val hasCache: Boolean = false
             override val canSkipLoading: Boolean = false

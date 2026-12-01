@@ -33,6 +33,7 @@ import com.lagradost.cloudstream3.utils.UIHelper.toPx
 import com.lagradost.cloudstream4.compose.TV
 import com.lagradost.cloudstream4.compose.isLayout
 import com.lagradost.cloudstream4.rememberAppSettings
+import com.lagradost.cloudstream4.theme.LocalGlassEnabled
 import com.lagradost.cloudstream4.theme.CloudStreamPrimaryColor
 import com.lagradost.cloudstream4.theme.modeToTheme
 import com.lagradost.cloudstream4.theme.perfToColor
@@ -95,6 +96,7 @@ object SettingsUIScreen : SearchableSettings {
                         onValueChanged = { newValue ->
                             settings.ui.iosLiquidGlass.set(newValue)
                             com.lagradost.cloudstream3.utils.GlassHelper.setCachedEnabled(newValue)
+                            com.lagradost.cloudstream3.utils.LiquidGlassRuntimeConfig.invalidate(activity)
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                                 safe {
                                     activity?.recreate()
@@ -189,6 +191,19 @@ object SettingsUIScreen : SearchableSettings {
                             }
                             return@ListPreference false
                         }),
+                )
+            ),
+
+            Preference.PreferenceGroup(
+                title = stringResource(R.string.liquid_glass_studio_title),
+                enabled = LocalGlassEnabled.current && !isLayout(TV),
+                preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.CustomPreference(
+                        title = stringResource(R.string.liquid_glass_studio_title),
+                        content = {
+                            LiquidGlassStudioSection(uiPrefs = settings.ui)
+                        }
+                    ),
                 )
             ),
 

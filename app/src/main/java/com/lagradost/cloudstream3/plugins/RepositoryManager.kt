@@ -179,7 +179,8 @@ object RepositoryManager {
         if (getKey<Boolean>(ctx.getString(R.string.jsdelivr_proxy_key)) != true) return url
         val match = GH_REGEX.find(url) ?: return url
         val (user, repo, rest) = match.destructured
-        return "https://cdn.jsdelivr.net/gh/$user/$repo@$rest"
+        val cleanedRest = rest.removePrefix("refs/heads/")
+        return "https://cdn.jsdelivr.net/gh/$user/$repo@$cleanedRest"
     }
 
     /*
@@ -282,6 +283,8 @@ object RepositoryManager {
                     val locUrl = try {
                         val response = app.get("https://cutt.ly/${cleanUrl}", allowRedirects = false)
                         response.okhttpResponse.use { response.headers["Location"] }
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        throw ce
                     } catch (e: Exception) {
                         null
                     } ?: resolveCuttlyFallback(cleanUrl)

@@ -36,11 +36,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.lagradost.cloudstream4.compose.LiquidGlassCard
+import com.lagradost.cloudstream4.compose.LiquidGlassDialogBackground
+import com.lagradost.cloudstream4.compose.LiquidGlassDialogShape
 import com.lagradost.cloudstream4.theme.GlassAuroraBackdrop
+import com.lagradost.cloudstream4.theme.GlassSurfaceRole
 import com.lagradost.cloudstream4.theme.LocalGlassEnabled
+import com.lagradost.cloudstream4.theme.frostedGlassSurface
 import androidx.compose.material3.Surface
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardActions
@@ -84,6 +88,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
@@ -191,6 +196,7 @@ import com.mihon.presentation.settings.widget.BasePreferenceWidget
 import com.mihon.presentation.settings.widget.PrefsHorizontalPadding
 import com.mihon.presentation.settings.widget.TextPreferenceWidget
 import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentSet
@@ -736,24 +742,51 @@ object ExtensionsScreen : Screen {
                 items(items = state.plugins.sorted, key = { uuid -> uuid }) { uuid ->
                     val plugin = state.plugins[uuid]!!
                     val isHighlighted = uuid == highLight
+                    val glassOn = LocalGlassEnabled.current
                     CompositionLocalProvider(
                         LocalPreferenceHighlighted provides isHighlighted,
                     ) {
-                        Plugin(
-                            plugin = plugin,
-                            onAction = onAction,
-                            modifier = Modifier
-                                .animateItem()
-                                .graphicsLayer { alpha = itemAlpha.value },
-                            onClick = if (state.pluginFilter.repository != null) {
-                                null
-                            } else {
-                                {
-                                    onAction(SelectPlugin(plugin.uuid))
-                                    highLightState.value = plugin.uuid
+                        val pluginModifier = Modifier
+                            .animateItem()
+                            .graphicsLayer { alpha = itemAlpha.value }
+                        val pluginClick = if (state.pluginFilter.repository != null) {
+                            null
+                        } else {
+                            {
+                                onAction(SelectPlugin(plugin.uuid))
+                                highLightState.value = plugin.uuid
+                            }
+                        }
+                        if (glassOn) {
+                            val cardShape = RoundedCornerShape(16.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                                    .frostedGlassSurface(
+                                        role = GlassSurfaceRole.FrostedCard,
+                                        shape = cardShape,
+                                    )
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalContentColor provides MaterialTheme.colorScheme.onSurface
+                                ) {
+                                    Plugin(
+                                        plugin = plugin,
+                                        onAction = onAction,
+                                        modifier = pluginModifier,
+                                        onClick = pluginClick,
+                                    )
                                 }
                             }
-                        )
+                        } else {
+                            Plugin(
+                                plugin = plugin,
+                                onAction = onAction,
+                                modifier = pluginModifier,
+                                onClick = pluginClick,
+                            )
+                        }
                     }
                 }
 
@@ -860,15 +893,36 @@ object ExtensionsScreen : Screen {
                     val repository = state.repositories[uuid]!!
                     val isHighlighted = uuid == highLight
                     val derivedState = state.plugins.state.repositories[uuid]
+                    val glassOn = LocalGlassEnabled.current
 
                     CompositionLocalProvider(
                         LocalPreferenceHighlighted provides isHighlighted,
                     ) {
-                        LiquidGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
+                        if (glassOn) {
+                            val cardShape = RoundedCornerShape(18.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 5.dp)
+                                    .frostedGlassSurface(
+                                        role = GlassSurfaceRole.FrostedCard,
+                                        shape = cardShape,
+                                    )
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalContentColor provides MaterialTheme.colorScheme.onSurface
+                                ) {
+                                    Repository(
+                                        repository = repository,
+                                        onAction = onAction,
+                                        derivedState = derivedState,
+                                        modifier = Modifier
+                                            .animateItem()
+                                            .graphicsLayer { alpha = itemAlpha.value }
+                                    )
+                                }
+                            }
+                        } else {
                             Repository(
                                 repository = repository,
                                 onAction = onAction,
@@ -881,6 +935,9 @@ object ExtensionsScreen : Screen {
                     }
                 }
             }
+            item(key = "extensions_bottom_clearance") {
+                Spacer(modifier = Modifier.height(84.dp))
+            }
         }
     }
 
@@ -891,6 +948,14 @@ object ExtensionsScreen : Screen {
         onAction: (ExtensionsAction) -> Unit,
     ) {
         val defaultFocusRequester = remember { FocusRequester() }
+        val visibleGroups = remember(derivedState) {
+            contentTypes.filter { (_, types) -> types.any(derivedState::containsType) }
+        }
+        val allTypesSelected = visibleGroups.isNotEmpty() &&
+            visibleGroups.all { (_, types) -> filter.tvTypes.contains(types[0]) }
+        val allVisibleTypes = remember(visibleGroups) {
+            visibleGroups.flatMap { it.second }.toPersistentSet()
+        }
 
         LazyRow(
             modifier = Modifier
@@ -901,10 +966,7 @@ object ExtensionsScreen : Screen {
             contentPadding = PaddingValues(horizontal = MaterialTheme.padding.small)
         ) {
             var first = true
-            for ((text, types) in contentTypes) {
-                if (types.none(derivedState::containsType)) {
-                    continue
-                }
+            for ((text, types) in visibleGroups) {
                 val modifier = if (first) {
                     first = false
                     Modifier.focusRequester(defaultFocusRequester)
@@ -917,6 +979,8 @@ object ExtensionsScreen : Screen {
                         filter = filter,
                         text = text,
                         types = types,
+                        allSelected = allTypesSelected,
+                        allVisibleTypes = allVisibleTypes,
                         onAction = onAction
                     )
                 }
@@ -929,26 +993,27 @@ object ExtensionsScreen : Screen {
         filter: FilterPlugin,
         text: Int,
         types: PersistentList<TvType>,
+        allSelected: Boolean,
+        allVisibleTypes: PersistentSet<TvType>,
         onAction: (ExtensionsAction) -> Unit,
         modifier: Modifier = Modifier,
     ) {
-        val selected =
-            filter.tvTypes.contains(types[0])
+        val selected = filter.tvTypes.contains(types[0])
 
         WhiteFilterChip(
             modifier = modifier,
-            selected = selected,
+            selected = !allSelected && selected,
             label = stringResource(text),
         ) {
-            onAction(
-                FilterByTypes(
-                    if (selected) {
-                        filter.tvTypes.removingAll(types)
-                    } else {
-                        filter.tvTypes.addingAll(types)
-                    }
-                )
-            )
+            val updated: PersistentSet<TvType> = when {
+                allSelected -> types.toPersistentSet()
+                selected -> {
+                    val remaining = filter.tvTypes.removingAll(types)
+                    if (remaining.isEmpty()) allVisibleTypes else remaining
+                }
+                else -> filter.tvTypes.addingAll(types)
+            }
+            onAction(FilterByTypes(updated))
         }
     }
 
@@ -974,8 +1039,18 @@ object ExtensionsScreen : Screen {
         val (logFocusRequester, dismissFocusRequester) = remember { FocusRequester.createRefs() }
         val isTv = isLayout(TV)
 
+        val dialogContainer = if (LocalGlassEnabled.current) {
+            if (MaterialTheme.colorScheme.background.luminance() > 0.5f) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                LiquidGlassDialogBackground
+            }
+        } else {
+            MaterialTheme.colorScheme.background
+        }
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = dialogContainer,
+            shape = LiquidGlassDialogShape,
             onDismissRequest = onDismissRequest,
             confirmButton = {
                 confirmButton(Modifier)
@@ -1048,8 +1123,18 @@ object ExtensionsScreen : Screen {
         if (extendedDialog) {
             val dismissFocusRequester = remember { FocusRequester() }
 
+            val dialogContainer = if (LocalGlassEnabled.current) {
+                if (MaterialTheme.colorScheme.background.luminance() > 0.5f) {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                } else {
+                    LiquidGlassDialogBackground
+                }
+            } else {
+                MaterialTheme.colorScheme.background
+            }
             AlertDialog(
-                containerColor = MaterialTheme.colorScheme.background,
+                containerColor = dialogContainer,
+                shape = LiquidGlassDialogShape,
                 onDismissRequest = {
                     extendedDialog = false
                 },
@@ -1084,10 +1169,10 @@ object ExtensionsScreen : Screen {
                             val roundedBackground =
                                 Modifier
                                     .background(
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        shape = RoundedShape()
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(8.dp)
                                     )
-                                    .padding(MaterialTheme.padding.extraSmall)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
 
                             val description = plugin.info.description
                             if (description.isNullOrBlank()) {
@@ -1190,11 +1275,15 @@ object ExtensionsScreen : Screen {
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            val pillShape = RoundedCornerShape(6.dp)
+                            val pillBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+                            val pillBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                             val language = plugin.info.language
                             if (!language.isNullOrBlank()) {
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(8.dp)
+                                    color = pillBg,
+                                    border = pillBorder,
+                                    shape = pillShape,
                                 ) {
                                     Text(
                                         text = getNameNextToFlagEmoji(language) ?: language,
@@ -1205,8 +1294,9 @@ object ExtensionsScreen : Screen {
                                 }
                             }
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(8.dp)
+                                color = pillBg,
+                                border = pillBorder,
+                                shape = pillShape,
                             ) {
                                 Text(
                                     text = "v${plugin.info.version}",
@@ -1217,30 +1307,44 @@ object ExtensionsScreen : Screen {
                             }
                             val health = GhostScanner.getHealth(plugin.info.name)
                             if (health != null) {
-                                val (badgeBg, badgeTextClr, badgeLabel) = when (health.statusTier) {
-                                    ProviderStatusTier.FAST -> Triple(Color(0xFF30D158).copy(alpha = 0.22f), Color(0xFF30D158), "⚡ ${health.latencyMs}ms")
-                                    ProviderStatusTier.MEDIUM -> Triple(Color(0xFF30D158).copy(alpha = 0.22f), Color(0xFF30D158), "${health.latencyMs}ms")
-                                    ProviderStatusTier.SLOW -> Triple(Color(0xFFFF9F0A).copy(alpha = 0.22f), Color(0xFFFF9F0A), "🐢 ${health.latencyMs}ms")
-                                    ProviderStatusTier.DEAD -> Triple(Color(0xFFFF453A).copy(alpha = 0.22f), Color(0xFFFF453A), "✕ Down")
+                                val (dotColor, badgeLabel) = when (health.statusTier) {
+                                    ProviderStatusTier.FAST, ProviderStatusTier.MEDIUM ->
+                                        Color(0xFF34D399) to "${health.latencyMs}ms"
+                                    ProviderStatusTier.SLOW ->
+                                        Color(0xFFFBBF24) to "${health.latencyMs}ms"
+                                    ProviderStatusTier.DEAD ->
+                                        Color(0xFFF87171) to "Offline"
                                 }
                                 Surface(
-                                    color = badgeBg,
-                                    shape = RoundedCornerShape(8.dp)
+                                    color = dotColor.copy(alpha = 0.14f),
+                                    border = BorderStroke(0.5.dp, dotColor.copy(alpha = 0.28f)),
+                                    shape = pillShape,
                                 ) {
-                                    Text(
-                                        text = badgeLabel,
+                                    Row(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = badgeTextClr
-                                    )
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .background(dotColor, CircleShape)
+                                        )
+                                        Text(
+                                            text = badgeLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = dotColor,
+                                        )
+                                    }
                                 }
                             }
                             val sizeBytes = plugin.source?.size
                             if (sizeBytes != null) {
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(8.dp)
+                                    color = pillBg,
+                                    border = pillBorder,
+                                    shape = pillShape,
                                 ) {
                                     Text(
                                         text = formatShortFileSize(LocalContext.current, sizeBytes),
@@ -1251,16 +1355,18 @@ object ExtensionsScreen : Screen {
                                 }
                             }
                             if (plugin.info.tvTypes.contains(TvType.NSFW)) {
+                                val adultTint = colorResource(R.color.adultColor)
                                 Surface(
-                                    color = colorResource(R.color.adultColor).copy(alpha = 0.2f),
-                                    shape = RoundedCornerShape(8.dp)
+                                    color = adultTint.copy(alpha = 0.14f),
+                                    border = BorderStroke(0.5.dp, adultTint.copy(alpha = 0.30f)),
+                                    shape = pillShape,
                                 ) {
                                     Text(
                                         text = "18+",
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = colorResource(R.color.adultColor)
+                                        color = adultTint
                                     )
                                 }
                             }
@@ -1507,8 +1613,18 @@ object ExtensionsScreen : Screen {
         }
         val finished = dialog.progress >= dialog.total
 
+        val dialogContainer = if (LocalGlassEnabled.current) {
+            if (MaterialTheme.colorScheme.background.luminance() > 0.5f) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                LiquidGlassDialogBackground
+            }
+        } else {
+            MaterialTheme.colorScheme.background
+        }
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = dialogContainer,
+            shape = LiquidGlassDialogShape,
             onDismissRequest = {
                 onAction(CancelPluginsUpdate)
             },
@@ -1561,8 +1677,18 @@ object ExtensionsScreen : Screen {
 
         val nextFocusRequester = remember { FocusRequester() }
 
+        val dialogContainer = if (LocalGlassEnabled.current) {
+            if (MaterialTheme.colorScheme.background.luminance() > 0.5f) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                LiquidGlassDialogBackground
+            }
+        } else {
+            MaterialTheme.colorScheme.background
+        }
         AlertDialog(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = dialogContainer,
+            shape = LiquidGlassDialogShape,
             onDismissRequest = {
                 onAction(SetRepositoryDialog(null))
             },
@@ -1671,26 +1797,29 @@ object ExtensionsScreen : Screen {
 
     @Composable
     fun RepositoryIcon(iconUrl: String?, defaultIcon: Painter) {
-        val shape = RoundedCornerShape(8.dp)
+        val shape = RoundedCornerShape(10.dp)
+        val borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
         if (iconUrl != null) {
             AsyncImage(
-                model = remapUrl(url = iconUrl, size = 32.dp),
+                model = remapUrl(url = iconUrl, size = 36.dp),
                 contentDescription = null,
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(shape),
+                    .size(36.dp)
+                    .clip(shape)
+                    .border(0.65.dp, borderColor, shape),
                 error = defaultIcon
             )
         } else {
             Surface(
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(36.dp),
                 shape = shape,
-                color = MaterialTheme.colorScheme.surfaceVariant
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+                border = BorderStroke(0.65.dp, borderColor),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         painter = defaultIcon,
-                        tint = MaterialTheme.colorScheme.onBackground,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1707,19 +1836,38 @@ object ExtensionsScreen : Screen {
     ) {
         val clipboard = LocalClipboard.current
         val scope = rememberCoroutineScope()
+        val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+        val glassOn = LocalGlassEnabled.current
+        val containerClr = when {
+            !glassOn -> MaterialTheme.colorScheme.surfaceVariant
+            isLight -> Color(0xFFFFFFFF)
+            else -> Color(0xFF14151A)
+        }
+        val contentClr = when {
+            !glassOn -> MaterialTheme.colorScheme.onBackground
+            isLight -> Color(0xFF111318)
+            else -> Color(0xFFF5F6F8)
+        }
+        val borderClr = if (isLight) Color(0x1F0F1117) else Color(0x28FFFFFF)
 
         ExtendedFloatingActionButton(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onBackground,
+            modifier = if (glassOn) {
+                Modifier.border(0.75.dp, borderClr, CircleShape)
+            } else {
+                Modifier
+            },
+            shape = CircleShape,
+            containerColor = containerClr,
+            contentColor = contentClr,
             elevation = FloatingActionButtonDefaults.elevation(
-                defaultElevation = 0.dp,
+                defaultElevation = if (glassOn) 2.dp else 0.dp,
                 pressedElevation = 0.dp,
                 focusedElevation = 0.dp,
                 hoveredElevation = 0.dp
             ),
             expanded = expanded.value,
             text = {
-                Text(stringResource(R.string.add_repository))
+                Text(stringResource(R.string.add_repository), fontWeight = FontWeight.Medium)
             },
             icon = {
                 Icon(
@@ -1768,24 +1916,13 @@ object ExtensionsScreen : Screen {
         state: ExtensionsState,
         onAction: (ExtensionsAction) -> Unit
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    enabled = isLayout(PHONE),
-                    onClick = {
-                        openInstalledPlugins()
-                    }
-                ),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            tonalElevation = 4.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-        ) {
+        val glassOn = LocalGlassEnabled.current
+        val barShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+        val barContent: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1796,34 +1933,34 @@ object ExtensionsScreen : Screen {
                         text = stringResource(R.string.extensions),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     if (isLayout(PHONE)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = stringResource(R.string.installed_plugins),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Medium
                             )
                             Icon(
                                 painter = painterResource(R.drawable.ic_baseline_keyboard_arrow_right_24),
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                val shape = RoundedCornerShape(6.dp)
-                val size = 8.dp
+                val shape = CircleShape
+                val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(size)
+                        .height(5.dp)
                         .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .background(trackColor)
                 ) {
                     val downloaded = state.plugins.state.downloadedAndEnabled
                     val disabled = state.plugins.state.downloadedAndDisabled
@@ -1835,7 +1972,7 @@ object ExtensionsScreen : Screen {
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .background(color = Color(0xFF10B981))
+                                    .background(color = Color(0xFF34D399))
                                     .weight(downloaded.toFloat())
                             )
                         }
@@ -1843,7 +1980,7 @@ object ExtensionsScreen : Screen {
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .background(color = Color(0xFFF59E0B))
+                                    .background(color = Color(0xFFFBBF24))
                                     .weight(disabled.toFloat())
                             )
                         }
@@ -1851,7 +1988,7 @@ object ExtensionsScreen : Screen {
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .background(color = MaterialTheme.colorScheme.surfaceContainer)
+                                    .background(color = trackColor)
                                     .weight(notDownloaded.toFloat())
                             )
                         }
@@ -1859,7 +1996,7 @@ object ExtensionsScreen : Screen {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .background(trackColor)
                         )
                     }
                 }
@@ -1873,21 +2010,57 @@ object ExtensionsScreen : Screen {
                         text = stringResource(
                             R.string.plugins_downloaded,
                             state.plugins.state.downloadedAndEnabled
-                        ), color = Color(0xFF10B981)
+                        ), color = Color(0xFF34D399)
                     )
                     DownloadBox(
                         text = stringResource(
                             R.string.plugins_disabled,
                             state.plugins.state.downloadedAndDisabled
-                        ), color = Color(0xFFF59E0B)
+                        ), color = Color(0xFFFBBF24)
                     )
                     DownloadBox(
                         text = stringResource(
                             R.string.plugins_not_downloaded,
                             state.plugins.state.notDownloaded
-                        ), color = MaterialTheme.colorScheme.onSurfaceVariant
+                        ), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                     )
                 }
+            }
+        }
+
+        if (glassOn) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .frostedGlassSurface(
+                        role = GlassSurfaceRole.FrostedSheet,
+                        shape = barShape,
+                    )
+                    .clickable(
+                        enabled = isLayout(PHONE),
+                        onClick = { openInstalledPlugins() }
+                    )
+            ) {
+                CompositionLocalProvider(
+                    LocalContentColor provides MaterialTheme.colorScheme.onSurface
+                ) {
+                    barContent()
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        enabled = isLayout(PHONE),
+                        onClick = { openInstalledPlugins() }
+                    ),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                tonalElevation = 4.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                shape = barShape,
+            ) {
+                barContent()
             }
         }
     }
@@ -1945,26 +2118,60 @@ object ExtensionsScreen : Screen {
                         modifier = Modifier.defaultMinSize(minHeight = 14.dp)
                     ) {
                         if (derivedState != null) {
-                            Text(
-                                text = stringResource(
-                                    R.string.plugins_downloaded,
-                                    derivedState.downloadedAndEnabled
-                                )
-                                        /**
-                                        Not very good concatenation translation here tbh,
-                                        but we do not want to add translation keys
-                                         */
-                                        + "/${derivedState.total}",
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                            val badgeShape = RoundedCornerShape(6.dp)
+                            val neutralBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+                            val neutralBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                            Surface(
+                                color = neutralBg,
+                                border = neutralBorder,
+                                shape = badgeShape,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .background(Color(0xFF34D399), CircleShape)
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.plugins_downloaded,
+                                            derivedState.downloadedAndEnabled
+                                        ) + "/${derivedState.total}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                             if (derivedState.downloadedAndDisabled > 0) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.plugins_disabled,
-                                        derivedState.downloadedAndDisabled
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium
-                                )
+                                Surface(
+                                    color = Color(0xFFFBBF24).copy(alpha = 0.14f),
+                                    border = BorderStroke(0.5.dp, Color(0xFFFBBF24).copy(alpha = 0.28f)),
+                                    shape = badgeShape,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .background(Color(0xFFFBBF24), CircleShape)
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                R.string.plugins_disabled,
+                                                derivedState.downloadedAndDisabled
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFFBBF24),
+                                        )
+                                    }
+                                }
                             }
                         } else if (repository.status == RepositoryStatus.Loading) {
                             LinearProgressIndicator(

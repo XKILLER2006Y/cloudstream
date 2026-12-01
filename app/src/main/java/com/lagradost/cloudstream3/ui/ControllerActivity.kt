@@ -30,6 +30,7 @@ import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.safeApiCall
 import com.lagradost.cloudstream3.sortUrls
 import com.lagradost.cloudstream3.ui.player.LOADTYPE_CHROMECAST
+import com.lagradost.cloudstream3.ui.player.PlayerSourceAdapter
 import com.lagradost.cloudstream3.ui.player.RepoLinkGenerator
 import com.lagradost.cloudstream3.ui.player.SubtitleData
 import com.lagradost.cloudstream3.ui.result.ResultEpisode
@@ -42,6 +43,7 @@ import com.lagradost.cloudstream3.utils.CastHelper.getMediaInfo
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -106,6 +108,10 @@ class SelectSourceController(val view: ImageView, val activity: ControllerActivi
 
                     val bottomSheetDialog = bottomSheetDialogBuilder.create()
                     bottomSheetDialog.show()
+                    GlassHelper.applyDialogSurface(
+                        bottomSheetDialog,
+                        bottomSheetDialog.window?.decorView?.findViewById(android.R.id.content)
+                    )
 
                     val providerList = bottomSheetDialog.findViewById<ListView>(R.id.sort_providers) ?: return@setOnClickListener
                     val subtitleList = bottomSheetDialog.findViewById<ListView>(R.id.sort_subtitles) ?: return@setOnClickListener
@@ -168,15 +174,13 @@ class SelectSourceController(val view: ImageView, val activity: ControllerActivi
                     val contentUrl = (remoteMediaClient?.currentItem?.media?.contentUrl
                         ?: remoteMediaClient?.currentItem?.media?.contentId)
 
-                    val sortingMethods = items.map { com.lagradost.cloudstream3.network.GhostScanner.formatExtractorLink(it) }
-                        .toTypedArray()
                     val sotringIndex = items.indexOfFirst { it.url == contentUrl }
 
-                    val arrayAdapter = ArrayAdapter<String>(view.context, R.layout.sort_bottom_single_choice)
-                    arrayAdapter.addAll(sortingMethods.toMutableList())
+                    val sourcesAdapter = PlayerSourceAdapter(view.context)
+                    sourcesAdapter.updateItems(items.map { it to null })
 
                     providerList.choiceMode = AbsListView.CHOICE_MODE_SINGLE
-                    providerList.adapter = arrayAdapter
+                    providerList.adapter = sourcesAdapter
                     providerList.setSelection(sotringIndex)
                     providerList.setItemChecked(sotringIndex, true)
 

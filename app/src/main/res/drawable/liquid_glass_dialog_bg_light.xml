@@ -4,11 +4,11 @@
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="28dp" />
-            <solid android:color="#26000000" />
+            <solid android:color="#1C000000" />
         </shape>
     </item>
 
-    <!-- Frosted Light Slate/White Glass Core with 1.2dp Specular Rim -->
+    <!-- Translucent Frosted Light Glass Core (pairs with ZenBlur host backdrop blur) -->
     <item
         android:left="1dp"
         android:top="1dp"
@@ -18,33 +18,13 @@
             <corners android:radius="28dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#F7F5F8FC"
-                android:centerColor="#F7FFFFFF"
-                android:endColor="#F7EFF3FA"
+                android:startColor="#F7FFFFFF"
+                android:centerColor="#F6F9FAFB"
+                android:endColor="#F5F6F7FA"
                 android:type="linear" />
             <stroke
-                android:width="1.2dp"
-                android:color="#D9FFFFFF" />
-        </shape>
-    </item>
-
-    <!-- Top Specular Meniscus Highlight -->
-    <item
-        android:left="2dp"
-        android:top="2dp"
-        android:right="2dp"
-        android:bottom="80dp">
-        <shape android:shape="rectangle">
-            <corners
-                android:topLeftRadius="27dp"
-                android:topRightRadius="27dp"
-                android:bottomLeftRadius="0dp"
-                android:bottomRightRadius="0dp" />
-            <gradient
-                android:angle="270"
-                android:startColor="#66FFFFFF"
-                android:endColor="#00FFFFFF"
-                android:type="linear" />
+                android:width="0.75dp"
+                android:color="#1C0F1117" />
         </shape>
     </item>
 </layer-list>

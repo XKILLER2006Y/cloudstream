@@ -122,6 +122,8 @@ suspend fun <T> safeAsync(apiCall: suspend () -> T): T? {
 suspend fun <T> suspendSafeApiCall(apiCall: suspend () -> T): T? {
     return try {
         apiCall.invoke()
+    } catch (c: CancellationException) {
+        throw c
     } catch (throwable: Throwable) {
         logError(throwable)
         return null
@@ -203,9 +205,7 @@ fun <T> throwAbleToResource(
         }
 
         is CancellationException -> {
-            throwable.cause?.let {
-                throwAbleToResource(it)
-            } ?: safeFail(throwable)
+            throw throwable
         }
 
         else -> platformThrowAbleToResource(throwable)

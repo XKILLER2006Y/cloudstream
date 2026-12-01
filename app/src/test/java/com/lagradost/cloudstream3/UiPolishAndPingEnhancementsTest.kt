@@ -2,6 +2,7 @@ package com.lagradost.cloudstream3
 
 import com.lagradost.cloudstream3.network.GhostScanner
 import com.lagradost.cloudstream3.network.ProviderStatusTier
+import com.lagradost.cloudstream3.network.SourceHealthTier
 import com.lagradost.cloudstream3.network.StreamProbeResult
 import com.lagradost.cloudstream3.ui.player.GeneratorPlayer
 import com.lagradost.cloudstream3.ui.player.SubtitleData
@@ -90,7 +91,7 @@ class UiPolishAndPingEnhancementsTest {
     }
 
     @Test
-    fun formatExtractorLink_usesNonBreakingSpacesInLatencyBadge() = runBlocking {
+    fun formatExtractorLink_usesCleanEditorialTagsWithoutEmojis() = runBlocking {
         val link = newExtractorLink(
             source = "MovieBox",
             name = "MovieBox 1080p",
@@ -104,8 +105,74 @@ class UiPolishAndPingEnhancementsTest {
             StreamProbeResult(link.url, 281L, 200, false, 0, 5719)
         )
         val formatted = GhostScanner.formatExtractorLink(link)
-        assertTrue("Badge must use non-breaking spaces", formatted.contains("[⚡\u00A0281ms\u00A0🟢]"))
-        assertFalse("Badge must not split with breaking spaces", formatted.contains("[⚡ 281ms 🟢]"))
+        assertEquals("MovieBox 1080p · 281ms", formatted)
+        listOf("[", "]", "⚡", "🟢", "🟡", "🟠", "🔴", "⏳").forEach { token ->
+            assertFalse("Clean format must omit '$token': $formatted", formatted.contains(token))
+        }
+    }
+
+    @Test
+    fun describeExtractorLink_extractsStructuredMetadataAndStripsTrailingTags() = runBlocking {
+        val dashLink = newExtractorLink(
+            source = "MovieBox",
+            name = "MovieBox MP4 (HEVC) (Original Audio) 480p [DASH]",
+            url = "https://cdn.example.com/movie-hevc-480p.mpd",
+            type = ExtractorLinkType.DASH
+        ) {
+            quality = Qualities.P480.value
+            audioTracks = listOf(
+                newAudioFile("https://cdn.example.com/audio-en.m4a"),
+                newAudioFile("https://cdn.example.com/audio-hi.m4a"),
+            )
+        }
+
+        val probing = GhostScanner.describeExtractorLink(dashLink)
+        assertEquals("MovieBox MP4 (HEVC) (Original Audio)", probing.title)
+        assertEquals("480p", probing.qualityTag)
+        assertEquals("DASH", probing.protocolTag)
+        assertEquals(2, probing.audioTrackCount)
+        assertEquals(SourceHealthTier.PROBING, probing.healthTier)
+        assertEquals("Checking…", probing.healthLabel())
+
+        GhostScanner.putProbeResult(dashLink.url, StreamProbeResult(dashLink.url, 140L, 200, false, 0, 5860))
+        val fast = GhostScanner.describeExtractorLink(dashLink)
+        assertEquals(SourceHealthTier.FAST, fast.healthTier)
+        assertEquals(140L, fast.latencyMs)
+        assertEquals("140ms", fast.healthLabel())
+
+        GhostScanner.putProbeResult(dashLink.url, StreamProbeResult(dashLink.url, 950L, 200, false, 0, 5050))
+        val good = GhostScanner.describeExtractorLink(dashLink)
+        assertEquals(SourceHealthTier.GOOD, good.healthTier)
+        assertEquals("950ms", good.healthLabel())
+
+        GhostScanner.putProbeResult(dashLink.url, StreamProbeResult(dashLink.url, 2200L, 200, false, 0, 3800))
+        val fair = GhostScanner.describeExtractorLink(dashLink)
+        assertEquals(SourceHealthTier.FAIR, fair.healthTier)
+        assertEquals("2200ms", fair.healthLabel())
+
+        GhostScanner.putProbeResult(dashLink.url, StreamProbeResult(dashLink.url, 4100L, 200, false, 0, 1900))
+        val slow = GhostScanner.describeExtractorLink(dashLink)
+        assertEquals(SourceHealthTier.SLOW, slow.healthTier)
+        assertEquals("4100ms", slow.healthLabel())
+
+        GhostScanner.putProbeResult(dashLink.url, StreamProbeResult(dashLink.url, 500L, 404, true, 100000, -96000))
+        val dead = GhostScanner.describeExtractorLink(dashLink)
+        assertEquals(SourceHealthTier.DEAD, dead.healthTier)
+        assertEquals("Offline", dead.healthLabel())
+
+        val hlsLink = newExtractorLink(
+            source = "VidSrc",
+            name = "Server 1",
+            url = "https://cdn.example.com/hls.m3u8",
+            type = ExtractorLinkType.M3U8
+        ) {
+            quality = Qualities.P1080.value
+        }
+        val hlsInfo = GhostScanner.describeExtractorLink(hlsLink)
+        assertEquals("VidSrc • Server 1", hlsInfo.title)
+        assertEquals("1080p", hlsInfo.qualityTag)
+        assertEquals("HLS", hlsInfo.protocolTag)
+        assertEquals(0, hlsInfo.audioTrackCount)
     }
 
     @Test

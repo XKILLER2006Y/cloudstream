@@ -4,11 +4,11 @@
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="28dp" />
-            <solid android:color="#4D000000" />
+            <solid android:color="#40000000" />
         </shape>
     </item>
 
-    <!-- High-Opacity Smoked Obsidian Glass Core with 1.2dp Specular Rim (Prevents Text Bleed When Backdrop Blur Is Unavailable) -->
+    <!-- Translucent Smoked Obsidian Glass Core (pairs with ZenBlur host backdrop blur) -->
     <item
         android:left="1dp"
         android:top="1dp"
@@ -19,17 +19,16 @@
             <gradient
                 android:angle="270"
                 android:startColor="#F5141B2B"
-                android:centerColor="#F50F1522"
-                android:endColor="#F50B0F1A"
+                android:centerColor="#F50E0F14"
+                android:endColor="#F50A0B0E"
                 android:type="linear" />
-            <!-- Specular Rim Refraction Highlight -->
             <stroke
-                android:width="1.2dp"
-                android:color="#59FFFFFF" />
+                android:width="0.75dp"
+                android:color="#24FFFFFF" />
         </shape>
     </item>
 
-    <!-- Top Specular Fresnel Light Shimmer -->
+    <!-- Subtle Top Hairline Reflection -->
     <item
         android:left="2dp"
         android:top="2dp"
@@ -43,7 +42,7 @@
                 android:bottomRightRadius="0dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#2EFFFFFF"
+                android:startColor="#0DFFFFFF"
                 android:endColor="#00FFFFFF"
                 android:type="linear" />
         </shape>

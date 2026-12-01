@@ -78,7 +78,7 @@
                 android:nextFocusDown="@id/account_name"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="0dp"
-                app:cardBackgroundColor="@color/primaryGrayBackground">
+                app:cardBackgroundColor="?attr/boxItemBackground">
 
                 <ImageView
                     android:id="@+id/edit_profile_photo_button"
@@ -86,7 +86,7 @@
                     android:layout_height="18dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_baseline_edit_24"
-                    app:tint="@color/white" />
+                    app:tint="?attr/textColor" />
             </androidx.cardview.widget.CardView>
         </FrameLayout>
 

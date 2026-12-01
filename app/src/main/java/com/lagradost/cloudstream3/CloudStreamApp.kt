@@ -36,8 +36,12 @@ class ExceptionHandler(
     private val defaultHandler: Thread.UncaughtExceptionHandler? = null,
     val onError: (() -> Boolean)
 ) : Thread.UncaughtExceptionHandler {
+    private val handlingCrash = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun uncaughtException(thread: Thread, error: Throwable) {
+        if (!handlingCrash.compareAndSet(false, true)) {
+            return
+        }
         try {
             val threadId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                 thread.threadId()

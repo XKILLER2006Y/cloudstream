@@ -175,6 +175,7 @@ class PlayerView @JvmOverloads constructor(
     var currentPlayerStatus: CSPlayerLoading = CSPlayerLoading.IsBuffering
     var mMediaSession: MediaSession? = null
     private var pipReceiver: BroadcastReceiver? = null
+    private var pipReceiverContext: Context? = null
 
     /** Auto-hide */
     private var autoHideToken = 0
@@ -581,16 +582,18 @@ class PlayerView @JvmOverloads constructor(
 
         keepScreenOn(false)
         pipReceiver?.let {
-            safe { (context as? android.app.Activity)?.unregisterReceiver(it) }
+            safe { (pipReceiverContext ?: (context as? android.app.Activity))?.unregisterReceiver(it) }
             pipReceiver = null
+            pipReceiverContext = null
         }
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         pipReceiver?.let {
-            safe { (context as? android.app.Activity)?.unregisterReceiver(it) }
+            safe { (pipReceiverContext ?: (context as? android.app.Activity))?.unregisterReceiver(it) }
             pipReceiver = null
+            pipReceiverContext = null
         }
     }
 
@@ -609,10 +612,11 @@ class PlayerView @JvmOverloads constructor(
                     sv.setPadding(sv.paddingLeft, 0, sv.paddingRight, sv.paddingBottom)
                 }
                 pipReceiver?.let {
-                    safe { activity?.unregisterReceiver(it) }
+                    safe { (pipReceiverContext ?: activity)?.unregisterReceiver(it) }
                     pipReceiver = null
+                    pipReceiverContext = null
                 }
-                pipReceiver = object : BroadcastReceiver() {
+                val receiver = object : BroadcastReceiver() {
                     override fun onReceive(context: Context, intent: Intent) {
                         if (ACTION_MEDIA_CONTROL != intent.action) return
                         val index = intent.getIntExtra(EXTRA_CONTROL_TYPE, -1)
@@ -622,10 +626,14 @@ class PlayerView @JvmOverloads constructor(
                 }
                 val filter = IntentFilter().apply { addAction(ACTION_MEDIA_CONTROL) }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    activity?.registerReceiver(pipReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                    activity?.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
                 } else {
                     @SuppressLint("UnspecifiedRegisterReceiverFlag")
-                    activity?.registerReceiver(pipReceiver, filter)
+                    activity?.registerReceiver(receiver, filter)
+                }
+                if (activity != null) {
+                    pipReceiver = receiver
+                    pipReceiverContext = activity
                 }
                 val isPlaying = player.getIsPlaying()
                 val status = if (isPlaying) CSPlayerLoading.IsPlaying else CSPlayerLoading.IsPaused
@@ -637,8 +645,9 @@ class PlayerView @JvmOverloads constructor(
                 callbacks?.exitedPipMode()
                 pipReceiver?.let {
                     // Prevents java.lang.IllegalArgumentException: Receiver not registered
-                    safe { activity?.unregisterReceiver(it) }
+                    safe { (pipReceiverContext ?: activity)?.unregisterReceiver(it) }
                     pipReceiver = null
+                    pipReceiverContext = null
                 }
                 activity?.hideSystemUI()
                 hideKeyboard(this)
@@ -882,7 +891,7 @@ class PlayerView @JvmOverloads constructor(
     fun resize(resize: Int, showToast: Boolean) {
         // Clear all zoom state before applying the new resize mode
         gestureHelper.clearZoomState()
-        resize(PlayerResize.entries[resize], showToast)
+        resize(PlayerResize.entries.getOrElse(resize) { PlayerResize.Fit }, showToast)
     }
 
     fun resize(resize: PlayerResize, showToast: Boolean) {

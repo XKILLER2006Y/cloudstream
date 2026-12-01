@@ -206,15 +206,19 @@ fun AppTutorialScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    0.75.dp,
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                                ),
                                 modifier = Modifier.padding(vertical = 2.dp)
                             ) {
                                 Text(
                                     text = "Step ${currentStepIndex + 1} of ${steps.size}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
@@ -238,7 +242,7 @@ fun AppTutorialScreen(
                                 .fillMaxWidth()
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp)),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
 
@@ -269,14 +273,14 @@ fun AppTutorialScreen(
                                         modifier = Modifier
                                             .size(56.dp)
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             painter = painterResource(step.iconRes),
                                             contentDescription = null,
                                             modifier = Modifier.size(28.dp),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                            tint = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
 
@@ -284,14 +288,18 @@ fun AppTutorialScreen(
 
                                     // Badge
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            0.75.dp,
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                        )
                                     ) {
                                         Text(
                                             text = step.badge,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                         )
                                     }
@@ -311,7 +319,7 @@ fun AppTutorialScreen(
                                     Text(
                                         text = step.subtitle,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontWeight = FontWeight.Medium,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
@@ -333,7 +341,11 @@ fun AppTutorialScreen(
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            0.75.dp,
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                                        )
                                     ) {
                                         Column(
                                             modifier = Modifier
@@ -344,7 +356,7 @@ fun AppTutorialScreen(
                                                 text = "PRO TIPS",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.padding(bottom = 6.dp)
                                             )
 
@@ -359,7 +371,7 @@ fun AppTutorialScreen(
                                                         text = "• ",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.primary
+                                                        color = MaterialTheme.colorScheme.onSurface
                                                     )
                                                     Text(
                                                         text = highlight,
@@ -387,9 +399,12 @@ fun AppTutorialScreen(
                                 OutlinedButton(
                                     onClick = { currentStepIndex-- },
                                     modifier = Modifier.focusOutline(),
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(999.dp)
                                 ) {
-                                    Text(text = "Previous")
+                                    Text(
+                                        text = "Previous",
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             } else {
                                 Spacer(modifier = Modifier.width(1.dp))
@@ -407,8 +422,8 @@ fun AppTutorialScreen(
                                             .size(if (isSelected) 8.dp else 6.dp)
                                             .clip(CircleShape)
                                             .background(
-                                                if (isSelected) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                                                if (isSelected) MaterialTheme.colorScheme.onSurface
+                                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
                                             )
                                     )
                                 }
@@ -423,9 +438,10 @@ fun AppTutorialScreen(
                                     }
                                 },
                                 modifier = Modifier.focusOutline(),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary
+                                    containerColor = MaterialTheme.colorScheme.onSurface,
+                                    contentColor = MaterialTheme.colorScheme.surface
                                 )
                             ) {
                                 Text(

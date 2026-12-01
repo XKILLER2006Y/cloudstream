@@ -64,29 +64,12 @@ class HomeScrollAdapter(
         when (binding) {
             is HomeScrollViewBinding -> {
                 binding.titleShadow.setBackgroundResource(com.lagradost.cloudstream3.R.drawable.background_shadow)
-                binding.homeScrollPreview.loadImage(posterUrl, item.posterHeaders) {
-                    listener(
-                        onSuccess = { _, result ->
-                            try {
-                                val res = binding.root.context.resources
-                                val bitmap = try {
-                                    result.image.asDrawable(res).toBitmap()
-                                } catch (_: Throwable) {
-                                    null
-                                }
-                                if (bitmap != null && posterUrl != null) {
-                                    UIHelper.createPaletteAsync(posterUrl, bitmap) { palette ->
-                                        (binding.root.context as? android.app.Activity)?.runOnUiThread {
-                                            try {
-                                                GlassHelper.applyBottomHeroScrim(binding.titleShadow, palette)
-                                            } catch (_: Throwable) {}
-                                        }
-                                    }
-                                }
-                            } catch (_: Throwable) {}
-                        }
-                    )
-                }
+                loadHeroImage(
+                    binding = binding,
+                    url = posterUrl,
+                    headers = item.posterHeaders,
+                    fallbackUrl = if (item.backgroundPosterUrl != null) item.posterUrl else null,
+                )
                 binding.homeScrollPreviewTags.apply {
                     text = item.tags?.joinToString(" • ") ?: ""
                     isGone = item.tags.isNullOrEmpty()
@@ -109,6 +92,44 @@ class HomeScrollAdapter(
                 }
                 binding.homeScrollPreview.loadImage(posterUrl, item.posterHeaders)
             }
+        }
+    }
+
+    private fun loadHeroImage(
+        binding: HomeScrollViewBinding,
+        url: String?,
+        headers: Map<String, String>?,
+        fallbackUrl: String?,
+    ) {
+        binding.homeScrollPreview.loadImage(url, headers) {
+            listener(
+                onError = { _, _ ->
+                    if (!fallbackUrl.isNullOrBlank() && fallbackUrl != url) {
+                        binding.homeScrollPreview.post {
+                            loadHeroImage(binding, fallbackUrl, headers, fallbackUrl = null)
+                        }
+                    }
+                },
+                onSuccess = { _, result ->
+                    try {
+                        val res = binding.root.context.resources
+                        val bitmap = try {
+                            result.image.asDrawable(res).toBitmap()
+                        } catch (_: Throwable) {
+                            null
+                        }
+                        if (bitmap != null && url != null) {
+                            UIHelper.createPaletteAsync(url, bitmap) { palette ->
+                                (binding.root.context as? android.app.Activity)?.runOnUiThread {
+                                    try {
+                                        GlassHelper.applyBottomHeroScrim(binding.titleShadow, palette)
+                                    } catch (_: Throwable) {}
+                                }
+                            }
+                        }
+                    } catch (_: Throwable) {}
+                }
+            )
         }
     }
 }

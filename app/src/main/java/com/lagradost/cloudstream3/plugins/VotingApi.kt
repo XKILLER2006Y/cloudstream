@@ -66,8 +66,9 @@ object VotingApi {
         voteLock.withLock {
             if (!canVote(pluginUrl)) {
                 main {
+                    val ctx = context ?: return@main
                     Toast.makeText(
-                        context,
+                        ctx,
                         R.string.extension_install_first,
                         Toast.LENGTH_SHORT
                     ).show()
@@ -77,8 +78,9 @@ object VotingApi {
 
             if (hasVoted(pluginUrl)) {
                 main {
+                    val ctx = context ?: return@main
                     Toast.makeText(
-                        context,
+                        ctx,
                         R.string.already_voted,
                         Toast.LENGTH_SHORT
                     ).show()

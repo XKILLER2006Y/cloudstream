@@ -426,6 +426,9 @@ object ResultFragment {
             dialog = context?.let { ctx ->
                 BottomSheetDialog(ctx).apply {
                     setContentView(R.layout.bottom_loading)
+                    findViewById<android.view.View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+                        com.lagradost.cloudstream3.utils.GlassHelper.applyDialogSurface(this, sheet, 28)
+                    }
                     setOnDismissListener {
                         setDialog(null)
                         viewModel.cancelLinks()
@@ -471,10 +474,8 @@ object ResultFragment {
         noEpisodesView.setText(data.noEpisodesFoundText)
         titleView.setText(data.titleText)
         val rawApiName = data.apiName.asStringNull(siteView.context) ?: ""
-        val healthBadge = ProviderHealthHelper.getHealthBadge(rawApiName)
-        if (healthBadge.isNotBlank()) {
-            @SuppressLint("SetTextI18n")
-            siteView.text = "$rawApiName $healthBadge"
+        if (rawApiName.isNotBlank()) {
+            siteView.text = ProviderHealthHelper.formatProviderLabel(rawApiName, detailed = false)
         } else {
             siteView.setText(data.apiName)
         }

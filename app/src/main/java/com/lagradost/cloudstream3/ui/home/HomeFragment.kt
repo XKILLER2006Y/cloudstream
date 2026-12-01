@@ -154,6 +154,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 false
             )
             bottomSheetDialogBuilder.setContentView(binding.root)
+            GlassHelper.applyDialogSurface(bottomSheetDialogBuilder, binding.root, 28)
             //val title = bottomSheetDialogBuilder.findViewById<TextView>(R.id.home_expanded_text)!!
 
             //title.findViewTreeLifecycleOwner().lifecycle.addObserver()
@@ -421,10 +422,15 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                     behavior.state = BottomSheetBehavior.STATE_EXPANDED
                     setOnShowListener {
                         findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
-                            sheet.setBackgroundResource(R.color.primaryBlackBackground)
+                            if (GlassHelper.isLiquidGlassEnabled(this@apply.context)) {
+                                sheet.setBackgroundColor(Color.TRANSPARENT)
+                            } else {
+                                sheet.setBackgroundResource(R.color.primaryBlackBackground)
+                            }
                         }
                     }
                     setContentView(binding.root)
+                    GlassHelper.applyDialogSurface(this, binding.root, 28)
                 }
             }
 
@@ -455,7 +461,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
                 val listView = dialog.findViewById<ListView>(R.id.listview1)
 
-                val arrayAdapter = object : ArrayAdapter<String>(
+                val arrayAdapter = object : ArrayAdapter<CharSequence>(
                     this, R.layout.sort_bottom_single_provider_choice,
                     mutableListOf()
                 ) {
@@ -543,12 +549,15 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 var hasInitializedFocus = false
                 binding.providerTvPinHint.isVisible = isLayout(TV)
 
-                fun formatProviderLabel(api: MainAPI): String {
+                fun formatProviderLabel(api: MainAPI): CharSequence {
                     val displayName = getDisplayName(api.name)
-                    val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getDetailedHealthBadge(api.name)
-                    val badgeStr = if (healthBadge.isNotBlank()) "  $healthBadge" else ""
-                    val base = if (isMultiLang) "${getFlagFromIso(api.lang)?.plus(" ") ?: ""}$displayName" else displayName
-                    return "$base$badgeStr"
+                    val prefix = if (isMultiLang) getFlagFromIso(api.lang)?.plus(" ") ?: "" else ""
+                    return com.lagradost.cloudstream3.utils.ProviderHealthHelper.formatProviderLabel(
+                        apiName = api.name,
+                        displayName = displayName,
+                        detailed = true,
+                        prefix = prefix,
+                    )
                 }
 
                 fun updateList(preserveSelection: Boolean = false) {
@@ -875,15 +884,26 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
             homeApiFab.isVisible = isLayout(PHONE)
             val isLiquidGlass = GlassHelper.isLiquidGlassEnabled(requireContext())
+            val isLight = GlassHelper.isLightTheme(requireContext())
             if (isLiquidGlass) {
                 try {
-                    homeApiFab.background = ContextCompat.getDrawable(requireContext(), R.drawable.liquid_glass_fab_bg)
-                    homeRandom.background = ContextCompat.getDrawable(requireContext(), R.drawable.liquid_glass_fab_bg)
-                    homeApiFab.setTextColor(Color.WHITE)
-                    homeRandom.setTextColor(Color.WHITE)
-                    homeApiFab.iconTint = ColorStateList.valueOf(Color.parseColor("#38BDF8"))
-                    homeRandom.iconTint = ColorStateList.valueOf(Color.parseColor("#38BDF8"))
+                    val fabBgRes = GlassHelper.resolveFabDrawableRes(enabled = true, isLightTheme = isLight)
+                    if (fabBgRes != 0) {
+                        homeApiFab.background = ContextCompat.getDrawable(requireContext(), fabBgRes)
+                        homeRandom.background = ContextCompat.getDrawable(requireContext(), fabBgRes)
+                    }
+                    val fabTextColor = if (isLight) Color.parseColor("#111318") else Color.parseColor("#F5F6F8")
+                    val fabAccent = ColorStateList.valueOf(fabTextColor)
+                    homeApiFab.setTextColor(fabTextColor)
+                    homeRandom.setTextColor(fabTextColor)
+                    homeApiFab.iconTint = fabAccent
+                    homeRandom.iconTint = fabAccent
+                    if (isLight) {
+                        homeAuroraLightField.setBackgroundResource(R.drawable.bg_ambient_aurora_mesh_light)
+                    }
                 } catch (_: Throwable) {}
+            } else if (!isLayout(TV)) {
+                homeAuroraLightField.visibility = View.GONE
             }
             updateFabBottomMargins(requireContext())
 
@@ -993,8 +1013,11 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
         observe(homeViewModel.apiName) { apiName ->
             currentApiName = apiName
             val displayApiName = context?.getDisplayName(apiName) ?: apiName
-            val healthBadge = com.lagradost.cloudstream3.utils.ProviderHealthHelper.getHealthBadge(apiName)
-            val formattedDisplayName = if (healthBadge.isNotBlank()) "$displayApiName $healthBadge" else displayApiName
+            val formattedDisplayName = com.lagradost.cloudstream3.utils.ProviderHealthHelper.formatProviderLabel(
+                apiName = apiName,
+                displayName = displayApiName,
+                detailed = false,
+            )
             binding.apply {
                 homeApiFab.text = formattedDisplayName
                 homeChangeApi.text = formattedDisplayName

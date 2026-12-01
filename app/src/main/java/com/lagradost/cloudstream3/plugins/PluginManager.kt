@@ -487,6 +487,8 @@ object PluginManager {
                 pluginData
             )
         }
+        loadedOnlinePlugins = true
+        afterPluginsLoadedEvent.invoke(false)
     }
 
     /**
@@ -567,6 +569,8 @@ object PluginManager {
 
                 // Load the plugin after it has been prepared
                 maybeLoadPlugin(context, destinationFile)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to load local plugin: ${file.name}")
                 logError(t)
@@ -838,6 +842,9 @@ object PluginManager {
     ): Boolean {
         try {
             Log.d(TAG, "Downloading plugin: $pluginUrl to ${file.absolutePath}")
+            if (loadPlugin) {
+                unloadPlugin(file.absolutePath)
+            }
             // The plugin file needs to be salted with the repository url hash as to allow multiple repositories with the same internal plugin names
             val newFile = downloadPluginToFile(context, pluginUrl, file, pluginHash) ?: return false
 
@@ -850,7 +857,6 @@ object PluginManager {
             )
 
             return if (loadPlugin) {
-                unloadPlugin(file.absolutePath)
                 val loaded = loadPlugin(
                     context,
                     newFile,
@@ -858,7 +864,7 @@ object PluginManager {
                 )
                 if (loaded) {
                     APIHolder.allProviders.withLock {
-                        APIHolder.setApis(APIHolder.allProviders.distinctBy { it.name })
+                        APIHolder.setApis(APIHolder.allProviders.distinctBy { "${it.name}_${it.lang}_${it.mainUrl}" })
                     }
                 }
                 loaded

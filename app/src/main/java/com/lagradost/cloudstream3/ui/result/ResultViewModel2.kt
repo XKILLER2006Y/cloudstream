@@ -355,14 +355,18 @@ class ResultViewModel2 : ViewModel() {
                 val currentEpisode = episodes.first()
                 var currentIndex = 0
                 val maxIndex = episodes.size
-                var targetEpisode = 0
                 var currentMin = currentEpisode.episode
                 var currentMax = currentEpisode.episode
 
                 while (currentIndex < maxIndex) {
                     val startIndex = currentIndex
-                    targetEpisode += EPISODE_RANGE_SIZE
-                    while (currentIndex < maxIndex && episodes[currentIndex].episode <= targetEpisode) {
+                    val epLong = episodes[currentIndex].episode.toLong()
+                    val bucketEnd = if (epLong <= 0L) {
+                        EPISODE_RANGE_SIZE.toLong()
+                    } else {
+                        (((epLong - 1L) / EPISODE_RANGE_SIZE) + 1L) * EPISODE_RANGE_SIZE
+                    }
+                    while (currentIndex < maxIndex && episodes[currentIndex].episode.toLong() <= bucketEnd) {
                         val episodeNumber = episodes[currentIndex].episode
                         if (episodeNumber < currentMin) {
                             currentMin = episodeNumber
@@ -374,7 +378,10 @@ class ResultViewModel2 : ViewModel() {
                     }
 
                     val length = currentIndex - startIndex
-                    if (length <= 0) continue
+                    if (length <= 0) {
+                        ++currentIndex
+                        continue
+                    }
                     list.add(
                         EpisodeRange(
                             startIndex,
@@ -973,6 +980,42 @@ class ResultViewModel2 : ViewModel() {
         currentInnerLinkJob = null
     }
 
+    fun queueBatchDownloads(episodes: List<ResultEpisode>) {
+        if (episodes.isEmpty()) return
+        val response = currentResponse ?: return
+        ioSafe {
+            var queuedCount = 0
+            for (ep in episodes) {
+                if (!isActive) break
+                val links = loadLinks(
+                    ep,
+                    isVisible = false,
+                    sourceTypes = LOADTYPE_INAPP_DOWNLOAD
+                )
+                if (links.links.isNotEmpty()) {
+                    DownloadQueueManager.addToQueue(
+                        DownloadObjects.DownloadQueueItem(
+                            ep,
+                            response.isMovie(),
+                            response.name,
+                            response.type,
+                            response.posterUrl,
+                            response.apiName,
+                            response.getId(),
+                            response.url,
+                            links.links,
+                            links.subs,
+                        ).toWrapper()
+                    )
+                    queuedCount++
+                }
+            }
+            if (queuedCount > 0) {
+                showToast(R.string.download_started, Toast.LENGTH_SHORT)
+            }
+        }
+    }
+
     private suspend fun CoroutineScope.loadLinks(
         result: ResultEpisode,
         isVisible: Boolean,
@@ -982,8 +1025,10 @@ class ResultViewModel2 : ViewModel() {
     ): LinkLoadingResult {
         val tempGenerator = RepoLinkGenerator(listOf(result))
 
-        val links: MutableSet<ExtractorLink> = mutableSetOf()
-        val subs: MutableSet<SubtitleData> = mutableSetOf()
+        val links: MutableSet<ExtractorLink> =
+            java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+        val subs: MutableSet<SubtitleData> =
+            java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
         fun updatePage() {
             if (isVisible && isActive) {
                 _loadedLinks.postValue(LinkProgress(links.size, subs.size))
@@ -1008,17 +1053,21 @@ class ResultViewModel2 : ViewModel() {
                 isCasting = isCasting,
                 offset = 0
             )
-        } catch (_: CancellationException) {
-            // Do nothing
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             logError(e)
         } finally {
-            _loadedLinks.postValue(null)
+            if (isVisible) {
+                _loadedLinks.postValue(null)
+            }
         }
 
+        val sortedLinks = sortUrls(links.toSet())
+        val sortedSubs = sortSubs(subs.toSet())
         return LinkLoadingResult(
-            com.lagradost.cloudstream3.network.GhostScanner.rankExtractorLinks(sortUrls(links)),
-            sortSubs(subs),
+            com.lagradost.cloudstream3.network.GhostScanner.rankExtractorLinks(sortedLinks),
+            sortedSubs,
             HashMap(currentResponse?.syncData ?: emptyMap())
         )
     }
@@ -1685,7 +1734,7 @@ class ResultViewModel2 : ViewModel() {
                         getEpisodes(
                             currentIndex ?: return,
                             currentRange ?: return,
-                        ), currentSorting ?: return
+                        ), currentSorting ?: EpisodeSortType.NUMBER_ASC
                     )
                 )
             )
@@ -1756,7 +1805,7 @@ class ResultViewModel2 : ViewModel() {
             text to r
         } ?: emptyList())
 
-        val size = currentEpisodes[indexer]?.size
+        val size = currentEpisodes[indexer]?.size ?: 0
         _episodesCountText.postValue(
 
             if (isMovie) null else
@@ -2169,6 +2218,8 @@ class ResultViewModel2 : ViewModel() {
                         offset = 0,
                         isCasting = false
                     )
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (t: Throwable) {
                     android.util.Log.d("OTTPreWarm", "Prewarm non-fatal error: ${t.message}")
                 }

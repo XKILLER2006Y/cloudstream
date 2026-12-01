@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.theme.CloudStreamTheme
+import com.lagradost.cloudstream4.theme.LiquidGlassConfig
 import com.lagradost.cloudstream4.theme.perfToColor
 import com.lagradost.cloudstream4.theme.perfToMode
 import com.mihon.presentation.LocalBackPress
@@ -37,12 +38,44 @@ fun CloudStreamThemeAppSettings(content: @Composable () -> Unit) {
     val primaryColor by settings.ui.primaryColor.collectAsState()
     val layout by settings.ui.layout.collectAsState()
     val glassEnabled by settings.ui.iosLiquidGlass.collectAsState()
+    val glassUseShader by settings.ui.glassUseShaderEngine.collectAsState()
+    val glassBlurRadius by settings.ui.glassBlurRadius.collectAsState()
+    val glassRefractionStrength by settings.ui.glassRefractionStrength.collectAsState()
+    val glassRefractionDepth by settings.ui.glassRefractionDepth.collectAsState()
+    val glassChroma by settings.ui.glassChromaticAberration.collectAsState()
+    val glassCornerPct by settings.ui.glassCornerRadiusPct.collectAsState()
+    val glassTintOpacity by settings.ui.glassTintOpacity.collectAsState()
+    val glassRim by settings.ui.glassRimIntensity.collectAsState()
+    val glassSaturation by settings.ui.glassSaturationBoost.collectAsState()
+    val glassShadow by settings.ui.glassShadowDepth.collectAsState()
+    val glassStretch by settings.ui.glassJellyStretch.collectAsState()
+    val glassWobble by settings.ui.glassWobble.collectAsState()
+    val glassHaptic by settings.ui.glassHaptic.collectAsState()
+    val glassDialogBlur by settings.ui.glassDialogBlur.collectAsState()
+    val glassConfig = LiquidGlassConfig(
+        enabled = glassEnabled,
+        useShaderEngine = glassUseShader,
+        blurRadius = glassBlurRadius.coerceIn(4, 36),
+        refractionStrength = glassRefractionStrength.coerceIn(0, 100),
+        refractionDepth = glassRefractionDepth.coerceIn(10, 100),
+        chromaticAberration = glassChroma.coerceIn(0, 100),
+        cornerRadiusPct = glassCornerPct.coerceIn(35, 100),
+        tintOpacity = glassTintOpacity.coerceIn(5, 85),
+        rimIntensity = glassRim.coerceIn(0, 100),
+        saturationBoost = glassSaturation.coerceIn(0, 80),
+        shadowDepth = glassShadow.coerceIn(0, 100),
+        jellyStretch = glassStretch.coerceIn(0, 100),
+        wobbleEnabled = glassWobble,
+        hapticEnabled = glassHaptic,
+        dialogBackdropBlur = glassDialogBlur,
+    )
     val layoutFlag = DeviceLayout.layoutToFlag(LocalContext.current, layout)
 
     CloudStreamTheme(
         mode = perfToMode(mode),
         primaryColor = perfToColor(primaryColor),
         glassEnabled = glassEnabled,
+        glassConfig = glassConfig,
     ) {
         val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 

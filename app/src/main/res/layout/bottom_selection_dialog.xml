@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -9,6 +10,13 @@
     android:paddingTop="12dp"
     android:paddingBottom="20dp"
     android:orientation="vertical">
+
+    <View
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_sheet_drag_handle" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -25,9 +33,10 @@
             android:id="@+id/text1"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="6dp"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
+            android:fontFamily="@font/google_sans"
             android:textStyle="bold"
             android:textSize="20sp"
             android:textColor="?attr/textColor"
@@ -41,7 +50,7 @@
         android:layout_weight="1"
         android:paddingTop="8dp"
         android:dividerHeight="0.5dp"
-        android:divider="#20FFFFFF"
+        android:divider="#1C808080"
         android:requiresFadingEdge="vertical"
         android:paddingBottom="16dp"
         android:nextFocusLeft="@id/cancel_btt"
@@ -62,6 +71,7 @@
             android:layout_height="48dp"
             android:layout_marginEnd="12dp"
             android:text="@string/sort_cancel"
+            app:cornerRadius="999dp"
             style="@style/BlackButton" />
 
         <com.google.android.material.button.MaterialButton
@@ -69,6 +79,7 @@
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:text="@string/sort_apply"
+            app:cornerRadius="999dp"
             style="@style/WhiteButton" />
     </LinearLayout>
 </LinearLayout>

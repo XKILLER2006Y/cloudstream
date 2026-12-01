@@ -49,20 +49,25 @@ import java.util.concurrent.Executors
 internal object PlayerDataSourceFactory {
     private const val CRONET_TIMEOUT_MS = 30_000
 
+    private val cronetLock = Any()
+    private val cacheLock = Any()
+
     /** Single shared Cronet engine reused across sessions to save CPU, memory, and disk cache. */
     private var cronetEngine: CronetEngine? = null
+    private var sharedCache: SimpleCache? = null
 
     /** Unique monotonically increasing id to keep track of the last release call. */
-    @Volatile
-    private var cronetReleasedId = 0
+    private val cronetReleasedId = java.util.concurrent.atomic.AtomicInteger(0)
 
     private val cronetExecutor by lazy { Executors.newCachedThreadPool() }
 
     fun releaseCronetEngine(hasActivePlayers: () -> Boolean) {
-        if (cronetEngine == null) return
+        val id = synchronized(cronetLock) {
+            if (cronetEngine == null) return
+            cronetReleasedId.incrementAndGet()
+        }
 
         // Delayed release so reopening trailers/episodes avoids restarting Cronet.
-        val id = ++cronetReleasedId
         val posted = Handler(Looper.getMainLooper()).postDelayed({
             releaseCronetEngineInstantly(id, hasActivePlayers)
         }, 60_000)
@@ -77,28 +82,38 @@ internal object PlayerDataSourceFactory {
         hasActivePlayers: () -> Boolean,
         retriesRemaining: Int = 2,
     ) {
-        if (!hasActivePlayers() && id == cronetReleasedId) {
-            try {
-                cronetEngine?.shutdown()
-                Log.d(TAG, "CronetEngine shutdown")
-                cronetEngine = null
-            } catch (t: IllegalStateException) {
-                if (retriesRemaining > 0) {
-                    val posted = Handler(Looper.getMainLooper()).postDelayed({
-                        releaseCronetEngineInstantly(id, hasActivePlayers, retriesRemaining - 1)
-                    }, 5_000)
-                    if (!posted) {
-                        Log.d(TAG, "CronetEngine shutdown skipped: ${t.message}")
+        var shouldRetry = false
+        synchronized(cronetLock) {
+            if (!hasActivePlayers() && id == cronetReleasedId.get()) {
+                try {
+                    cronetEngine?.shutdown()
+                    Log.d(TAG, "CronetEngine shutdown")
+                    cronetEngine = null
+                } catch (t: IllegalStateException) {
+                    if (retriesRemaining > 0) {
+                        shouldRetry = true
+                    } else {
+                        Log.d(TAG, "CronetEngine shutdown deferred until GC: ${t.message}")
                         cronetEngine = null
                     }
-                } else {
-                    Log.d(TAG, "CronetEngine shutdown deferred until GC: ${t.message}")
+                } catch (t: Throwable) {
+                    logError(t)
+                    Log.d(TAG, "CronetEngine shutdown")
                     cronetEngine = null
                 }
-            } catch (t: Throwable) {
-                logError(t)
-                Log.d(TAG, "CronetEngine shutdown")
-                cronetEngine = null
+            }
+        }
+        if (shouldRetry) {
+            val posted = Handler(Looper.getMainLooper()).postDelayed({
+                releaseCronetEngineInstantly(id, hasActivePlayers, retriesRemaining - 1)
+            }, 5_000)
+            if (!posted) {
+                synchronized(cronetLock) {
+                    if (id == cronetReleasedId.get()) {
+                        Log.d(TAG, "CronetEngine shutdown skipped: handler unavailable")
+                        cronetEngine = null
+                    }
+                }
             }
         }
     }
@@ -111,27 +126,29 @@ internal object PlayerDataSourceFactory {
             return null
         }
 
-        cronetEngine?.let { return it }
+        return synchronized(cronetLock) {
+            cronetEngine?.let { return@synchronized it }
 
-        return try {
-            val cacheDirectory = File(context.cacheDir, "CronetEngine")
-            if (!cacheDirectory.exists()) {
-                cacheDirectory.mkdirs()
-            }
-            CronetEngine.Builder(context)
-                .enableBrotli(true)
-                .enableHttp2(true)
-                .enableQuic(false)
-                .setStoragePath(cacheDirectory.absolutePath)
-                .setLibraryLoader(null)
-                .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISK, diskCacheSize)
-                .build().also { buildEngine ->
-                    Log.d(TAG, "Created CronetEngine with cache at ${cacheDirectory.absolutePath}")
-                    cronetEngine = buildEngine
+            try {
+                val cacheDirectory = File(context.cacheDir, "CronetEngine")
+                if (!cacheDirectory.exists()) {
+                    cacheDirectory.mkdirs()
                 }
-        } catch (t: Throwable) {
-            logError(t)
-            null
+                CronetEngine.Builder(context)
+                    .enableBrotli(true)
+                    .enableHttp2(true)
+                    .enableQuic(false)
+                    .setStoragePath(cacheDirectory.absolutePath)
+                    .setLibraryLoader(null)
+                    .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISK, diskCacheSize)
+                    .build().also { buildEngine ->
+                        Log.d(TAG, "Created CronetEngine with cache at ${cacheDirectory.absolutePath}")
+                        cronetEngine = buildEngine
+                    }
+            } catch (t: Throwable) {
+                logError(t)
+                null
+            }
         }
     }
 
@@ -200,16 +217,19 @@ internal object PlayerDataSourceFactory {
 
     fun getCache(context: Context, cacheSize: Long): SimpleCache? {
         if (cacheSize <= 0L) return null
-        return try {
-            val databaseProvider = StandaloneDatabaseProvider(context)
-            SimpleCache(
-                File(context.cacheDir, "exoplayer").also { deleteFileOnExit(it) },
-                LeastRecentlyUsedCacheEvictor(cacheSize),
-                databaseProvider
-            )
-        } catch (e: Exception) {
-            logError(e)
-            null
+        return synchronized(cacheLock) {
+            sharedCache?.let { return@synchronized it }
+            try {
+                val databaseProvider = StandaloneDatabaseProvider(context.applicationContext)
+                SimpleCache(
+                    File(context.cacheDir, "exoplayer").also { deleteFileOnExit(it) },
+                    LeastRecentlyUsedCacheEvictor(cacheSize),
+                    databaseProvider
+                ).also { sharedCache = it }
+            } catch (e: Exception) {
+                logError(e)
+                null
+            }
         }
     }
 

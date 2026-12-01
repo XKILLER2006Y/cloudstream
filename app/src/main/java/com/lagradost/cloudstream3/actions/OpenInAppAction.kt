@@ -102,7 +102,7 @@ abstract class OpenInAppAction(
     override val isPlayer = true
 
     override fun shouldShow(context: Context?, video: ResultEpisode?) =
-        context?.isAppInstalled(packageName) != false
+        context?.isAppInstalled(packageName) == true
 
     override suspend fun runAction(
         context: Context?,

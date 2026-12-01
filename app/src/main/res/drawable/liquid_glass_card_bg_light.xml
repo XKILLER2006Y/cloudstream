@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/rounded_image_radius" />
+            <solid android:color="#120F1117" />
+        </shape>
+    </item>
+    <item
+        android:left="0.5dp"
+        android:top="0.5dp"
+        android:right="0.5dp"
+        android:bottom="0.5dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/rounded_image_radius" />
+            <solid android:color="#FAFFFFFF" />
+            <stroke
+                android:width="0.8dp"
+                android:color="#1E0F172A" />
+        </shape>
+    </item>
+</layer-list>

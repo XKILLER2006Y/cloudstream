@@ -27,7 +27,7 @@ object Colors {
 
     internal val whiteChip
         @Composable @ReadOnlyComposable get() = SelectableChipColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
             labelColor = MaterialTheme.colorScheme.onBackground,
             leadingIconColor = MaterialTheme.colorScheme.onBackground,
             trailingIconColor = MaterialTheme.colorScheme.onBackground,
@@ -38,17 +38,17 @@ object Colors {
             disabledLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
 
-            selectedContainerColor = Color(0xFF2563EB).copy(alpha = 0.85f),
-            selectedLabelColor = Color.White,
-            selectedLeadingIconColor = Color.White,
-            selectedTrailingIconColor = Color.White,
+            selectedContainerColor = MaterialTheme.colorScheme.onBackground,
+            selectedLabelColor = MaterialTheme.colorScheme.background,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.background,
+            selectedTrailingIconColor = MaterialTheme.colorScheme.background,
         )
     internal val whiteChipFocused
         @Composable @ReadOnlyComposable get() = SelectableChipColors(
-            containerColor = Color(0xFF3B82F6).copy(alpha = 0.85f),
-            labelColor = Color.White,
-            leadingIconColor = Color.White,
-            trailingIconColor = Color.White,
+            containerColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
+            labelColor = MaterialTheme.colorScheme.onBackground,
+            leadingIconColor = MaterialTheme.colorScheme.onBackground,
+            trailingIconColor = MaterialTheme.colorScheme.onBackground,
 
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
             disabledSelectedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -56,14 +56,14 @@ object Colors {
             disabledLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
 
-            selectedContainerColor = Color(0xFF2563EB),
-            selectedLabelColor = Color.White,
-            selectedLeadingIconColor = Color.White,
-            selectedTrailingIconColor = Color.White,
+            selectedContainerColor = MaterialTheme.colorScheme.onBackground,
+            selectedLabelColor = MaterialTheme.colorScheme.background,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.background,
+            selectedTrailingIconColor = MaterialTheme.colorScheme.background,
         )
     internal val blackTextField @Composable get() = TextFieldDefaults.colors(
-        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+        focusedContainerColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f),
+        unfocusedContainerColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
         unfocusedLeadingIconColor = MaterialTheme.colorScheme.onBackground,
         unfocusedTrailingIconColor = MaterialTheme.colorScheme.onBackground,
         focusedTrailingIconColor = MaterialTheme.colorScheme.onBackground,

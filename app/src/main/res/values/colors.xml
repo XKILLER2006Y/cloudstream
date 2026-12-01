@@ -15,8 +15,8 @@
 
     <color name="textColor">#FFFFFF</color> <!-- Crisp Pure White Text -->
     <color name="grayTextColor">#8E8E93</color> <!-- Apple Secondary Label Slate -->
-    <color name="grayShimmer">#151B28</color> <!-- Cinematic Obsidian Shimmer Surface -->
-    <color name="shimmerHighlight">#28344D</color> <!-- Polished Specular Highlight -->
+    <color name="grayShimmer">#16171C</color> <!-- Neutral Cinema Obsidian Shimmer -->
+    <color name="shimmerHighlight">#262830</color> <!-- Subtle Neutral Shimmer Highlight -->
 
     <color name="searchColorTransparent">#1FFFFFFF</color> <!-- Translucent Glass Sheen -->
     <color name="transparent">#00000000</color>
@@ -62,14 +62,14 @@
     <!-- <color name="usedStorageColor">?attr/white</color>#fff-->
     <!-- <color name="freeStorageColor">?attr/grayTextColor</color> #676767-->
 
-    <!--Light Mode -->
-    <color name="lightPrimaryGrayBackground">#f1f1f1</color>
-    <color name="lightBitDarkerGrayBackground">#fff</color>
-    <color name="lightGrayBackground">#eeeeee</color>
-    <color name="lightItemBackground">#eeeeee</color>
-    <color name="lightTextColor">#202125</color>
-    <color name="lightGrayTextColor">#5f6267</color>
-    <color name="lightIconColor">#5f6267</color>
+    <!--Light Mode (Apple iOS 26 Porcelain Depth) -->
+    <color name="lightPrimaryGrayBackground">#FFFFFF</color>
+    <color name="lightBitDarkerGrayBackground">#ECEEF3</color>
+    <color name="lightGrayBackground">#E3E6EE</color>
+    <color name="lightItemBackground">#E3E6EE</color>
+    <color name="lightTextColor">#0F1117</color>
+    <color name="lightGrayTextColor">#5A6170</color>
+    <color name="lightIconColor">#474E5C</color>
 
     <!--Dracula Theme-->
     <color name="DraculaPrimaryGrayBackground">#414450</color>

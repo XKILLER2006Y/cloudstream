@@ -293,7 +293,7 @@
 
                         <View
                             android:layout_width="match_parent"
-                            android:layout_height="120dp"
+                            android:layout_height="180dp"
                             android:layout_gravity="bottom"
                             android:background="@drawable/bg_hero_scrim_netflix" />
 
@@ -361,10 +361,11 @@
                                 android:id="@+id/result_title"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginBottom="5dp"
+                                android:layout_marginBottom="6dp"
+                                android:letterSpacing="-0.01"
                                 android:maxLines="2"
                                 android:textColor="?attr/textColor"
-                                android:textSize="20sp"
+                                android:textSize="22sp"
                                 android:textStyle="bold"
                                 android:foreground="@drawable/outline_drawable"
                                 tools:text="The Perfect Run The Perfect Run" />
@@ -431,9 +432,11 @@
                                     android:foreground="@drawable/outline_drawable"
                                     android:maxLines="10"
                                     android:nextFocusDown="@id/result_play_movie"
-                                    android:paddingTop="5dp"
+                                    android:paddingTop="6dp"
+                                    android:lineSpacingExtra="4dp"
+                                    android:alpha="0.86"
                                     android:textColor="?attr/textColor"
-                                    android:textSize="15sp"
+                                    android:textSize="14.5sp"
                                     tools:text="Ryan Quicksave Romano is an eccentric adventurer with a strange power: he can create a save-point in time and redo his life whenever he dies. Arriving in New Rome, the glitzy capital of sin of a rebuilding Europe, he finds the city torn between mega-corporations, sponsored heroes, superpowered criminals, and true monsters. It's a time of chaos, where potions can grant the power to rule the world and dangers lurk everywhere. " />
 
                                 <ImageView
@@ -712,8 +715,12 @@
                                     android:id="@+id/result_batch_download_button"
                                     android:layout_width="48dp"
                                     android:layout_height="48dp"
+                                    android:layout_gravity="center_vertical"
+                                    android:layout_marginStart="2dp"
+                                    android:layout_marginTop="10dp"
+                                    android:layout_marginEnd="2dp"
+                                    android:layout_marginBottom="10dp"
                                     android:padding="6dp"
-                                    android:layout_margin="2dp"
                                     android:contentDescription="@string/download_all"
                                     android:nextFocusLeft="@id/result_sort_button"
                                     android:nextFocusUp="@id/result_description"

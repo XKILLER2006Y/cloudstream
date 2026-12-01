@@ -45,8 +45,7 @@ internal object PlayerTitleMatcher {
     }
 
     fun normalizeTitleForComparison(title: String): String {
-        return title.lowercase()
-            .replace(YEAR_STRIP_REGEX, " ")
+        fun clean(input: String): String = input
             .replace(QUALITY_TAG_REGEX, " ")
             .replace(ROMAN_II_REGEX, "2")
             .replace(ROMAN_III_REGEX, "3")
@@ -56,6 +55,8 @@ internal object PlayerTitleMatcher {
             .replace(NON_ALNUM_SPACE_REGEX, " ")
             .replace(MULTI_SPACE_REGEX, " ")
             .trim()
+        val lower = title.lowercase()
+        return clean(lower.replace(YEAR_STRIP_REGEX, " ")).ifBlank { clean(lower) }
     }
 
     fun extractNumbers(s: String): Set<String> {

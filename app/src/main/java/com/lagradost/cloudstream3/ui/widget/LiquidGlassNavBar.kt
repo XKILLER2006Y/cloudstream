@@ -1,10 +1,11 @@
 package com.lagradost.cloudstream3.ui.widget
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Outline
 import android.graphics.Paint
@@ -19,21 +20,26 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.Choreographer
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import com.lagradost.cloudstream3.utils.GlassHelper
+import com.lagradost.cloudstream3.utils.LiquidGlassRuntimeConfig
+import com.lagradost.cloudstream4.theme.LiquidGlassConfig
 import kotlin.math.abs
+import kotlin.math.min
 
 class LiquidGlassNavBar @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : FrameLayout(context, attrs, defStyleAttr) {
+) : FrameLayout(context, attrs, defStyleAttr), LiquidGlassRuntimeConfig.Listener {
 
     enum class BackdropPipeline {
         DISABLED,
@@ -47,6 +53,9 @@ class LiquidGlassNavBar @JvmOverloads constructor(
     private val windowBgColor: Int = resolveWindowBgColor(context)
     private val isLightTheme: Boolean = GlassHelper.isLightTheme(context)
     private val dockPalette: DockPalette = resolveDockPalette(isLightTheme)
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+
+    private var config: LiquidGlassConfig = LiquidGlassRuntimeConfig.get(context)
 
     private val backdropPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
@@ -58,7 +67,7 @@ class LiquidGlassNavBar @JvmOverloads constructor(
     private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.2f * density
+        strokeWidth = 0.85f * density
     }
 
     private val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -71,11 +80,25 @@ class LiquidGlassNavBar @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    // Classic / fallback interactive floating pill lens paints
+    private val lensFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val lensRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.1f * density
+    }
+    private val lensSpecPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+
     // Pre-allocated geometry (Zero allocation in dispatchDraw)
     private val glassRect = RectF()
     private val specularRect = RectF()
     private val outerBorderRect = RectF()
     private val innerRimRect = RectF()
+    private val lensRect = RectF()
+    private val lensSpecRect = RectF()
     private val pillPath = Path()
     private var cornerRadius = 0f
     private var outerRadius = 0f
@@ -85,29 +108,67 @@ class LiquidGlassNavBar @JvmOverloads constructor(
     private val myLoc = IntArray(2)
     private val parentLoc = IntArray(2)
 
-    private var glassEnabled: Boolean = !GlassHelper.isTv()
+    private var glassEnabled: Boolean = !GlassHelper.isTv() && config.enabled
     private var isPreDrawRegistered = false
     private var shaderFailed = false
     private var renderNodeFailed = false
 
-    // Hardware RenderNode + RenderEffect holders (API 31+ / API 33+)
+    // InstaZen PillPhysics + Choreographer loop
+    private val pillPhysics = LiquidPillPhysics().apply {
+        configure(config)
+    }
+    private var tabCount: Int = 5
+    private var activeTabIndex: Int = 0
+    private var lastFrameNs: Long = 0L
+    private var frameQueued: Boolean = false
+
+    // Interactive touch/scrubbing state
+    private var downX: Float = 0f
+    private var downY: Float = 0f
+    private var isScrubbing: Boolean = false
+    private var scrubTabIndex: Int = -1
+    var onTabScrubSelected: ((Int) -> Unit)? = null
+
+    private val choreographerCallback = Choreographer.FrameCallback { frameTimeNanos ->
+        frameQueued = false
+        val dt = if (lastFrameNs == 0L) 0.016f else ((frameTimeNanos - lastFrameNs) / 1_000_000_000f)
+        lastFrameNs = frameTimeNanos
+        val stillMoving = pillPhysics.step(dt)
+        refreshShaderAndRedraw()
+        if (stillMoving && isAttachedToWindow && glassEnabled) {
+            queuePhysicsFrame()
+        } else {
+            lastFrameNs = 0L
+        }
+    }
+
     @RequiresApi(Build.VERSION_CODES.S)
     private class HardwareBackdropHolder {
         val renderNode = RenderNode("LiquidGlassNavBarBackdrop")
-        var blurEffect: RenderEffect? = null
-        var blurRadiusPx: Float = -1f
+        var baseEffect: RenderEffect? = null
+        var baseBlurRadiusPx: Float = -1f
+        var baseSatFactor: Float = -1f
         var hasRecordedFrame: Boolean = false
 
-        fun ensureBlurEffect(radiusPx: Float): RenderEffect {
+        fun ensureBaseEffect(radiusPx: Float, satFactor: Float): RenderEffect {
             val safeRadius = radiusPx.coerceAtLeast(1f)
-            val existing = blurEffect
-            if (existing != null && abs(blurRadiusPx - safeRadius) < 0.1f) {
+            val safeSat = satFactor.coerceIn(1f, 2f)
+            val existing = baseEffect
+            if (existing != null && abs(baseBlurRadiusPx - safeRadius) < 0.1f && abs(baseSatFactor - safeSat) < 0.01f) {
                 return existing
             }
-            return RenderEffect.createBlurEffect(safeRadius, safeRadius, Shader.TileMode.CLAMP).also {
-                blurEffect = it
-                blurRadiusPx = safeRadius
+            val blur = RenderEffect.createBlurEffect(safeRadius, safeRadius, Shader.TileMode.CLAMP)
+            val effect = if (safeSat > 1.01f) {
+                val cm = ColorMatrix().apply { setSaturation(safeSat) }
+                val satEffect = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(cm))
+                RenderEffect.createChainEffect(blur, satEffect)
+            } else {
+                blur
             }
+            baseEffect = effect
+            baseBlurRadiusPx = safeRadius
+            baseSatFactor = safeSat
+            return effect
         }
 
         fun discard() {
@@ -124,19 +185,36 @@ class LiquidGlassNavBar @JvmOverloads constructor(
             width: Float,
             height: Float,
             cornerRadius: Float,
-            highlightX: Float,
+            lensCx: Float,
+            lensCy: Float,
+            lensHx: Float,
+            lensHy: Float,
+            lensStrength: Float,
             palette: DockPalette,
+            config: LiquidGlassConfig,
             isLightTheme: Boolean,
-            blurEffect: RenderEffect,
+            baseEffect: RenderEffect,
         ): RenderEffect {
             runtimeShader.setFloatUniform("resolution", width.coerceAtLeast(1f), height.coerceAtLeast(1f))
-            runtimeShader.setFloatUniform("cornerRadius", cornerRadius)
-            runtimeShader.setFloatUniform("highlightX", highlightX)
+            runtimeShader.setFloatUniform("cornerRadius", cornerRadius.coerceAtLeast(1f))
+            runtimeShader.setFloatUniform("lensCenter", lensCx, lensCy)
+            runtimeShader.setFloatUniform("lensHalfSize", lensHx.coerceAtLeast(8f), lensHy.coerceAtLeast(8f))
+            runtimeShader.setFloatUniform("lensStrength", lensStrength.coerceIn(0f, 1.35f))
+            runtimeShader.setFloatUniform("refAmount", config.refractionAmountNormalized())
+            runtimeShader.setFloatUniform("refHeight", config.refractionDepthNormalized())
+            runtimeShader.setFloatUniform("chroma", config.chromaticNormalized())
+            runtimeShader.setFloatUniform("rimIntensity", config.rimNormalized())
+            runtimeShader.setFloatUniform("shadowDepth", config.shadowNormalized())
             runtimeShader.setFloatUniform("tintColor", palette.tintR, palette.tintG, palette.tintB)
-            runtimeShader.setFloatUniform("tintAlpha", palette.tintAlpha)
+            val dynamicTintAlpha = if (isLightTheme) {
+                (config.tintAlphaNormalized() + 0.36f).coerceIn(0.60f, 0.90f)
+            } else {
+                (config.tintAlphaNormalized() + 0.18f).coerceIn(0.42f, 0.84f)
+            }
+            runtimeShader.setFloatUniform("tintAlpha", dynamicTintAlpha)
             runtimeShader.setFloatUniform("isLight", if (isLightTheme) 1f else 0f)
             val liquidEffect = RenderEffect.createRuntimeShaderEffect(runtimeShader, "backdrop")
-            return RenderEffect.createChainEffect(liquidEffect, blurEffect)
+            return RenderEffect.createChainEffect(liquidEffect, baseEffect)
         }
     }
 
@@ -159,16 +237,21 @@ class LiquidGlassNavBar @JvmOverloads constructor(
     private var isSelfInvalidating = false
     private var hasValidCpuBackdrop = false
     private var lastCaptureTime = 0L
-
-    private var highlightFraction = 0.1f
-    private var highlightAnimator: ValueAnimator? = null
+    private var navFreezeUntilMs = 0L
+    private val postSettleCaptureRunnable = Runnable {
+        if (isAttachedToWindow && glassEnabled && !frameQueued) {
+            lastCaptureTime = SystemClock.uptimeMillis()
+            captureBackdrop(currentPipeline(isHardwareAccelerated))
+        }
+    }
 
     private val capsuleOutlineProvider = object : ViewOutlineProvider() {
         override fun getOutline(view: View, outline: Outline) {
             val w = view.width
             val h = view.height
             if (w > 0 && h > 0) {
-                outline.setRoundRect(0, 0, w, h, h * 0.5f)
+                val r = (h * 0.5f) * config.cornerScaleNormalized()
+                outline.setRoundRect(0, 0, w, h, r)
             }
         }
     }
@@ -181,8 +264,12 @@ class LiquidGlassNavBar @JvmOverloads constructor(
         val pipeline = currentPipeline(isHardwareAccelerated)
         if (pipeline == BackdropPipeline.DISABLED) return@OnPreDrawListener true
 
-        val intervalMs = if (pipeline == BackdropPipeline.CPU_FROSTED_BITMAP) 32L else 16L
         val now = SystemClock.uptimeMillis()
+        if (frameQueued || isScrubbing || now < navFreezeUntilMs) {
+            return@OnPreDrawListener true
+        }
+
+        val intervalMs = 32L
         if (now - lastCaptureTime >= intervalMs && isShown && visibility == VISIBLE && alpha > 0.01f && width > 0 && height > 0) {
             lastCaptureTime = now
             captureBackdrop(pipeline)
@@ -204,6 +291,7 @@ class LiquidGlassNavBar @JvmOverloads constructor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             initLiquidShader()
         }
+        updateFallbackTintFromConfig()
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -221,9 +309,38 @@ class LiquidGlassNavBar @JvmOverloads constructor(
             glassEnabled = glassEnabled,
             sdkInt = Build.VERSION.SDK_INT,
             isHardwareAccelerated = hwAccelerated,
-            shaderFailed = shaderFailed,
+            shaderFailed = shaderFailed || !config.useShaderEngine,
             renderNodeFailed = renderNodeFailed,
         )
+
+    private fun updateFallbackTintFromConfig() {
+        val alphaByte = (config.tintAlphaNormalized() * 255f).toInt().coerceIn(24, 210)
+        val base = dockPalette.tintPaintColor and 0x00FFFFFF
+        tintPaint.color = (alphaByte shl 24) or base
+        val rimAlpha = (config.rimNormalized() * 220f).toInt().coerceIn(40, 235)
+        if (isLightTheme) {
+            lensFillPaint.color = 0x16111318
+            lensRimPaint.color = (rimAlpha shl 24) or 0xFFFFFF
+            lensSpecPaint.color = 0x55FFFFFF
+        } else {
+            lensFillPaint.color = 0x24FFFFFF
+            lensRimPaint.color = (rimAlpha shl 24) or 0xFFFFFF
+            lensSpecPaint.color = 0x24FFFFFF
+        }
+    }
+
+    override fun onLiquidGlassConfigChanged(config: LiquidGlassConfig) {
+        this.config = config
+        pillPhysics.configure(config)
+        updateFallbackTintFromConfig()
+        if (width > 0 && height > 0) {
+            cornerRadius = (height * 0.5f) * config.cornerScaleNormalized()
+            pillPath.reset()
+            pillPath.addRoundRect(glassRect, cornerRadius, cornerRadius, Path.Direction.CW)
+            invalidateOutline()
+        }
+        refreshShaderAndRedraw()
+    }
 
     fun setGlassEnabled(enabled: Boolean) {
         val effective = enabled && !GlassHelper.isTv()
@@ -231,6 +348,7 @@ class LiquidGlassNavBar @JvmOverloads constructor(
         glassEnabled = effective
 
         if (!effective) {
+            cancelPhysicsFrame()
             unregisterPreDrawListener()
             discardHardwareBackdrop()
             recycleCpuBitmaps()
@@ -251,30 +369,49 @@ class LiquidGlassNavBar @JvmOverloads constructor(
     }
 
     fun setActiveTabFraction(fraction: Float, animate: Boolean = true) {
-        val target = fraction.coerceIn(0f, 1f)
+        val targetFrac = fraction.coerceIn(0f, 1f)
+        if (tabCount > 0) {
+            activeTabIndex = ((targetFrac * tabCount).toInt()).coerceIn(0, tabCount - 1)
+        }
+        val targetPx = if (width > 0) targetFrac * width.toFloat() else targetFrac
         if (!animate || !glassEnabled || !isAttachedToWindow) {
-            highlightAnimator?.cancel()
-            highlightFraction = target
+            if (width > 0) {
+                pillPhysics.snapTo(targetPx)
+            }
             if (glassEnabled) {
-                refreshShaderHighlight()
+                refreshShaderAndRedraw()
             }
             return
         }
-        if (abs(highlightFraction - target) < 0.002f) return
-        val start = highlightFraction
-        highlightAnimator?.cancel()
-        highlightAnimator = ValueAnimator.ofFloat(start, target).apply {
-            duration = 240L
-            interpolator = DecelerateInterpolator()
-            addUpdateListener { anim ->
-                highlightFraction = anim.animatedValue as Float
-                refreshShaderHighlight()
+        if (width > 0) {
+            if (pillPhysics.placed && abs(pillPhysics.tx - targetPx) < 1f) {
+                return
             }
-            start()
+            lastFrameNs = 0L
+            navFreezeUntilMs = SystemClock.uptimeMillis() + 260L
+            pillPhysics.setTarget(targetPx)
+            queuePhysicsFrame()
+            removeCallbacks(postSettleCaptureRunnable)
+            postDelayed(postSettleCaptureRunnable, 280L)
         }
     }
 
-    private fun refreshShaderHighlight() {
+    private fun queuePhysicsFrame() {
+        if (!frameQueued && isAttachedToWindow && glassEnabled) {
+            frameQueued = true
+            Choreographer.getInstance().postFrameCallback(choreographerCallback)
+        }
+    }
+
+    private fun cancelPhysicsFrame() {
+        if (frameQueued) {
+            frameQueued = false
+            Choreographer.getInstance().removeFrameCallback(choreographerCallback)
+        }
+        lastFrameNs = 0L
+    }
+
+    private fun refreshShaderAndRedraw() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             currentPipeline(isHardwareAccelerated) == BackdropPipeline.GPU_LIQUID_RENDER_NODE &&
             width > 0 && height > 0
@@ -290,6 +427,88 @@ class LiquidGlassNavBar @JvmOverloads constructor(
         }
         isSelfInvalidating = true
         invalidate()
+    }
+
+    private fun tabIndexForX(x: Float): Int {
+        if (width <= 0 || tabCount <= 0) return 0
+        val tabW = width.toFloat() / tabCount.toFloat()
+        return (x / tabW).toInt().coerceIn(0, tabCount - 1)
+    }
+
+    private fun centerXForTab(index: Int): Float {
+        if (width <= 0) return 0f
+        return tabFractionForIndex(index, tabCount) * width.toFloat()
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (!glassEnabled || width <= 0 || tabCount <= 0) {
+            return super.onInterceptTouchEvent(ev)
+        }
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                isScrubbing = false
+                scrubTabIndex = tabIndexForX(ev.x)
+                pillPhysics.press()
+                LiquidGlassHaptics.play(this, LiquidGlassHaptics.PRESS, config.hapticEnabled)
+                queuePhysicsFrame()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = abs(ev.x - downX)
+                val dy = abs(ev.y - downY)
+                if (dx > touchSlop && dx > dy) {
+                    isScrubbing = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!isScrubbing) {
+                    pillPhysics.release()
+                    queuePhysicsFrame()
+                }
+            }
+        }
+        return super.onInterceptTouchEvent(ev)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!glassEnabled || width <= 0 || tabCount <= 0) {
+            return super.onTouchEvent(event)
+        }
+        if (!isScrubbing) {
+            return super.onTouchEvent(event)
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                val clampedX = event.x.coerceIn(width * 0.08f, width * 0.92f)
+                pillPhysics.setTarget(clampedX)
+                val hovered = tabIndexForX(clampedX)
+                if (hovered != scrubTabIndex) {
+                    scrubTabIndex = hovered
+                    LiquidGlassHaptics.play(this, LiquidGlassHaptics.TICK, config.hapticEnabled)
+                }
+                queuePhysicsFrame()
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                isScrubbing = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                val finalIndex = tabIndexForX(event.x)
+                activeTabIndex = finalIndex
+                pillPhysics.setTarget(centerXForTab(finalIndex))
+                pillPhysics.release()
+                pillPhysics.pop(1f)
+                LiquidGlassHaptics.play(this, LiquidGlassHaptics.PRESS, config.hapticEnabled)
+                queuePhysicsFrame()
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    onTabScrubSelected?.invoke(finalIndex)
+                }
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
     }
 
     private fun registerPreDrawListener() {
@@ -308,6 +527,8 @@ class LiquidGlassNavBar @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        LiquidGlassRuntimeConfig.addListener(this)
+        onLiquidGlassConfigChanged(LiquidGlassRuntimeConfig.get(context))
         if (glassEnabled) {
             if (width > 0 && height > 0 && currentPipeline(isHardwareAccelerated) == BackdropPipeline.CPU_FROSTED_BITMAP) {
                 allocateCpuBitmaps(width, height)
@@ -318,8 +539,9 @@ class LiquidGlassNavBar @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        highlightAnimator?.cancel()
-        highlightAnimator = null
+        removeCallbacks(postSettleCaptureRunnable)
+        LiquidGlassRuntimeConfig.removeListener(this)
+        cancelPhysicsFrame()
         unregisterPreDrawListener()
         discardHardwareBackdrop()
         recycleCpuBitmaps()
@@ -374,7 +596,7 @@ class LiquidGlassNavBar @JvmOverloads constructor(
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
 
-        cornerRadius = h * 0.5f
+        cornerRadius = (h * 0.5f) * config.cornerScaleNormalized()
         glassRect.set(0f, 0f, w.toFloat(), h.toFloat())
         specularRect.set(3f, 1f, w - 3f, h * 0.44f)
 
@@ -420,6 +642,11 @@ class LiquidGlassNavBar @JvmOverloads constructor(
             Shader.TileMode.CLAMP
         )
 
+        val targetX = centerXForTab(activeTabIndex)
+        if (!pillPhysics.placed || oldw != w) {
+            pillPhysics.snapTo(targetX)
+        }
+
         if (glassEnabled) {
             invalidateOutline()
             if (currentPipeline(isHardwareAccelerated) == BackdropPipeline.CPU_FROSTED_BITMAP) {
@@ -453,25 +680,49 @@ class LiquidGlassNavBar @JvmOverloads constructor(
         }
     }
 
+    private fun computeLensGeometry(): FloatArray {
+        val w = width.toFloat().coerceAtLeast(1f)
+        val h = height.toFloat().coerceAtLeast(1f)
+        val tabW = w / tabCount.toFloat().coerceAtLeast(1f)
+        val pressAmt = pillPhysics.pressClamped()
+        val baseHx = min(tabW * 0.44f, h * 0.72f)
+        val baseHy = h * 0.38f
+        val scaleExpand = 1f + 0.14f * pressAmt
+        val hx = (baseHx * pillPhysics.sx * scaleExpand).coerceIn(14f, tabW * 0.62f)
+        val hy = (baseHy * pillPhysics.sy * scaleExpand).coerceIn(12f, h * 0.46f)
+        val cx = (if (pillPhysics.placed) pillPhysics.x else centerXForTab(activeTabIndex))
+            .coerceIn(hx + 4f * density, (w - hx - 4f * density).coerceAtLeast(hx + 4f * density))
+        val cy = h * 0.5f
+        val strength = (0.45f + 0.75f * pressAmt).coerceIn(0.35f, 1.35f)
+        return floatArrayOf(cx, cy, hx, hy, strength)
+    }
+
     @RequiresApi(Build.VERSION_CODES.S)
     private fun applyHardwareRenderEffect(isLiquidTier: Boolean) {
         val holder = hardwareBackdropHolder ?: return
-        val blurRadiusPx = (if (isLiquidTier) 16f else 20f) * density
-        val blur = holder.ensureBlurEffect(blurRadiusPx)
+        val baseBlurDp = config.blurRadiusNormalized()
+        val blurRadiusPx = (if (isLiquidTier) baseBlurDp else baseBlurDp + 4f) * density
+        val baseEffect = holder.ensureBaseEffect(blurRadiusPx, config.saturationFactor())
         val shaderHolder = liquidShaderHolder
         if (isLiquidTier && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shaderHolder != null) {
+            val lens = computeLensGeometry()
             val effect = shaderHolder.buildChainedEffect(
                 width = width.toFloat(),
                 height = height.toFloat(),
                 cornerRadius = cornerRadius,
-                highlightX = highlightFraction,
+                lensCx = lens[0],
+                lensCy = lens[1],
+                lensHx = lens[2],
+                lensHy = lens[3],
+                lensStrength = lens[4],
                 palette = dockPalette,
+                config = config,
                 isLightTheme = isLightTheme,
-                blurEffect = blur,
+                baseEffect = baseEffect,
             )
             holder.renderNode.setRenderEffect(effect)
         } else {
-            holder.renderNode.setRenderEffect(blur)
+            holder.renderNode.setRenderEffect(baseEffect)
         }
     }
 
@@ -492,6 +743,7 @@ class LiquidGlassNavBar @JvmOverloads constructor(
 
             val recCanvas = holder.renderNode.beginRecording(width, height)
             try {
+                recCanvas.clipRect(0, 0, width, height)
                 recCanvas.drawColor(windowBgColor)
                 parentGroup.background?.let { bg ->
                     val s = recCanvas.save()
@@ -617,6 +869,7 @@ class LiquidGlassNavBar @JvmOverloads constructor(
                 }
                 canvas.drawRoundRect(glassRect, cornerRadius, cornerRadius, tintPaint)
                 canvas.drawRoundRect(specularRect, cornerRadius, cornerRadius * 0.4f, specularPaint)
+                drawClassicLensPill(canvas)
                 canvas.restore()
 
                 canvas.drawRoundRect(outerBorderRect, outerRadius, outerRadius, outerBorderPaint)
@@ -637,6 +890,7 @@ class LiquidGlassNavBar @JvmOverloads constructor(
                 }
                 canvas.drawRoundRect(glassRect, cornerRadius, cornerRadius, tintPaint)
                 canvas.drawRoundRect(specularRect, cornerRadius, cornerRadius * 0.4f, specularPaint)
+                drawClassicLensPill(canvas)
                 canvas.restore()
 
                 canvas.drawRoundRect(outerBorderRect, outerRadius, outerRadius, outerBorderPaint)
@@ -647,12 +901,28 @@ class LiquidGlassNavBar @JvmOverloads constructor(
         super.dispatchDraw(canvas)
     }
 
+    private fun drawClassicLensPill(canvas: Canvas) {
+        if (width <= 0 || height <= 0) return
+        val lens = computeLensGeometry()
+        val cx = lens[0]
+        val cy = lens[1]
+        val hx = lens[2]
+        val hy = lens[3]
+        lensRect.set(cx - hx, cy - hy, cx + hx, cy + hy)
+        val r = hy
+        canvas.drawRoundRect(lensRect, r, r, lensFillPaint)
+        lensSpecRect.set(lensRect.left + 3f * density, lensRect.top + 1.5f * density, lensRect.right - 3f * density, cy)
+        canvas.drawRoundRect(lensSpecRect, r * 0.7f, r * 0.7f, lensSpecPaint)
+        canvas.drawRoundRect(lensRect, r, r, lensRimPaint)
+    }
+
     private fun drawFallbackPill(canvas: Canvas) {
         canvas.save()
         canvas.clipPath(pillPath)
         canvas.drawRoundRect(glassRect, cornerRadius, cornerRadius, fallbackGlassPaint)
         canvas.drawRoundRect(glassRect, cornerRadius, cornerRadius, tintPaint)
         canvas.drawRoundRect(specularRect, cornerRadius, cornerRadius * 0.4f, specularPaint)
+        drawClassicLensPill(canvas)
         canvas.restore()
 
         canvas.drawRoundRect(outerBorderRect, outerRadius, outerRadius, outerBorderPaint)
@@ -755,35 +1025,35 @@ class LiquidGlassNavBar @JvmOverloads constructor(
 
         fun resolveDockPalette(isLightTheme: Boolean): DockPalette = if (isLightTheme) {
             DockPalette(
-                tintR = 0.965f,
-                tintG = 0.976f,
-                tintB = 0.992f,
-                tintAlpha = 0.62f,
-                tintPaintColor = 0xA6F6F9FD.toInt(),
-                fallbackGlassColor = 0xEDF4F7FC.toInt(),
-                specularColors = intArrayOf(0x8CFFFFFF.toInt(), 0x34FFFFFF, 0x00FFFFFF),
-                outerBorderColors = intArrayOf(0xCCFFFFFF.toInt(), 0x330F172A, 0x520284C7),
-                innerRimColors = intArrayOf(0x80FFFFFF.toInt(), 0x24FFFFFF, 0x00000000),
-                activeIconColor = 0xFF0284C7.toInt(),
-                inactiveIconColor = 0xCC0F172A.toInt(),
-                activeIndicatorColor = 0x260284C7,
-                rippleColor = 0x1A0284C7,
+                tintR = 0.968f,
+                tintG = 0.972f,
+                tintB = 0.980f,
+                tintAlpha = 0.66f,
+                tintPaintColor = 0xB3F7F8FA.toInt(),
+                fallbackGlassColor = 0xF0F7F8FA.toInt(),
+                specularColors = intArrayOf(0x70FFFFFF, 0x24FFFFFF, 0x00FFFFFF),
+                outerBorderColors = intArrayOf(0xCCFFFFFF.toInt(), 0x220F1117, 0x1A0F1117),
+                innerRimColors = intArrayOf(0x66FFFFFF, 0x18FFFFFF, 0x00000000),
+                activeIconColor = 0xFF111318.toInt(),
+                inactiveIconColor = 0x8A111318.toInt(),
+                activeIndicatorColor = 0x18111318,
+                rippleColor = 0x14111318,
             )
         } else {
             DockPalette(
-                tintR = 0.043f,
-                tintG = 0.082f,
-                tintB = 0.149f,
+                tintR = 0.055f,
+                tintG = 0.058f,
+                tintB = 0.070f,
                 tintAlpha = 0.34f,
-                tintPaintColor = 0x380B1526,
-                fallbackGlassColor = 0xE00F1B2E.toInt(),
-                specularColors = intArrayOf(0x50FFFFFF, 0x18FFFFFF, 0x00FFFFFF),
-                outerBorderColors = intArrayOf(0x80FFFFFF.toInt(), 0x30FFFFFF, 0x3D38BDF8),
-                innerRimColors = intArrayOf(0x35FFFFFF, 0x10FFFFFF, 0x00000000),
-                activeIconColor = 0xFF38BDF8.toInt(),
-                inactiveIconColor = 0xE6FFFFFF.toInt(),
-                activeIndicatorColor = 0x3338BDF8,
-                rippleColor = 0x2038BDF8,
+                tintPaintColor = 0x520D0E12,
+                fallbackGlassColor = 0xE6101116.toInt(),
+                specularColors = intArrayOf(0x24FFFFFF, 0x0AFFFFFF, 0x00FFFFFF),
+                outerBorderColors = intArrayOf(0x4DFFFFFF, 0x1AFFFFFF, 0x12FFFFFF),
+                innerRimColors = intArrayOf(0x1EFFFFFF, 0x08FFFFFF, 0x00000000),
+                activeIconColor = 0xFFFFFFFF.toInt(),
+                inactiveIconColor = 0x99FFFFFF.toInt(),
+                activeIndicatorColor = 0x22FFFFFF,
+                rippleColor = 0x1AFFFFFF,
             )
         }
 
@@ -815,76 +1085,130 @@ class LiquidGlassNavBar @JvmOverloads constructor(
                     return tv.data
                 }
             }
-            return Color.parseColor("#060A13")
+            return Color.parseColor("#070709")
         }
 
         private const val LIQUID_GLASS_AGSL = """
             uniform shader backdrop;
             uniform float2 resolution;
             uniform float cornerRadius;
-            uniform float highlightX;
+            uniform float2 lensCenter;
+            uniform float2 lensHalfSize;
+            uniform float lensStrength;
+            uniform float refAmount;
+            uniform float refHeight;
+            uniform float chroma;
+            uniform float rimIntensity;
+            uniform float shadowDepth;
             uniform float3 tintColor;
             uniform float tintAlpha;
             uniform float isLight;
 
-            float sdPill(float2 p, float2 halfSize, float r) {
+            float sdRoundRect(float2 p, float2 halfSize, float r) {
                 float2 q = abs(p) - (halfSize - float2(r));
                 return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+            }
+
+            half4 sampleDisp(float2 coord, float2 disp, float2 maxCoord) {
+                half rCh = backdrop.eval(clamp(coord + disp, float2(0.0), maxCoord)).r;
+                half gCh = backdrop.eval(clamp(coord, float2(0.0), maxCoord)).g;
+                half bCh = backdrop.eval(clamp(coord - disp, float2(0.0), maxCoord)).b;
+                return half4(rCh, gCh, bCh, 1.0);
             }
 
             half4 main(float2 fragCoord) {
                 float2 halfSize = resolution * 0.5;
                 float2 p = fragCoord - halfSize;
-                float sdf = sdPill(p, halfSize, cornerRadius);
+                float sdf = sdRoundRect(p, halfSize, cornerRadius);
                 float mask = clamp(0.5 - sdf, 0.0, 1.0);
                 if (mask <= 0.001) {
                     return half4(0.0);
                 }
 
-                float edgeWidth = min(resolution.y * 0.34, 28.0);
+                float2 maxCoord = max(resolution - float2(1.0), float2(1.0));
+
+                // 1. Outer dock bezel refraction (InstaZen refHeight + refAmount + chroma)
+                float edgeWidth = clamp(resolution.y * (0.18 + refHeight * 0.34), 6.0, resolution.y * 0.48);
                 float distFromEdge = clamp(-sdf, 0.0, edgeWidth);
                 float t = 1.0 - (distFromEdge / max(edgeWidth, 1.0));
-                float lens = t * t * (3.0 - 2.0 * t);
+                float bodyLens = t * t * (3.0 - 2.0 * t);
 
-                float2 maxCoord = max(resolution - float2(1.0), float2(1.0));
-                half3 glassRgb;
-                if (lens <= 0.02) {
-                    glassRgb = backdrop.eval(clamp(fragCoord, float2(0.0), maxCoord)).rgb;
-                } else {
+                float2 bodySample = fragCoord;
+                float2 bodyDisp = float2(0.0);
+                if (bodyLens > 0.01 && refAmount > 0.01) {
                     float eps = 1.5;
-                    float gx = sdPill(p + float2(eps, 0.0), halfSize, cornerRadius) - sdPill(p - float2(eps, 0.0), halfSize, cornerRadius);
-                    float gy = sdPill(p + float2(0.0, eps), halfSize, cornerRadius) - sdPill(p - float2(0.0, eps), halfSize, cornerRadius);
+                    float gx = sdRoundRect(p + float2(eps, 0.0), halfSize, cornerRadius) - sdRoundRect(p - float2(eps, 0.0), halfSize, cornerRadius);
+                    float gy = sdRoundRect(p + float2(0.0, eps), halfSize, cornerRadius) - sdRoundRect(p - float2(0.0, eps), halfSize, cornerRadius);
                     float2 grad = float2(gx, gy);
-                    float2 normal = grad / max(length(grad), 0.0001);
-
-                    float2 sampleCoord = fragCoord - normal * (lens * resolution.y * 0.14);
-                    float2 disp = normal * (lens * resolution.y * 0.016);
-                    half rCh = backdrop.eval(clamp(sampleCoord + disp, float2(0.0), maxCoord)).r;
-                    half gCh = backdrop.eval(clamp(sampleCoord, float2(0.0), maxCoord)).g;
-                    half bCh = backdrop.eval(clamp(sampleCoord - disp, float2(0.0), maxCoord)).b;
-                    glassRgb = half3(rCh, gCh, bCh);
+                    float2 n = grad / max(length(grad), 0.0001);
+                    bodySample = fragCoord - n * (bodyLens * resolution.y * (0.04 + refAmount * 0.16));
+                    bodyDisp = n * (bodyLens * resolution.y * (chroma * 0.028));
                 }
+                half3 glassRgb = sampleDisp(bodySample, bodyDisp, maxCoord).rgb;
 
+                // Vibrancy & glass tint substrate
                 half luma = dot(glassRgb, half3(0.299, 0.587, 0.114));
-                glassRgb = mix(half3(luma), glassRgb, 1.18);
+                glassRgb = mix(half3(luma), glassRgb, 1.16);
                 glassRgb = mix(glassRgb, half3(tintColor), tintAlpha);
 
-                float topFactor = clamp(1.0 - (fragCoord.y / max(resolution.y * 0.48, 1.0)), 0.0, 1.0);
-                float tabDist = abs(fragCoord.x - (highlightX * resolution.x)) / max(resolution.x * 0.22, 1.0);
-                float tabGlow = exp(-tabDist * tabDist * 2.4) * topFactor;
-                float rimBand = smoothstep(2.4, 0.0, abs(sdf + 0.8));
+                // 2. Floating Interactive Liquid Lens Pill (InstaZen lensCx/Cy/Hx/Hy/St)
+                float2 lp = fragCoord - lensCenter;
+                float lensRadius = min(lensHalfSize.x, lensHalfSize.y);
+                float lsdf = sdRoundRect(lp, lensHalfSize, lensRadius);
+                float lensMask = clamp(0.5 - lsdf, 0.0, 1.0);
+
+                // Subtle contact shadow cast around the elevated glass pill
+                float pillShadow = smoothstep(10.0, 0.0, max(lsdf, 0.0)) * (1.0 - lensMask) * shadowDepth * 0.24;
+                glassRgb *= (1.0 - pillShadow);
+
+                if (lensMask > 0.001) {
+                    float lEdge = clamp(min(lensHalfSize.x, lensHalfSize.y) * 0.55, 4.0, 22.0);
+                    float lDist = clamp(-lsdf, 0.0, lEdge);
+                    float lt = 1.0 - (lDist / max(lEdge, 1.0));
+                    float lProfile = lt * lt * (3.0 - 2.0 * lt);
+
+                    float eps = 1.25;
+                    float lgx = sdRoundRect(lp + float2(eps, 0.0), lensHalfSize, lensRadius) - sdRoundRect(lp - float2(eps, 0.0), lensHalfSize, lensRadius);
+                    float lgy = sdRoundRect(lp + float2(0.0, eps), lensHalfSize, lensRadius) - sdRoundRect(lp - float2(0.0, eps), lensHalfSize, lensRadius);
+                    float2 lGrad = float2(lgx, lgy);
+                    float2 lNormal = lGrad / max(length(lGrad), 0.0001);
+
+                    // Convex optical magnification toward pill center + curved edge dispersion
+                    float2 centerZoom = (lp / max(lensHalfSize, float2(1.0))) * (lensStrength * 4.2 * (1.0 - lProfile * 0.5));
+                    float2 lSample = fragCoord - centerZoom - lNormal * (lProfile * resolution.y * (0.06 + refAmount * 0.14) * lensStrength);
+                    float2 lDisp = lNormal * (lProfile * resolution.y * (0.008 + chroma * 0.036) * lensStrength);
+
+                    half3 pillRgb = sampleDisp(lSample, lDisp, maxCoord).rgb;
+                    half pillLuma = dot(pillRgb, half3(0.299, 0.587, 0.114));
+                    pillRgb = mix(half3(pillLuma), pillRgb, 1.25);
+
+                    float pillTop = clamp(1.0 - ((fragCoord.y - (lensCenter.y - lensHalfSize.y)) / max(lensHalfSize.y * 1.1, 1.0)), 0.0, 1.0);
+                    float pillRim = smoothstep(2.2, 0.0, abs(lsdf + 0.7));
+                    if (isLight > 0.5) {
+                        pillRgb = mix(pillRgb, half3(1.0), 0.28 + pillTop * 0.22);
+                        pillRgb = mix(pillRgb, half3(0.92, 0.93, 0.95), pillRim * (0.50 + rimIntensity * 0.30));
+                    } else {
+                        pillRgb = mix(pillRgb, half3(0.24, 0.25, 0.29), 0.20);
+                        pillRgb += half3(0.18) * (pillTop * pillTop * 0.42);
+                        pillRgb = mix(pillRgb, half3(0.95, 0.96, 0.98), pillRim * (0.36 + rimIntensity * 0.38));
+                    }
+                    glassRgb = mix(glassRgb, pillRgb, lensMask);
+                }
+
+                // 3. Dock top specular meniscus & Fresnel outer rim
+                float topFactor = clamp(1.0 - (fragCoord.y / max(resolution.y * 0.42, 1.0)), 0.0, 1.0);
+                float rimBand = smoothstep(2.2, 0.0, abs(sdf + 0.8));
                 float verticalNorm = clamp(fragCoord.y / max(resolution.y, 1.0), 0.0, 1.0);
 
                 if (isLight > 0.5) {
-                    glassRgb = mix(glassRgb, half3(1.0), topFactor * topFactor * 0.20);
-                    glassRgb = mix(glassRgb, half3(0.76, 0.91, 1.0), tabGlow * 0.45);
-                    half3 rimColor = mix(half3(1.0, 1.0, 1.0), half3(0.55, 0.66, 0.78), verticalNorm);
-                    float rimAlpha = mix(0.75, 0.42, verticalNorm) * rimBand;
+                    glassRgb = mix(glassRgb, half3(1.0), topFactor * topFactor * (0.12 + rimIntensity * 0.12));
+                    half3 rimColor = mix(half3(1.0, 1.0, 1.0), half3(0.58, 0.60, 0.64), verticalNorm);
+                    float rimAlpha = mix(0.76, 0.36, verticalNorm) * rimBand * (0.35 + rimIntensity * 0.55);
                     glassRgb = mix(glassRgb, rimColor, rimAlpha);
                 } else {
-                    glassRgb += half3(0.30) * (topFactor * topFactor * 0.62) + half3(0.22, 0.34, 0.44) * tabGlow;
-                    half3 rimColor = mix(half3(0.96, 0.99, 1.0), half3(0.22, 0.74, 0.97), verticalNorm);
-                    float rimAlpha = mix(0.72, 0.38, verticalNorm) * rimBand;
+                    glassRgb += half3(0.14) * (topFactor * topFactor * (0.28 + rimIntensity * 0.32));
+                    half3 rimColor = mix(half3(0.95, 0.96, 0.98), half3(0.36, 0.38, 0.44), verticalNorm);
+                    float rimAlpha = mix(0.58, 0.22, verticalNorm) * rimBand * (0.35 + rimIntensity * 0.55);
                     glassRgb = mix(glassRgb, rimColor, rimAlpha);
                 }
 

@@ -272,7 +272,20 @@ object M3u8Helper2 {
         }
     }
 
-        private fun parseHlsIv(ivString: String): ByteArray {
+    private fun extractHostLower(url: String): String? {
+        val afterScheme = url.substringAfter("://", "")
+        if (afterScheme.isEmpty()) return null
+        return afterScheme
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringAfterLast('@')
+            .substringBefore(':')
+            .lowercase()
+            .ifBlank { null }
+    }
+
+    private fun parseHlsIv(ivString: String): ByteArray {
         val clean = ivString.trim().removePrefix("0x").removePrefix("0X")
         return try {
             val padded = clean.padStart(32, '0')
@@ -390,12 +403,32 @@ object M3u8Helper2 {
             val rawIv = KEY_IV_REGEX.find(keyLine)?.groupValues?.getOrNull(1)
 
             if (!method.isNullOrBlank() && !uri.isNullOrBlank()) {
-                encryptionState = true
                 val encryptionUrl = resolveUrl(playlistStream.streamUrl, uri)
                 encryptionIv = if (!rawIv.isNullOrBlank()) parseHlsIv(rawIv) else byteArrayOf()
-                val encryptionKeyResponse =
-                    app.get(encryptionUrl, headers = playlistStream.headers)
-                encryptionData = encryptionKeyResponse.body.use { it.bytes() }
+                val streamHost = extractHostLower(playlistStream.streamUrl)
+                val keyHost = extractHostLower(encryptionUrl)
+                val keyHeaders = if (streamHost != null && keyHost != null && streamHost == keyHost) {
+                    playlistStream.headers
+                } else {
+                    playlistStream.headers.filterKeys { k ->
+                        !k.equals("authorization", ignoreCase = true) && !k.equals("cookie", ignoreCase = true)
+                    }
+                }
+                val encryptionKeyResponse = app.get(encryptionUrl, headers = keyHeaders)
+                val keyBytes = encryptionKeyResponse.body.use { body ->
+                    if (encryptionKeyResponse.code in 200..299) body.bytes() else byteArrayOf()
+                }
+                if (keyBytes.size == 16) {
+                    encryptionState = true
+                    encryptionData = keyBytes
+                } else {
+                    Log.w(
+                        TAG,
+                        "Invalid HLS key response (code=${encryptionKeyResponse.code}, bytes=${keyBytes.size}) for $encryptionUrl"
+                    )
+                    encryptionState = false
+                    encryptionData = byteArrayOf()
+                }
             } else {
                 encryptionState = false
             }

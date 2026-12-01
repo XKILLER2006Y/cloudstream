@@ -85,10 +85,15 @@ import com.lagradost.cloudstream3.utils.UIHelper.clipboardHelper
 import com.lagradost.cloudstream3.utils.UIHelper.navigate
 import com.lagradost.cloudstream3.utils.txt
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.sp
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.compose.Screen
 import com.lagradost.cloudstream4.compose.TV
@@ -253,7 +258,7 @@ object SettingsFragmentScreen : Screen {
 
                 Row(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
                         .focusOutline()
                         .clickable {
                             activity.navigate(
@@ -263,65 +268,51 @@ object SettingsFragmentScreen : Screen {
                         }
                         .padding(
                             vertical = MaterialTheme.padding.large,
-                            horizontal = MaterialTheme.padding.medium
-                        )
+                            horizontal = 20.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val image =
                         account.customImage ?: profileImages.getOrNull(account.defaultImageIndex)
                         ?: profileImages.first()
 
-                    val appSettings = rememberAppSettings()
-                    val isLiquidGlassUI = appSettings.ui.iosLiquidGlass.get()
-                    if (isLiquidGlassUI) {
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .background(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFFDC2626),
-                                            Color(0x99DC2626),
-                                            Color(0x33DC2626),
-                                            Color.Transparent
-                                        )
-                                    ),
-                                    shape = CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AsyncImage(
-                                contentScale = ContentScale.Crop,
-                                model = image,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .circleBorder(44.dp),
-                                contentDescription = null,
-                            )
-                        }
-                    } else {
-                        AsyncImage(
-                            contentScale = ContentScale.Crop,
-                            model = image,
-                            modifier = Modifier.circleBorder(50.dp),
-                            contentDescription = null,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(MaterialTheme.padding.medium))
-                    Column {
+                    AsyncImage(
+                        contentScale = ContentScale.Crop,
+                        model = image,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.16f),
+                                shape = CircleShape,
+                            ),
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = account.name,
                             style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             text = stringResource(R.string.title_settings),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_keyboard_arrow_right_24),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
                 SettingsSearch(textFieldState = textFieldState)
-                Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 SettingSearchResults(
                     nestedScrollConnection = parentFirstScrollConnection,
@@ -335,42 +326,94 @@ object SettingsFragmentScreen : Screen {
                             modifier = Modifier
                                 .nestedScroll(parentFirstScrollConnection)
                         ) {
-                            screens.forEach { settingsTab ->
-                                SettingsTab(settingsTab)
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusOutline()
-                                    .clickable {
-                                        (activity as? androidx.fragment.app.FragmentActivity)?.supportFragmentManager?.let { fm ->
-                                            com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.show(fm)
+                            if (glassOn) {
+                                val groupShape = RoundedCornerShape(20.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                        .frostedGlassSurface(
+                                            role = GlassSurfaceRole.FrostedCard,
+                                            shape = groupShape,
+                                        )
+                                ) {
+                                    CompositionLocalProvider(
+                                        LocalContentColor provides MaterialTheme.colorScheme.onSurface
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp)
+                                        ) {
+                                            screens.forEach { settingsTab ->
+                                                SettingsTabRow(
+                                                    iconRes = settingsTab.icon,
+                                                    title = stringResource(settingsTab.title),
+                                                    subtitle = settingsTab.subtitle.map { stringResource(it) }.joinToString(),
+                                                    onClick = {
+                                                        SearchableSettings.highlightKey = null
+                                                        activity?.navigate(settingsTab.navigation)
+                                                    },
+                                                )
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(start = 66.dp, end = 16.dp),
+                                                    thickness = 0.5.dp,
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+                                                )
+                                            }
+                                            SettingsTabRow(
+                                                iconRes = R.drawable.baseline_help_outline_24,
+                                                title = "App Tutorial & Guide",
+                                                subtitle = "Walkthrough of features, extensions, and controls",
+                                                onClick = {
+                                                    (activity as? androidx.fragment.app.FragmentActivity)?.supportFragmentManager?.let { fm ->
+                                                        com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.show(fm)
+                                                    }
+                                                },
+                                            )
                                         }
                                     }
-                                    .padding(horizontal = 24.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.baseline_help_outline_24),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "App Tutorial & Guide",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                }
+                            } else {
+                                screens.forEach { settingsTab ->
+                                    SettingsTab(settingsTab)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusOutline()
+                                        .clickable {
+                                            (activity as? androidx.fragment.app.FragmentActivity)?.supportFragmentManager?.let { fm ->
+                                                com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.show(fm)
+                                            }
+                                        }
+                                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.baseline_help_outline_24),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(24.dp)
                                     )
-                                    Text(
-                                        text = "Step-by-step walkthrough of features, extensions, and controls",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Spacer(modifier = Modifier.width(16.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "App Tutorial & Guide",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "Step-by-step walkthrough of features, extensions, and controls",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
+                            Spacer(modifier = Modifier.height(12.dp))
                             BuildStamp()
+                            Spacer(modifier = Modifier.height(104.dp))
                         }
                     })
 
@@ -412,6 +455,21 @@ object SettingsFragmentScreen : Screen {
             }
         }
 
+        val glassOn = LocalGlassEnabled.current
+        val searchBoxModifier = if (glassOn) {
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp - 4.dp * focusProgress)
+                .frostedGlassSurface(
+                    role = GlassSurfaceRole.FrostedPill,
+                    shape = CircleShape,
+                )
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp - 12.dp * focusProgress)
+        }
+
         TextField(
             state = textFieldState,
             interactionSource = interactionSource,
@@ -424,9 +482,7 @@ object SettingsFragmentScreen : Screen {
                 showKeyboardOnFocus = isWritable
             ),
             lineLimits = TextFieldLineLimits.SingleLine,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp - 12.dp * focusProgress)
+            modifier = searchBoxModifier
                 .focusOutline(enabled = isTv, CircleShape)
                 .onFocusChanged { newFocus ->
                     hasFocus = newFocus.hasFocus
@@ -458,8 +514,8 @@ object SettingsFragmentScreen : Screen {
             },
             shape = CircleShape,
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                focusedContainerColor = if (glassOn) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = if (glassOn) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant,
                 unfocusedLeadingIconColor = MaterialTheme.colorScheme.onBackground,
                 unfocusedTrailingIconColor = MaterialTheme.colorScheme.onBackground,
                 focusedTrailingIconColor = MaterialTheme.colorScheme.onBackground,
@@ -526,84 +582,75 @@ object SettingsFragmentScreen : Screen {
     }
 
     @Composable
-    fun SettingsTab(settingsTab: SettingsNavigation) {
-        val isLiquidGlass = LocalGlassEnabled.current
-        if (isLiquidGlass) {
-            val shape = RoundedCornerShape(22.dp)
+    fun SettingsTabRow(
+        iconRes: Int,
+        title: String,
+        subtitle: String,
+        onClick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusOutline()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 5.dp)
-                    .frostedGlassSurface(
-                        role = GlassSurfaceRole.FrostedCard,
-                        shape = shape,
-                    )
-                    .focusOutline(shape = shape)
-                    .clickable {
-                        SearchableSettings.highlightKey = null
-                        activity?.navigate(settingsTab.navigation)
-                    },
+                    .size(34.dp)
+                    .background(
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                        RoundedCornerShape(10.dp),
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .background(
-                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f),
-                                CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(settingsTab.icon),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(settingsTab.title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = settingsTab.subtitle.map { stringResource(it) }.joinToString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        painter = painterResource(R.drawable.ic_baseline_keyboard_arrow_right_24),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
             }
-        } else {
-            TextPreferenceWidget(
-                title = stringResource(settingsTab.title),
-                icon = painterResource(settingsTab.icon),
-                subtitle =
-                    @Suppress("SimplifiableCallChain")
-                    settingsTab.subtitle.map { stringResource(it) }.joinToString(),
-                onPreferenceClick = {
-                    SearchableSettings.highlightKey = null
-                    activity?.navigate(settingsTab.navigation)
-                }
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_baseline_keyboard_arrow_right_24),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(18.dp),
             )
         }
+    }
+
+    @Composable
+    fun SettingsTab(settingsTab: SettingsNavigation) {
+        TextPreferenceWidget(
+            title = stringResource(settingsTab.title),
+            icon = painterResource(settingsTab.icon),
+            subtitle =
+                @Suppress("SimplifiableCallChain")
+                settingsTab.subtitle.map { stringResource(it) }.joinToString(),
+            onPreferenceClick = {
+                SearchableSettings.highlightKey = null
+                activity?.navigate(settingsTab.navigation)
+            }
+        )
     }
 
     @Composable
@@ -620,11 +667,11 @@ object SettingsFragmentScreen : Screen {
         }
 
         Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(44.dp)
                 .focusOutline()
                 .clickable {
                     clipboardHelper(
@@ -633,7 +680,11 @@ object SettingsFragmentScreen : Screen {
                     )
                 },
         ) {
-            ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+            ProvideTextStyle(
+                MaterialTheme.typography.labelSmall.copy(
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                )
+            ) {
                 Text(text = BuildConfig.VERSION_NAME)
                 if (commitHash != "") {
                     Text("•")

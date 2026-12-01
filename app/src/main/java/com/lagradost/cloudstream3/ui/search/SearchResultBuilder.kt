@@ -180,6 +180,10 @@ object SearchResultBuilder {
                     it.background = getPill()
                     it.setTextColor(pillColor)
                 }
+                episodeText?.let {
+                    it.background = getPill()
+                    it.setTextColor(pillColor)
+                }
             } catch (_: Throwable) {}
         }
 
@@ -279,29 +283,33 @@ object SearchResultBuilder {
         /**/
 
         if (!isLayout(TV)) {
-            itemView.setOnTouchListener { v, event ->
-                try {
-                    when (event.actionMasked) {
-                        android.view.MotionEvent.ACTION_DOWN -> {
-                            v.animate()
-                                .scaleX(0.96f)
-                                .scaleY(0.96f)
-                                .setDuration(120)
-                                .setInterpolator(android.view.animation.DecelerateInterpolator())
-                                .start()
+            if (GlassHelper.isLiquidGlassEnabled(itemView.context)) {
+                GlassHelper.attachTactilePressPhysics(itemView)
+            } else {
+                itemView.setOnTouchListener { v, event ->
+                    try {
+                        when (event.actionMasked) {
+                            android.view.MotionEvent.ACTION_DOWN -> {
+                                v.animate()
+                                    .scaleX(0.96f)
+                                    .scaleY(0.96f)
+                                    .setDuration(120)
+                                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                                    .start()
+                            }
+                            android.view.MotionEvent.ACTION_UP,
+                            android.view.MotionEvent.ACTION_CANCEL -> {
+                                v.animate()
+                                    .scaleX(1.0f)
+                                    .scaleY(1.0f)
+                                    .setDuration(180)
+                                    .setInterpolator(android.view.animation.OvershootInterpolator(1.2f))
+                                    .start()
+                            }
                         }
-                        android.view.MotionEvent.ACTION_UP,
-                        android.view.MotionEvent.ACTION_CANCEL -> {
-                            v.animate()
-                                .scaleX(1.0f)
-                                .scaleY(1.0f)
-                                .setDuration(180)
-                                .setInterpolator(android.view.animation.OvershootInterpolator(1.2f))
-                                .start()
-                        }
-                    }
-                } catch (_: Throwable) {}
-                false
+                    } catch (_: Throwable) {}
+                    false
+                }
             }
         }
 

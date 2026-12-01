@@ -153,6 +153,7 @@ class UpdatedMatroskaExtractor private constructor(
     private var currentCueRelativePosition: Long = C.INDEX_UNSET.toLong()
     private var primarySeekTrackNumber: Int = C.INDEX_UNSET
     private var seekForCues = false
+    private var hasSoughtForCues = false
     private var seekForSeekContent = false
     private var visitedSeekHeads: HashSet<Long> = HashSet()
     private var pendingSeekHeads: ArrayList<Long> = ArrayList()
@@ -308,6 +309,7 @@ class UpdatedMatroskaExtractor private constructor(
             perTrackCues.clear()
             visitedSeekHeads.clear()
             cuesContentPosition = C.INDEX_UNSET.toLong()
+            hasSoughtForCues = false
         }
         seekForCues = false
         seekForSeekContent = false
@@ -424,7 +426,7 @@ class UpdatedMatroskaExtractor private constructor(
 
             ID_CLUSTER -> if (!sentSeekMap) {
                 // We need to build cues before parsing the cluster.
-                if (seekForCuesEnabled && cuesContentPosition != C.INDEX_UNSET.toLong()) {
+                if (seekForCuesEnabled && !hasSoughtForCues && cuesContentPosition != C.INDEX_UNSET.toLong()) {
                     // We know where the Cues element is located. Seek to request it.
                     seekForCues = true
                 } else if (seekForCuesEnabled && pendingSeekHeads.isNotEmpty()) {
@@ -1062,7 +1064,7 @@ class UpdatedMatroskaExtractor private constructor(
             ID_FILE_DATA -> {
                 val handler = assHandler
                 val attName = currentAttachmentName
-                val attMime = currentAttachmentMime
+                val attMime = currentAttachmentMime?.lowercase()
                 if (handler != null && contentSize > 0 && !attName.isNullOrBlank() && attMime in ASS_FONT_MIME_TYPES) {
                     val fontBytes = ByteArray(contentSize)
                     input.readFully(fontBytes, 0, contentSize)
@@ -1252,10 +1254,16 @@ class UpdatedMatroskaExtractor private constructor(
 
             ID_BLOCK_ADDITIONAL -> {
                 if (blockState != BLOCK_STATE_DATA) {
+                    input.skipFully(contentSize)
+                    return
+                }
+                val track = tracks[blockTrackNumber]
+                if (track == null) {
+                    input.skipFully(contentSize)
                     return
                 }
                 handleBlockAdditionalData(
-                    tracks[blockTrackNumber], blockAdditionalId, input, contentSize
+                    track, blockAdditionalId, input, contentSize
                 )
             }
 
@@ -1765,6 +1773,7 @@ class UpdatedMatroskaExtractor private constructor(
             seekPositionAfterBuildingCues = currentPosition
             seekPosition.position = cuesContentPosition
             seekForCues = false
+            hasSoughtForCues = true
             return true
         }
 

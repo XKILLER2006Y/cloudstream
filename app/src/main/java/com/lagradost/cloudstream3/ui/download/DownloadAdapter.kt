@@ -18,8 +18,11 @@ import com.lagradost.cloudstream3.ui.ViewHolderState
 import com.lagradost.cloudstream3.ui.download.button.DownloadStatusTell
 import com.lagradost.cloudstream3.utils.AppContextUtils.getNameFull
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getViewPos
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
 import com.lagradost.cloudstream3.utils.downloader.DownloadObjects
+import com.lagradost.cloudstream3.ui.settings.Globals.TV
+import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 
 const val DOWNLOAD_ACTION_PLAY_FILE = 0
 const val DOWNLOAD_ACTION_DELETE_FILE = 1
@@ -85,6 +88,16 @@ class DownloadAdapter(
 
         val data = card.data
         binding.apply {
+            val ctx = binding.root.context
+            if (GlassHelper.isLiquidGlassEnabled(ctx) && !isLayout(TV)) {
+                val isLight = GlassHelper.isLightTheme(ctx)
+                episodeHolder.setCardBackgroundColor(android.graphics.Color.TRANSPARENT)
+                episodeHolder.cardElevation = 0f
+                episodeHolder.getChildAt(0)?.setBackgroundResource(
+                    if (isLight) R.drawable.liquid_glass_card_bg_light else R.drawable.liquid_glass_card_bg
+                )
+                GlassHelper.attachTactilePressPhysics(episodeHolder)
+            }
             episodeHolder.apply {
                 if (isMultiDeleteState) {
                     setOnClickListener {

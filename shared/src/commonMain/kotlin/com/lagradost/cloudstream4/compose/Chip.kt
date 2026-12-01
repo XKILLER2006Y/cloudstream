@@ -42,7 +42,7 @@ fun WhiteFilterChip(
                 MaterialTheme.colorScheme.onBackground.copy(alpha = 0.22f)
             },
             disabledBorderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f),
-            selectedBorderColor = Color(0x9960A5FA),
+            selectedBorderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
             disabledSelectedBorderColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
         modifier = modifier.onFocusChanged { newFocus ->

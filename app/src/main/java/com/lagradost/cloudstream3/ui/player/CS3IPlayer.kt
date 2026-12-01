@@ -148,6 +148,7 @@ class CS3IPlayer : IPlayer {
     private var currentSubtitleDecoder: CustomSubtitleDecoderFactory? = null
     private var currentTextRenderer: TextRenderer? = null
     private var activeAssHandler: AssHandler? = null
+    private var torrentLoadJob: kotlinx.coroutines.Job? = null
     private val pendingSeekListeners = mutableListOf<Player.Listener>()
     private var errorRecoveryRetries = 0
     private var decoderFallbackState = SmartDecoderPolicy.FallbackState()
@@ -667,6 +668,8 @@ class CS3IPlayer : IPlayer {
         clearContext: Boolean = false
     ) {
         Log.i(TAG, "releasePlayer")
+        torrentLoadJob?.cancel()
+        torrentLoadJob = null
         eventLooperIndex.incrementAndGet()
         if (saveTime)
             updatedTime()
@@ -1178,9 +1181,9 @@ class CS3IPlayer : IPlayer {
                             }
                         }
 
-                    val style = CustomDecoder.style
                     // Custom TextOutput to apply cue styling and rules to all subtitles
                     val customTextOutput = TextOutput { cue ->
+                        val style = CustomDecoder.style
                         // Do not remove filterNotNull as Java typesystem is fucked
                         val (bitmapCues, textCues) = cue.cues.toList()
                             .partition { it.bitmap != null }
@@ -1508,6 +1511,9 @@ class CS3IPlayer : IPlayer {
             } ?: run {
                 defaultMediaSourceFactory.createMediaSource(item.mediaItem)
             }
+        } else if (mediaItemSlices.isEmpty()) {
+            @Suppress("DEPRECATION")
+            ConcatenatingMediaSource()
         } else {
             val createSliceSource: (MediaItemSlice) -> MediaSource = { item ->
                 val baseSource = defaultMediaSourceFactory.createMediaSource(item.mediaItem)
@@ -1543,7 +1549,8 @@ class CS3IPlayer : IPlayer {
                 source
             }
         }
-        return exoPlayerBuilder.build().apply {
+        var builtPlayer: ExoPlayer? = null
+        return exoPlayerBuilder.build().also { builtPlayer = it }.apply {
             if (assHandler != null) {
                 activeAssHandler = assHandler
                 LibAssHelper.attachAssOverlay(subtitleHelper.subtitleView, assHandler)
@@ -1577,9 +1584,11 @@ class CS3IPlayer : IPlayer {
             this.addAnalyticsListener(analyticsTracker)
         }
         } catch (t: Throwable) {
-            if (activeAssHandler !== assHandler) {
-                runCatching { assHandler?.release() }
+            runCatching { builtPlayer?.release() }
+            if (activeAssHandler === assHandler) {
+                activeAssHandler = null
             }
+            runCatching { assHandler?.release() }
             throw t
         }
     }
@@ -1864,9 +1873,14 @@ class CS3IPlayer : IPlayer {
                         }
 
                         error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
-                            // Re-initialize player at the current live window default position.
-                            exoPlayer?.seekToDefaultPosition()
-                            exoPlayer?.prepare()
+                            // Re-initialize player at the current live window default position (bounded retries).
+                            if (errorRecoveryRetries < 3) {
+                                errorRecoveryRetries++
+                                exoPlayer?.seekToDefaultPosition()
+                                exoPlayer?.prepare()
+                            } else {
+                                event(ErrorEvent(error))
+                            }
                         }
 
                         // PlaylistStuckException usually happens when the player position is ahead of the live window.
@@ -2050,23 +2064,26 @@ class CS3IPlayer : IPlayer {
 
     @MainThread
     private fun loadTorrent(context: Context, link: ExtractorLink) {
-        ioSafe {
+        torrentLoadJob?.cancel()
+        torrentLoadJob = ioSafe {
             // we check exoPlayer a lot here, and that is because we don't want to load exo after
             // the user has left the player, in the case that the user click back when this is
             // happening
             try {
-                if (exoPlayer == null) return@ioSafe
+                if (exoPlayer == null || currentLink !== link) return@ioSafe
                 val (newLink, status) = Torrent.transformLink(link)
                 val hash = status.hash
-                if (exoPlayer == null) return@ioSafe
+                if (exoPlayer == null || currentLink !== link) return@ioSafe
                 runOnMainThread {
-                    if (exoPlayer == null) return@runOnMainThread
+                    if (exoPlayer == null || currentLink !== link) return@runOnMainThread
                     releasePlayer()
                     if (hash != null) {
                         torrentEventLooper(hash)
                     }
                     loadOnlinePlayer(context, newLink)
                 }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 event(ErrorEvent(t))
             }

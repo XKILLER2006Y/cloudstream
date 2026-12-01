@@ -40,6 +40,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.check
 import com.lagradost.cloudstream4.theme.LocalGlassEnabled
+import com.lagradost.cloudstream4.theme.LocalLiquidGlassConfig
 import com.mihon.material.padding
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.graphics.Brush
@@ -47,24 +48,30 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
 
 val LiquidGlassDialogShape: Shape = RoundedCornerShape(26.dp)
-val LiquidGlassDialogBackground: Color = Color(0xFF101726)
+val LiquidGlassDialogBackground: Color = Color(0xFF111216)
 val LiquidGlassBorderBrush: Brush = Brush.verticalGradient(
     listOf(
-        Color(0x99FFFFFF), // Top specular reflection
         Color(0x38FFFFFF),
-        Color(0x18FFFFFF),
-        Color(0x4DFFFFFF)  // Bottom edge light catch
+        Color(0x14FFFFFF),
+        Color(0x0AFFFFFF),
+        Color(0x18FFFFFF)
     )
 )
-val LiquidGlassDialogBorder: BorderStroke = BorderStroke(1.5.dp, LiquidGlassBorderBrush)
+val LiquidGlassDialogBorder: BorderStroke = BorderStroke(0.85.dp, LiquidGlassBorderBrush)
 
 @Composable
 fun getLiquidGlassDialogBackground(): Color {
     if (!LocalGlassEnabled.current) {
         return MaterialTheme.colorScheme.surfaceContainer
     }
+    val config = LocalLiquidGlassConfig.current
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    return if (isLight) Color(0xFFF7F9FC) else LiquidGlassDialogBackground
+    val alpha = if (isLight) {
+        (0.94f + config.tintAlphaNormalized() * 0.05f).coerceIn(0.95f, 0.99f)
+    } else {
+        (0.93f + config.tintAlphaNormalized() * 0.06f).coerceIn(0.94f, 0.99f)
+    }
+    return if (isLight) Color(0xFFF7F9FC).copy(alpha = alpha) else LiquidGlassDialogBackground.copy(alpha = alpha)
 }
 
 @Composable
@@ -73,18 +80,26 @@ fun getLiquidGlassBorderBrush(): Brush {
         val subtle = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
         return Brush.verticalGradient(listOf(subtle, subtle))
     }
+    val rimScale = (LocalLiquidGlassConfig.current.rimNormalized() / 0.60f).coerceIn(0.5f, 1.4f)
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     return if (isLight) {
         Brush.verticalGradient(
             listOf(
-                Color(0x66000000),
-                Color(0x1F000000),
-                Color(0x0F000000),
-                Color(0x33000000)
+                Color.White.copy(alpha = (0.90f * rimScale).coerceAtMost(1f)),
+                Color(0x280F172A),
+                Color(0x140F172A),
+                Color(0x260F172A),
             )
         )
     } else {
-        LiquidGlassBorderBrush
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (0.62f * rimScale).coerceAtMost(0.92f)),
+                Color.White.copy(alpha = (0.22f * rimScale).coerceAtMost(0.45f)),
+                Color.White.copy(alpha = 0.10f),
+                Color.White.copy(alpha = (0.34f * rimScale).coerceAtMost(0.60f)),
+            )
+        )
     }
 }
 

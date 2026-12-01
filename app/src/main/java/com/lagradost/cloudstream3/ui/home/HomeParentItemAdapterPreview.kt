@@ -6,6 +6,7 @@ import android.os.Parcelable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SearchView
@@ -53,6 +54,7 @@ import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.utils.AppContextUtils.html
 import com.lagradost.cloudstream3.utils.AppContextUtils.setDefaultFocus
 import com.lagradost.cloudstream3.utils.DataStoreHelper
+import com.lagradost.cloudstream3.utils.GlassHelper
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialog
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showOptionSelectStringRes
@@ -438,6 +440,8 @@ class HomeParentItemAdapterPreview(
             }
         }
 
+        private var dotsView: HeroPaginationDotsView? = null
+
         private val previewCallback: ViewPager2.OnPageChangeCallback =
             object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
@@ -447,6 +451,7 @@ class HomeParentItemAdapterPreview(
                             viewModel.loadMoreHomeScrollResponses()
                         }
                     }
+                    dotsView?.update(position, previewAdapter.itemCount)
                     val item = previewAdapter.getItemOrNull(position) ?: return
                     onSelect(item, position)
                 }
@@ -492,6 +497,47 @@ class HomeParentItemAdapterPreview(
                 nextLeft = R.id.nav_rail_view,
                 nextRight = FOCUS_SELF
             )
+
+            (binding as? FragmentHomeHeadBinding)?.apply {
+                val dots = HeroPaginationDotsView(root.context)
+                dotsView = dots
+                (previewViewpagerText as? FrameLayout)?.addView(
+                    dots,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        12.toPx,
+                        android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL,
+                    ).apply {
+                        bottomMargin = 7.toPx
+                    },
+                )
+                if (GlassHelper.isLiquidGlassEnabled(root.context) && GlassHelper.isLightTheme(root.context)) {
+                    previewViewpagerText.apply {
+                        val r = 24.toPx
+                        outlineProvider = object : android.view.ViewOutlineProvider() {
+                            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                                outline.setRoundRect(0, -r, view.width, view.height, r.toFloat())
+                            }
+                        }
+                        clipToOutline = true
+                    }
+                }
+                homeSearch.findViewById<View>(androidx.appcompat.R.id.search_button)?.apply {
+                    val isLight = GlassHelper.isLightTheme(root.context)
+                    setBackgroundResource(
+                        if (isLight) R.drawable.search_mic_glass_bg_light else R.drawable.search_mic_glass_bg
+                    )
+                    layoutParams = layoutParams?.apply {
+                        width = 40.toPx
+                        height = 40.toPx
+                        if (this is android.widget.LinearLayout.LayoutParams) {
+                            gravity = android.view.Gravity.CENTER_VERTICAL
+                        }
+                    }
+                    val p = 9.toPx
+                    setPadding(p, p, p, p)
+                }
+            }
 
             fixPaddingStatusbarMargin(topPadding)
 
@@ -624,6 +670,7 @@ class HomeParentItemAdapterPreview(
         }
 
         private fun resetPreviewDetails() {
+            dotsView?.update(0, 0)
             (binding as? FragmentHomeHeadBinding)?.apply {
                 homePreviewTitleHolder.isVisible = false
                 homePreviewPlay.setOnClickListener(null)
@@ -709,6 +756,7 @@ class HomeParentItemAdapterPreview(
                         }
                         // Explicitly bind the current item to ensure instant loading
                         val currentPos = previewViewpager.currentItem
+                        dotsView?.update(currentPos, previewList.size)
                         val item = previewList.getOrNull(currentPos)
                         if (item != null) {
                             onSelect(item, currentPos)
@@ -718,6 +766,7 @@ class HomeParentItemAdapterPreview(
 
                 is Resource.Loading -> {
                     if (heroStyle == 2) {
+                        dotsView?.update(0, 0)
                         homePreviewShimmer?.stopShimmer()
                         homePreviewShimmer?.isGone = true
                         previewViewpager.isVisible = false
@@ -892,6 +941,70 @@ class HomeParentItemAdapterPreview(
                     previewViewpager.unregisterOnPageChangeCallback(previewCallback)
                 } catch (_: Throwable) {}
                 isRegistered = false
+            }
+        }
+    }
+
+    private class HeroPaginationDotsView(context: Context) : View(context) {
+        private var currentIndex: Int = 0
+        private var totalCount: Int = 0
+        private val density = context.resources.displayMetrics.density
+        private val activePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            style = android.graphics.Paint.Style.FILL
+        }
+        private val inactivePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x5CFFFFFF
+            style = android.graphics.Paint.Style.FILL
+        }
+
+        fun update(index: Int, total: Int) {
+            currentIndex = index
+            totalCount = total
+            visibility = if (total > 1) VISIBLE else GONE
+            requestLayout()
+            invalidate()
+        }
+
+        private fun visibleDots(): Int = totalCount.coerceIn(0, 7)
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val count = visibleDots()
+            if (count <= 1) {
+                setMeasuredDimension(0, 0)
+                return
+            }
+            val dotW = 5f * density
+            val pillW = 16f * density
+            val gap = 5f * density
+            val w = (pillW + (count - 1) * (dotW + gap)).toInt().coerceAtLeast(1)
+            val h = (10f * density).toInt().coerceAtLeast(1)
+            setMeasuredDimension(w, h)
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val count = visibleDots()
+            if (count <= 1) return
+            val dotW = 5f * density
+            val pillW = 16f * density
+            val dotH = 4f * density
+            val gap = 5f * density
+            val activeIdx = currentIndex.coerceAtLeast(0) % count
+            var x = 0f
+            val top = (height - dotH) * 0.5f
+            val r = dotH * 0.5f
+            for (i in 0 until count) {
+                val w = if (i == activeIdx) pillW else dotW
+                canvas.drawRoundRect(
+                    x,
+                    top,
+                    x + w,
+                    top + dotH,
+                    r,
+                    r,
+                    if (i == activeIdx) activePaint else inactivePaint,
+                )
+                x += w + gap
             }
         }
     }

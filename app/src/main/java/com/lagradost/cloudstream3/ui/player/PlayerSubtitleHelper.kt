@@ -73,8 +73,8 @@ data class SubtitleData(
         val trimmed = this.url.trim()
         return when {
             trimmed.startsWith("//") -> "https:$trimmed"
-            trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
-            trimmed.startsWith("/") || trimmed.startsWith("content://") || trimmed.startsWith("file://") -> trimmed
+            trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+            trimmed.startsWith("/") || trimmed.startsWith("content://", ignoreCase = true) || trimmed.startsWith("file://", ignoreCase = true) -> trimmed
             else -> "https://$trimmed"
         }
     }

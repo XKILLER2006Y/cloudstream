@@ -59,10 +59,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
-                android:background="?attr/primaryBlackBackground"
+                android:background="@android:color/transparent"
+                android:clipToPadding="false"
+                android:divider="@android:color/transparent"
+                android:dividerHeight="4dp"
                 android:listSelector="@drawable/outline_drawable_forced"
+                android:paddingHorizontal="8dp"
                 android:requiresFadingEdge="vertical"
-                tools:listitem="@layout/sort_bottom_single_choice" />
+                tools:listitem="@layout/player_source_choice_item" />
         </LinearLayout>
 
         <LinearLayout
@@ -132,7 +136,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:background="?attr/primaryBlackBackground"
+                    android:background="@android:color/transparent"
                     android:listSelector="@drawable/outline_drawable_forced"
                     android:requiresFadingEdge="vertical"
                     tools:listitem="@layout/sort_bottom_single_choice" />
@@ -142,7 +146,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:background="?attr/primaryBlackBackground"
+                    android:background="@android:color/transparent"
                     android:listSelector="@drawable/outline_drawable_forced"
                     android:requiresFadingEdge="vertical"
                     tools:listitem="@layout/sort_bottom_single_choice" />
@@ -163,6 +167,7 @@
             android:layout_width="0dp"
             android:layout_weight="1"
             android:text="@string/sort_cancel"
+            app:cornerRadius="999dp"
             style="@style/BlackButton" />
 
         <com.google.android.material.button.MaterialButton
@@ -170,6 +175,7 @@
             android:layout_width="0dp"
             android:layout_weight="1"
             android:text="@string/sort_apply"
+            app:cornerRadius="999dp"
             style="@style/WhiteButton" />
     </LinearLayout>
 </LinearLayout>

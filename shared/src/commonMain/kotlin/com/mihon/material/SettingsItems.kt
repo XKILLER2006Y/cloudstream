@@ -45,12 +45,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream4.compose.LiquidGlassSlider
 import com.lagradost.cloudstream4.compose.whiteOutline
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.arrow_downward
 import com.lagradost.cloudstream4.generated.resources.arrow_upward
 import com.lagradost.cloudstream4.generated.resources.preview
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
+import com.lagradost.cloudstream4.theme.LocalGlassEnabled
 import com.mihon.common.preference.PreferenceData
 import com.mihon.common.preference.toggle
 import com.mihon.presentation.secondaryItemAlpha
@@ -255,19 +257,32 @@ fun BaseSliderItem(
                 color = pillColor,
             )
         }
-        Slider(
-            modifier = Modifier.onFocusChanged { newFocus ->
-                hasFocus = newFocus.hasFocus
-            },
-            value = value,
-            onValueChange = f@{
-                if (it == value) return@f
-                onChange(it)
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            },
-            valueRange = valueRange,
-            steps = steps,
-        )
+        if (LocalGlassEnabled.current) {
+            LiquidGlassSlider(
+                modifier = Modifier.onFocusChanged { newFocus ->
+                    hasFocus = newFocus.hasFocus
+                },
+                value = value,
+                valueRange = valueRange,
+                onValueChange = {
+                    if (it != value) onChange(it)
+                },
+            )
+        } else {
+            Slider(
+                modifier = Modifier.onFocusChanged { newFocus ->
+                    hasFocus = newFocus.hasFocus
+                },
+                value = value,
+                onValueChange = f@{
+                    if (it == value) return@f
+                    onChange(it)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                },
+                valueRange = valueRange,
+                steps = steps,
+            )
+        }
     }
 }
 
