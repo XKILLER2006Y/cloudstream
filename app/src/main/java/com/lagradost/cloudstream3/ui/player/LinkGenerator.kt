@@ -40,7 +40,8 @@ class LinkGenerator(
     private val links: List<BasicLink>,
     private val extract: Boolean = true,
     private val refererUrl: String? = null,
-    id: Int?
+    id: Int? = null,
+    private val forceType: ExtractorLinkType? = null
 ) : NoVideoGenerator(id) {
     override suspend fun generateLinks(
         clearCache: Boolean,
@@ -51,24 +52,33 @@ class LinkGenerator(
         isCasting: Boolean
     ): Boolean {
         links.amap { link ->
-            if (!extract || !loadExtractor(link.url, refererUrl, {
-                    subtitleCallback(PlayerSubtitleHelper.getSubtitleData(it))
-                }) {
-                    callback(it to null)
-                }) {
+            try {
+                if (!extract || !loadExtractor(link.url, refererUrl, {
+                        subtitleCallback(PlayerSubtitleHelper.getSubtitleData(it))
+                    }) {
+                        if (sourceTypes.isEmpty() || sourceTypes.contains(it.type)) {
+                            callback(it to null)
+                        }
+                    }) {
 
-                // if don't extract or if no extractor found simply return the link
-                callback(
-                    newExtractorLink(
+                    // if don't extract or if no extractor found simply return the link
+                    val rawLink = newExtractorLink(
                         "",
                         link.name ?: link.url,
                         unshortenLinkSafe(link.url), // unshorten because it might be a raw link
-                        type = INFER_TYPE,
+                        type = forceType ?: INFER_TYPE,
                     ) {
                         this.referer = refererUrl ?: ""
                         this.quality = Qualities.Unknown.value
-                    } to null
-                )
+                    }
+                    if (sourceTypes.isEmpty() || sourceTypes.contains(rawLink.type)) {
+                        callback(rawLink to null)
+                    }
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                com.lagradost.cloudstream3.mvvm.logError(t)
             }
         }
 
@@ -90,7 +100,11 @@ class MinimalLinkGenerator(
         isCasting: Boolean
     ): Boolean {
         for (link in links) {
-            callback(link.toExtractorLink())
+            val pair = link.toExtractorLink()
+            val ext = pair.first
+            if (ext == null || sourceTypes.isEmpty() || sourceTypes.contains(ext.type)) {
+                callback(pair)
+            }
         }
         for (link in subs) {
             subtitleCallback(link.toSubtitleData())

@@ -1158,7 +1158,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
         if (getKey<Boolean>(com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.HAS_SEEN_APP_TUTORIAL_KEY, false) != true) {
             binding.root.post {
-                if (isAdded && view != null) {
+                if (isAdded && view != null && !parentFragmentManager.isStateSaved) {
                     com.lagradost.cloudstream3.ui.tutorial.AppTutorialDialogFragment.show(parentFragmentManager)
                 }
             }

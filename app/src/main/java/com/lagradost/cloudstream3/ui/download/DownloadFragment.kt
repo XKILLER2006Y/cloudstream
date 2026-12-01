@@ -34,6 +34,7 @@ import com.lagradost.cloudstream3.ui.download.queue.DownloadQueueViewModel
 import com.lagradost.cloudstream3.ui.player.BasicLink
 import com.lagradost.cloudstream3.ui.player.GeneratorPlayer
 import com.lagradost.cloudstream3.ui.player.LinkGenerator
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.ui.player.OfflinePlaybackHelper.playUri
 import com.lagradost.cloudstream3.ui.result.FOCUS_SELF
 import com.lagradost.cloudstream3.ui.result.setLinearListLayout
@@ -449,14 +450,16 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
                 showToast(R.string.error_invalid_url, Toast.LENGTH_SHORT)
             } else {
                 val referer = binding.streamReferer.text?.toString()
+                val forceHls = binding.hlsSwitch.isChecked
                 activity?.navigate(
                     R.id.global_to_navigation_player,
                     GeneratorPlayer.newInstance(
                         LinkGenerator(
                             listOf(BasicLink(url)),
-                            extract = true,
+                            extract = !forceHls,
                             refererUrl = referer,
-                            id = url.hashCode()
+                            id = url.hashCode(),
+                            forceType = if (forceHls) ExtractorLinkType.M3U8 else null
                         ), 0
                     )
                 )

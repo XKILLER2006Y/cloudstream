@@ -25,6 +25,11 @@ class WebviewFragment : BaseFragment<FragmentWebviewBinding>(
             findNavController().popBackStack()
             return
         }
+        val scheme = android.net.Uri.parse(url).scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") {
+            findNavController().popBackStack()
+            return
+        }
 
         binding.webView.webViewClient = object : WebViewClient() {
             override fun onRenderProcessGone(
@@ -55,6 +60,8 @@ class WebviewFragment : BaseFragment<FragmentWebviewBinding>(
             WebViewResolver.webViewUserAgent = settings.userAgentString
 
             settings.javaScriptEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
             settings.userAgentString = USER_AGENT
             settings.domStorageEnabled = true
 

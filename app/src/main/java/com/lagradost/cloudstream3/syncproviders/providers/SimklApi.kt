@@ -186,7 +186,7 @@ class SimklApi : SyncAPI() {
         private const val SIMKL_DATE_FORMAT = "yyyy-MM-dd'T'HH:mm:ss'Z'"
         fun getUnixTime(string: String?): Long? {
             return try {
-                SimpleDateFormat(SIMKL_DATE_FORMAT, Locale.getDefault()).apply {
+                SimpleDateFormat(SIMKL_DATE_FORMAT, Locale.ROOT).apply {
                     this.timeZone = TimeZone.getTimeZone("UTC")
                 }.parse(
                     string ?: return null
@@ -200,7 +200,7 @@ class SimklApi : SyncAPI() {
         /** 1409562611 -> 2014-09-01T09:10:11Z */
         fun getDateTime(unixTime: Long?): String? {
             return try {
-                SimpleDateFormat(SIMKL_DATE_FORMAT, Locale.getDefault()).apply {
+                SimpleDateFormat(SIMKL_DATE_FORMAT, Locale.ROOT).apply {
                     this.timeZone = TimeZone.getTimeZone("UTC")
                 }.format(
                     Date.from(

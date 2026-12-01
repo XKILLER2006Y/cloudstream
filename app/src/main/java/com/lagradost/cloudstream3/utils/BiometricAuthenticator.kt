@@ -27,7 +27,12 @@ object BiometricAuthenticator {
     private var biometricManager: BiometricManager? = null
     var biometricPrompt: BiometricPrompt? = null
     var promptInfo: BiometricPrompt.PromptInfo? = null
-    var authCallback: BiometricCallback? = null // listen to authentication success
+    private var authCallbackRef: java.lang.ref.WeakReference<BiometricCallback>? = null
+    var authCallback: BiometricCallback? // listen to authentication success
+        get() = authCallbackRef?.get()
+        set(value) {
+            authCallbackRef = value?.let { java.lang.ref.WeakReference(it) }
+        }
 
     private fun initializeBiometrics(activity: FragmentActivity) {
         val executor = ContextCompat.getMainExecutor(activity)
@@ -61,7 +66,9 @@ object BiometricAuthenticator {
                     failedAttempts++
                     if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
                         failedAttempts = 0
+                        val cb = authCallback
                         clear()
+                        cb?.onAuthenticationError()
                         actRef.get()?.finish()
                     }
                 }

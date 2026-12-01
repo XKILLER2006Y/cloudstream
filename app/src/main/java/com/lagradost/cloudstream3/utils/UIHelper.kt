@@ -271,6 +271,9 @@ object UIHelper {
         try {
             val intent = baseIntent ?: Intent()
             intent.setClass(this, activity)
+            if (this !is Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
 
             if (args != null) {
                 intent.putExtras(args)

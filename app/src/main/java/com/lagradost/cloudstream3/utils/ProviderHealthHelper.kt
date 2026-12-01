@@ -380,7 +380,7 @@ object ProviderHealthHelper {
                 }.awaitAll()
             } finally {
                 if (onUpdate != null || onComplete != null) {
-                    withContext(Dispatchers.Main) {
+                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
                         onUpdate?.invoke()
                         onComplete?.invoke()
                     }

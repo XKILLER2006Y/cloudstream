@@ -80,7 +80,7 @@ class Addic7ed : SubtitleAPI() {
 
         // 2nd case: found tv series ep list. Redirected to $HOST/show/1234
         else if (response.url.contains("/show/")) {
-            val showId = response.url.substringAfterLast("/")
+            val showId = response.url.trimEnd('/').substringAfterLast("/")
             val doc = app.get(
                 "$HOST/ajax_loadShow.php?show=$showId&season=$seasonNum&langs=|$langNumAddic7ed|&hd=0&hi=0",
                 referer = "$HOST/"

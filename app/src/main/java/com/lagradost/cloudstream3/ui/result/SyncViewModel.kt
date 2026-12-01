@@ -208,11 +208,17 @@ class SyncViewModel : ViewModel() {
     private fun modifyData(update: ((SyncAPI.AbstractSyncStatus) -> (SyncAPI.AbstractSyncStatus?))) =
         ioSafe {
             syncs.toMap().amap { (prefix, id) ->
-                repos.firstOrNull { it.idPrefix == prefix }?.let { repo ->
-                    val result =
-                        update(repo.status(id).getOrNull() ?: return@let null) ?: return@let null
-                    Log.i(TAG, "modifyData ${repo.name} => $result")
-                    repo.updateStatus(id, result)
+                try {
+                    repos.firstOrNull { it.idPrefix == prefix }?.let { repo ->
+                        val result =
+                            update(repo.status(id).getOrNull() ?: return@let null) ?: return@let null
+                        Log.i(TAG, "modifyData ${repo.name} => $result")
+                        repo.updateStatus(id, result)
+                    }
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    logError(t)
                 }
             }
         }

@@ -147,6 +147,7 @@ internal object PlayerNotificationFactory {
                     player: Player,
                     callback: PlayerNotificationManager.BitmapCallback
                 ): Bitmap? {
+                    val appCtx = context.applicationContext
                     ioSafe {
                         val url = when (val meta = currentMetaProvider()) {
                             is ResultEpisode -> meta.poster
@@ -154,7 +155,7 @@ internal object PlayerNotificationFactory {
                         }
                         // if we have a poster url try with it first
                         if (url != null) {
-                            val urlBitmap = context.getImageBitmapFromUrl(url)
+                            val urlBitmap = appCtx.getImageBitmapFromUrl(url)
                             if (urlBitmap != null) {
                                 callback.onBitmap(urlBitmap)
                                 return@ioSafe
@@ -163,6 +164,7 @@ internal object PlayerNotificationFactory {
 
                         // retry several times with a preview in case the preview generator is slow
                         repeat(10) {
+                            if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@ioSafe
                             val preview = previewProvider(0.5f)
                             if (preview != null) {
                                 callback.onBitmap(preview)

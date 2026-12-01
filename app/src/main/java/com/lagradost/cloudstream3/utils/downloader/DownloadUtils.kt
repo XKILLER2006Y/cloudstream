@@ -23,12 +23,16 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Separate object with helper functions for the downloader */
 object DownloadUtils {
-    private val cachedBitmaps = ConcurrentHashMap<String, Bitmap>()
+    private val cachedBitmaps = object : android.util.LruCache<String, Bitmap>(8 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int {
+            return (value.allocationByteCount / 1024).coerceAtLeast(1)
+        }
+    }
     internal suspend fun Context.getImageBitmapFromUrl(
         url: String,
         headers: Map<String, String>? = null
     ): Bitmap? = try {
-        cachedBitmaps[url]?.let {
+        cachedBitmaps.get(url)?.let {
             return it
         }
 
@@ -48,10 +52,12 @@ object DownloadUtils {
             ?.toBitmap()
 
         bitmap?.let {
-            cachedBitmaps.putIfAbsent(url, it)
+            cachedBitmaps.put(url, it)
         }
 
         bitmap
+    } catch (ce: kotlinx.coroutines.CancellationException) {
+        throw ce
     } catch (e: Exception) {
         logError(e)
         null

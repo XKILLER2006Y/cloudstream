@@ -607,8 +607,7 @@ object CommonActivity {
             if ((currentFocus == null || !currentFocus.isShown) && isLayout(TV or EMULATOR) && isDpad) {
                 val decor = act.window?.decorView
                 val recovered = findFocusRecoveryTarget(decor)
-                if (recovered != null) {
-                    recovered.requestFocus()
+                if (recovered != null && recovered.requestFocus()) {
                     keyEventListener?.invoke(Pair(event, true))
                     return true
                 }

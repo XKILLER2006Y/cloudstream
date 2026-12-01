@@ -132,9 +132,13 @@ class DynamicRangeCompressor : AudioProcessor {
     // ── AudioProcessor ────────────────────────────────────────────────────────
 
     override fun configure(inputAudioFormat: AudioFormat): AudioFormat {
-        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
-            inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
+        if ((inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
+            inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) ||
+            inputAudioFormat.sampleRate <= 0 ||
+            inputAudioFormat.channelCount <= 0
+        ) {
             format = AudioFormat.NOT_SET
+            isFloat = false
             return AudioFormat.NOT_SET
         }
         format       = inputAudioFormat
@@ -160,9 +164,14 @@ class DynamicRangeCompressor : AudioProcessor {
         val remaining = inputBuffer.remaining()
         val out = replaceOutputBuffer(remaining)
         if (!enabled) { out.put(inputBuffer); out.flip(); return }
-        updateCoefficients()
-        val makeupLinear = dbToLinear(makeupGain)
-        val threshLinear = dbToLinear(threshold)
+        val curRatio = ratio
+        val curAttackMs = attackMs
+        val curReleaseMs = releaseMs
+        val curThreshold = threshold
+        val curMakeupGain = makeupGain
+        updateCoefficients(curRatio, curAttackMs, curReleaseMs)
+        val makeupLinear = dbToLinear(curMakeupGain)
+        val threshLinear = dbToLinear(curThreshold)
         val bytesPerSample = if (isFloat) 4 else 2
         val frameCount = remaining / (channelCount * bytesPerSample)
         if (isFloat) processFloat(inputBuffer, out, frameCount, threshLinear, makeupLinear)
@@ -178,11 +187,20 @@ class DynamicRangeCompressor : AudioProcessor {
         repeat(frameCount) {
             val frameStart = input.position()
             var peak = 0f
-            repeat(channelCount) { val s = input.getFloat(); val a = if (s < 0f) -s else s; if (a > peak) peak = a }
+            repeat(channelCount) {
+                val raw = input.getFloat()
+                val s = if (raw.isFinite()) raw else 0f
+                val a = if (s < 0f) -s else s
+                if (a > peak) peak = a
+            }
             advanceEnvelope(peak)
             val gain = nextSmoothedGain(computeGain(threshLinear) * makeupLinear)
             input.position(frameStart)
-            repeat(channelCount) { out.putFloat(softLimit(input.getFloat() * gain)) }
+            repeat(channelCount) {
+                val raw = input.getFloat()
+                val s = if (raw.isFinite()) raw else 0f
+                out.putFloat(softLimit(s * gain))
+            }
         }
     }
 
@@ -291,20 +309,20 @@ class DynamicRangeCompressor : AudioProcessor {
         return reusableOutputBuffer
     }
 
-    private fun updateCoefficients() {
-        if (ratio != lastRatio) {
-            lastRatio = ratio
-            compressionSlope = (1f - 1f / ratio.coerceAtLeast(1f))
+    private fun updateCoefficients(curRatio: Float, curAttackMs: Float, curReleaseMs: Float) {
+        if (curRatio != lastRatio) {
+            lastRatio = curRatio
+            compressionSlope = (1f - 1f / curRatio.coerceAtLeast(1f))
         }
 
-        if (attackMs  == lastAttackMs  &&
-            releaseMs == lastReleaseMs &&
+        if (curAttackMs  == lastAttackMs  &&
+            curReleaseMs == lastReleaseMs &&
             sampleRate == lastSampleRate) return
-        lastAttackMs   = attackMs
-        lastReleaseMs  = releaseMs
+        lastAttackMs   = curAttackMs
+        lastReleaseMs  = curReleaseMs
         lastSampleRate = sampleRate
-        attackCoeff  = exp(-1.0 / (sampleRate * attackMs  / 1000.0)).toFloat()
-        releaseCoeff = exp(-1.0 / (sampleRate * releaseMs / 1000.0)).toFloat()
+        attackCoeff  = exp(-1.0 / (sampleRate * curAttackMs  / 1000.0)).toFloat()
+        releaseCoeff = exp(-1.0 / (sampleRate * curReleaseMs / 1000.0)).toFloat()
         gainSmoothCoeff = exp(-1.0 / (sampleRate * 0.002)).toFloat()
         flushRampTotalSamples = (sampleRate * 0.005).toInt().coerceAtLeast(1)
     }

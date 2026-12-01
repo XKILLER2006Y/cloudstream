@@ -152,8 +152,9 @@ object SubtitlesScreen : SearchableSettings {
 
         DisposableEffect(Unit) {
             onDispose {
-                if (initialState != state) {
-                    applyStyleEvent.invoke(state)
+                val latestState = subtitleStyleState.value
+                if (initialState != latestState) {
+                    applyStyleEvent.invoke(latestState)
                 }
             }
         }

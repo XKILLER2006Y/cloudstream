@@ -243,6 +243,7 @@ class CustomDecoder(private val fallbackFormat: Format?) : SubtitleParser {
 
         //https://github.com/LagradOst/CloudStream-2/blob/ddd774ee66810137ff7bd65dae70bcf3ba2d2489/CloudStreamForms/CloudStreamForms/Script/MainChrome.cs#L388
         val subtitleParser = when {
+            fallbackFormat?.sampleMimeType == MimeTypes.TEXT_SSA -> SsaParser(fallbackFormat.initializationData)
             // "WEBVTT" can be hidden behind invisible characters not filtered by trim
             trimmedText.take(10).contains("WEBVTT", ignoreCase = true) -> WebvttParser()
             trimmedText.startsWith("<?xml version=\"", ignoreCase = true) -> TtmlParser()

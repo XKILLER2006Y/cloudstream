@@ -748,22 +748,22 @@ object Kitsu {
 
     @Throws
     suspend fun getKitsuEpisodesDetails(id: String, site: String): Map<Int, KitsuResponse.Node>? {
-        require(id.isNotBlank()) {
-            "Black id"
+        val cleanId = id.trim()
+        if (cleanId.isEmpty() || !cleanId.all { it.isDigit() }) {
+            return null
+        }
+        if (!site.matches(Regex("^[A-Za-z_][A-Za-z0-9_]*$"))) {
+            return null
         }
 
-        require(site.isNotBlank()) {
-            "invalid site"
-        }
-
-        if (cache.containsKey(id to site)) {
-            return cache[id to site]
+        if (cache.containsKey(cleanId to site)) {
+            return cache[cleanId to site]
         }
 
         val query =
             """
 query {
-  lookupMapping(externalId: $id, externalSite: $site) {
+  lookupMapping(externalId: $cleanId, externalSite: $site) {
     __typename
     ... on Anime {
       id

@@ -34,6 +34,7 @@ class ResultTrailerPlayer : ResultFragmentPhone() {
 
     private var playerWidthHeight: Pair<Int, Int>? = null
     private var introVisible = true
+    private var heightAnimator: ValueAnimator? = null
 
     // Single-tap on empty player area: toggle controls.
     override fun onSingleTap() {
@@ -136,7 +137,9 @@ class ResultTrailerPlayer : ResultFragmentPhone() {
                         lp.height = ViewGroup.LayoutParams.MATCH_PARENT
                         layoutParams = lp
                     } else {
+                        heightAnimator?.cancel()
                         val anim = ValueAnimator.ofInt(measuredHeight, to)
+                        heightAnimator = anim
                         anim.addUpdateListener { va ->
                             val v = va.animatedValue as Int
                             val lp: ViewGroup.LayoutParams = layoutParams
@@ -261,5 +264,11 @@ class ResultTrailerPlayer : ResultFragmentPhone() {
             fixPlayerSize()
             showControls()
         }
+    }
+
+    override fun onDestroyView() {
+        heightAnimator?.cancel()
+        heightAnimator = null
+        super.onDestroyView()
     }
 }

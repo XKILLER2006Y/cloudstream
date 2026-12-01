@@ -6,12 +6,17 @@ import android.util.Log
 import android.view.KeyEvent
 import androidx.appcompat.app.AppCompatActivity
 import com.lagradost.cloudstream3.CommonActivity
+import com.lagradost.cloudstream3.CommonActivity.updateLocale
+import com.lagradost.cloudstream3.DownloaderTestImpl
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.mvvm.safe
+import com.lagradost.cloudstream3.syncproviders.AccountManager
 import com.lagradost.cloudstream3.ui.player.OfflinePlaybackHelper.playLink
 import com.lagradost.cloudstream3.ui.player.OfflinePlaybackHelper.playUri
+import com.lagradost.cloudstream3.ui.settings.Globals.updateTv
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.attachBackPressedCallback
 import com.lagradost.cloudstream3.utils.UIHelper.enableEdgeToEdgeCompat
+import org.schabi.newpipe.extractor.NewPipe
 
 class DownloadedPlayerActivity : AppCompatActivity() {
     companion object {
@@ -36,7 +41,19 @@ class DownloadedPlayerActivity : AppCompatActivity() {
         if (isSameIntent(intent)) return
         setIntent(intent)
         Log.i(TAG, "onNewIntent")
-        handleIntent(intent)
+        handleIntent(intent, finishOnInvalid = false)
+    }
+
+    private fun isPlayableUrl(raw: String): Boolean {
+        val lower = raw.trim().lowercase()
+        return lower.startsWith("http://") ||
+            lower.startsWith("https://") ||
+            lower.startsWith("magnet:") ||
+            lower.startsWith("content://") ||
+            lower.startsWith("file://") ||
+            lower.startsWith("rtsp://") ||
+            lower.startsWith("rtmp://") ||
+            lower.startsWith("udp://")
     }
 
     private fun isSameIntent(newIntent: Intent): Boolean {
@@ -54,22 +71,31 @@ class DownloadedPlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CommonActivity.loadThemes(this)
-        CommonActivity.init(this)
+        CommonActivity.setActivityInstance(this)
+        updateLocale()
+        updateTv()
+        AccountManager.initMainAPI()
+        NewPipe.init(DownloaderTestImpl.getInstance())
         enableEdgeToEdgeCompat()
         setContentView(R.layout.empty_layout)
         Log.i(TAG, "onCreate")
-        handleIntent(intent)
+        handleIntent(intent, finishOnInvalid = true)
 
         // Finish and remove this single-task activity on back press.
         attachBackPressedCallback("DownloadedPlayerActivity") { finishAndRemoveTask() }
     }
 
-    private fun handleIntent(intent: Intent) {
+    private fun handleIntent(intent: Intent, finishOnInvalid: Boolean = true) {
         val data = intent.data
         if (OfflinePlaybackHelper.playIntent(activity = this, intent = intent)) {
             return
         }
 
+        val extraStream = androidx.core.content.IntentCompat.getParcelableExtra(
+            intent,
+            Intent.EXTRA_STREAM,
+            android.net.Uri::class.java
+        )
         if (
             intent.action == Intent.ACTION_SEND ||
             intent.action == Intent.ACTION_OPEN_DOCUMENT ||
@@ -81,14 +107,17 @@ class DownloadedPlayerActivity : AppCompatActivity() {
             val url = item?.text?.toString()
             when {
                 item?.uri != null -> playUri(this, item.uri)
+                extraStream != null -> playUri(this, extraStream)
                 data != null -> playUri(this, data)
-                url != null -> playLink(this, url)
-                extraText != null -> playLink(this, extraText)
-                else -> finishAndRemoveTask()
+                url != null && isPlayableUrl(url) -> playLink(this, url)
+                extraText != null && isPlayableUrl(extraText) -> playLink(this, extraText)
+                else -> if (finishOnInvalid) finishAndRemoveTask()
             }
-        } else if (data?.scheme == "content") {
-            playUri(this, data)
-        } else finishAndRemoveTask()
+        } else if (data?.scheme == "content" || extraStream?.scheme == "content") {
+            playUri(this, data ?: extraStream!!)
+        } else if (finishOnInvalid) {
+            finishAndRemoveTask()
+        }
     }
 
     override fun onResume() {

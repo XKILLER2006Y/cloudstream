@@ -43,7 +43,7 @@ class DownloadFileGenerator(
             if (info != null) {
                 val newMeta = meta.copy(uri = info.path)
                 callback(null to newMeta)
-            } else callback(null to meta)
+            }
         } else callback(null to meta)
 
         val ctx = context ?: return true
@@ -57,7 +57,12 @@ class DownloadFileGenerator(
                 val cleanName = cleanDisplayName(name)
                 val lastNum = Regex(" ([0-9]+)$")
                 val nameSuffix = lastNum.find(cleanName)?.groupValues?.get(1) ?: ""
-                val originalName = cleanName.removePrefix(cleanDisplay).replace(lastNum, "").trim()
+                val stripped = if (cleanName.startsWith(cleanDisplay, ignoreCase = true)) {
+                    cleanName.substring(cleanDisplay.length)
+                } else {
+                    cleanName
+                }
+                val originalName = stripped.replace(lastNum, "").trim()
 
                 subtitleCallback(
                     SubtitleData(

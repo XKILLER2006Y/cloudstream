@@ -563,17 +563,17 @@ object AppContextUtils {
                     setPositiveButton(R.string.add_repository) { _, _ ->
                         ioSafe {
                             RepositoryManager.addRepository(data)
+                            afterRepositoryLoadedEvent.invoke(true)
                             main {
                                 showToast(
-                                    getString(R.string.player_loaded_subtitles, repo.name),
+                                    "${getString(R.string.add_repository)}: ${repo.name}",
                                     Toast.LENGTH_LONG
                                 )
+                                navigate(
+                                    R.id.global_to_navigation_settings_plugins,
+                                    PluginsFragment.newInstance(data)
+                                )
                             }
-                            afterRepositoryLoadedEvent.invoke(true)
-                            navigate(
-                                R.id.global_to_navigation_settings_plugins,
-                                PluginsFragment.newInstance(data)
-                            )
                         }
                     }
                     setNegativeButton(R.string.dismiss, null)

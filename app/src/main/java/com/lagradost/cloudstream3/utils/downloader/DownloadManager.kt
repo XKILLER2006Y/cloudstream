@@ -1874,8 +1874,10 @@ object VideoDownloadManager {
             }
 
             val generator = RepoLinkGenerator(listOf(downloadItem.episode))
-            val currentLinks = mutableSetOf<ExtractorLink>()
-            val currentSubs = mutableSetOf<SubtitleData>()
+            val currentLinks: MutableSet<ExtractorLink> =
+                java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+            val currentSubs: MutableSet<SubtitleData> =
+                java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
             val meta =
                 getDownloadEpisodeMetadata(
                     downloadItem.episode,
@@ -1947,21 +1949,21 @@ object VideoDownloadManager {
                 }
             }
 
-            // Profiles should always contain a download type
-            val profile = QualityDataHelper.getProfiles().first {
+            val profiles = QualityDataHelper.getProfiles()
+            val profile = profiles.firstOrNull {
                 it.types.contains(
                     QualityDataHelper.QualityProfileType.Download
                 )
-            }
+            } ?: profiles.firstOrNull()
 
-            val sortedLinks = currentLinks.sortedBy { link ->
+            val sortedLinks = currentLinks.toList().sortedBy { link ->
                 // Negative, because the highest priority should be first
-                -getLinkPriority(profile.id, link)
+                profile?.let { -getLinkPriority(it.id, link) } ?: 0
             }
 
             downloadEpisodeWithLinks(
                 sortedLinks,
-                sortSubs(currentSubs),
+                sortSubs(currentSubs.toSet()),
             )
         }
     }

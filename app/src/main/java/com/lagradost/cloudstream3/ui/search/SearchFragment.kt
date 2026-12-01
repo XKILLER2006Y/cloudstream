@@ -123,6 +123,7 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
 
     private val searchViewModel: SearchViewModel by activityViewModels()
     private var bottomSheetDialog: BottomSheetDialog? = null
+    private var filterDialog: BottomSheetDialog? = null
     private var currentSearchSortJob: Job? = null
 
     private val speechRecognizerLauncher =
@@ -168,6 +169,8 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
         bottomSheetDialog?.ownHide()
+        filterDialog?.dismissSafe(activity)
+        filterDialog = null
         activity?.detachBackPressedCallback("SearchFragment")
         super.onDestroyView()
     }
@@ -546,8 +549,10 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                 val pendingSearchTypes = selectedSearchTypes.toMutableList()
                 var applied = false
 
+                filterDialog?.dismissSafe(activity)
                 val builder =
                     BottomSheetDialog(ctx)
+                filterDialog = builder
 
                 builder.behavior.state = BottomSheetBehavior.STATE_EXPANDED
 
@@ -636,7 +641,10 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
                     }
 
                     dialog.setOnDismissListener {
-                        if (!applied) return@setOnDismissListener
+                        if (filterDialog === dialog) {
+                            filterDialog = null
+                        }
+                        if (!applied || !isAdded || view == null || binding == null) return@setOnDismissListener
 
                         val allValidNames = validAPIs.map { it.name }.toSet()
                         selectedApis = if (currentSelectedApis.isEmpty() || currentSelectedApis.containsAll(allValidNames)) {

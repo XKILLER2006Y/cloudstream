@@ -647,6 +647,7 @@ class AniListApi : SyncAPI() {
             val list = getFullAniListList(auth)?.data?.mediaListCollection?.lists?.toTypedArray()
             if (list != null) {
                 setKey(ANILIST_CACHED_LIST, auth.user.id.toString(), list)
+                requireLibraryRefresh = false
             }
             list
         } else {
@@ -878,7 +879,9 @@ class AniListApi : SyncAPI() {
 
     suspend fun getAllSeasons(id: Int): List<SeasonResponse?> {
         val seasons = mutableListOf<SeasonResponse?>()
+        val visitedIds = mutableSetOf<Int>()
         suspend fun getSeasonRecursive(id: Int) {
+            if (!visitedIds.add(id)) return
             val season = getSeason(id)
             seasons.add(season)
             if (season.data.media.format?.startsWith("TV") == true) {

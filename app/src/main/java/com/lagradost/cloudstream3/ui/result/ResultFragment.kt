@@ -329,11 +329,11 @@ object ResultFragment {
             arguments?.putBoolean(RESTART_BUNDLE, false)
         }
 
-        val start = startAction?.let { action ->
-            val startValue = arguments?.getInt(START_VALUE_BUNDLE)
-            val resumeEpisode = arguments?.getInt(EPISODE_BUNDLE)
-            val resumeSeason = arguments?.getInt(SEASON_BUNDLE)
+        val startValue = arguments?.takeIf { it.containsKey(START_VALUE_BUNDLE) }?.getInt(START_VALUE_BUNDLE)
+        val resumeEpisode = arguments?.takeIf { it.containsKey(EPISODE_BUNDLE) }?.getInt(EPISODE_BUNDLE)
+        val resumeSeason = arguments?.takeIf { it.containsKey(SEASON_BUNDLE) }?.getInt(SEASON_BUNDLE)
 
+        val start = startAction?.let { action ->
             arguments?.remove(START_VALUE_BUNDLE)
             arguments?.remove(START_ACTION_BUNDLE)
             AutoResume(

@@ -273,7 +273,7 @@ class MALApi : SyncAPI() {
             totalEpisodes = malAnime.numEpisodes,
             title = malAnime.title,
             publicScore = Score.from10(malAnime.mean),
-            duration = malAnime.averageEpisodeDuration,
+            duration = malAnime.averageEpisodeDuration?.div(60),
             synopsis = malAnime.synopsis,
             airStatus = when (malAnime.status) {
                 "finished_airing" -> ShowStatus.Completed

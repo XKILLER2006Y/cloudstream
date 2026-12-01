@@ -46,7 +46,7 @@ class SubSourceApi : SubtitleAPI() {
         val firstResult = searchResponse.results.firstOrNull() ?: return null
 
         val apiResponse = app.get(
-            url = "$APIURL${firstResult.link.replace("series", "subtitles")}",
+            url = "$APIURL${firstResult.link.replaceFirst(Regex("(^|/)series/"), "$1subtitles/")}",
             cacheTime = 120,
             cacheUnit = TimeUnit.MINUTES,
         ).parsedSafe<ItemRoot>() ?: return null

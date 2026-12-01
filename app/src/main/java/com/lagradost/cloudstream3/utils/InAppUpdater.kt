@@ -95,6 +95,8 @@ object InAppUpdater {
                 BuildConfig.FLAVOR == "prerelease" || installPrerelease -> getPreReleaseUpdate()
                 else -> getReleaseUpdate()
             }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.e(LOG_TAG, Log.getStackTraceString(e))
             Update(false, null, null, null, null)
@@ -228,7 +230,7 @@ object InAppUpdater {
                 it.name.startsWith(appUpdateName) && it.extension == appUpdateSuffix
             }?.forEach { deleteFileOnExit(it) }
 
-            val targetFile = File.createTempFile(appUpdateName, ".$appUpdateSuffix")
+            val targetFile = File.createTempFile(appUpdateName, ".$appUpdateSuffix", this.cacheDir)
             downloadedFile = targetFile
 
             updateLock.withLock {
