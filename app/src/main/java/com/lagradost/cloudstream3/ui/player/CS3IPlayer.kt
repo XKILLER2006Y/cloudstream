@@ -1549,42 +1549,46 @@ class CS3IPlayer : IPlayer {
                 source
             }
         }
-        var builtPlayer: ExoPlayer? = null
-        return exoPlayerBuilder.build().also { builtPlayer = it }.apply {
-            if (assHandler != null) {
-                activeAssHandler = assHandler
-                LibAssHelper.attachAssOverlay(subtitleHelper.subtitleView, assHandler)
-                assHandler.init(this)
-            }
-            setPlayWhenReady(playWhenReady)
-            currentMediaMetadata?.let { playlistMetadata = it }
-            // Merge video, subtitles and external audio tracks
-            val allSources = listOf(videoMediaSource) + subSources + audioSources
-            if (currentWindow > 0) {
-                setMediaSource(
-                    MergingMediaSource(*allSources.toTypedArray()),
-                    false
+        val builtPlayer = exoPlayerBuilder.build()
+        return try {
+            builtPlayer.apply {
+                if (assHandler != null) {
+                    activeAssHandler = assHandler
+                    LibAssHelper.attachAssOverlay(subtitleHelper.subtitleView, assHandler)
+                    assHandler.init(this)
+                }
+                setPlayWhenReady(playWhenReady)
+                currentMediaMetadata?.let { playlistMetadata = it }
+                // Merge video, subtitles and external audio tracks
+                val allSources = listOf(videoMediaSource) + subSources + audioSources
+                if (currentWindow > 0) {
+                    setMediaSource(
+                        MergingMediaSource(*allSources.toTypedArray()),
+                        false
+                    )
+                    seekTo(currentWindow, playbackPosition)
+                } else {
+                    setMediaSource(
+                        MergingMediaSource(*allSources.toTypedArray()),
+                        playbackPosition
+                    )
+                }
+                setHandleAudioBecomingNoisy(true)
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .setUsage(C.USAGE_MEDIA)
+                        .build(),
+                    true
                 )
-                seekTo(currentWindow, playbackPosition)
-            } else {
-                setMediaSource(
-                    MergingMediaSource(*allSources.toTypedArray()),
-                    playbackPosition
-                )
+                setPlaybackSpeed(playBackSpeed)
+                this.addAnalyticsListener(analyticsTracker)
             }
-            setHandleAudioBecomingNoisy(true)
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .setUsage(C.USAGE_MEDIA)
-                    .build(),
-                true
-            )
-            setPlaybackSpeed(playBackSpeed)
-            this.addAnalyticsListener(analyticsTracker)
+        } catch (t: Throwable) {
+            runCatching { builtPlayer.release() }
+            throw t
         }
         } catch (t: Throwable) {
-            runCatching { builtPlayer?.release() }
             if (activeAssHandler === assHandler) {
                 activeAssHandler = null
             }
