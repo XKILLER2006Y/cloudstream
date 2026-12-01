@@ -78,6 +78,8 @@ class ResultTrailerPlayer : ResultFragmentPhone() {
     }
 
     override fun onDestroyView() {
+        heightAnimator?.cancel()
+        heightAnimator = null
         activity?.detachBackPressedCallback("ResultTrailerPlayer")
         if (isFullScreenPlayer) {
             playerHostView?.exitFullscreen()
@@ -264,11 +266,5 @@ class ResultTrailerPlayer : ResultFragmentPhone() {
             fixPlayerSize()
             showControls()
         }
-    }
-
-    override fun onDestroyView() {
-        heightAnimator?.cancel()
-        heightAnimator = null
-        super.onDestroyView()
     }
 }

@@ -40,7 +40,7 @@ object OfflinePlaybackHelper {
         if (intent == null) return false
         val links = intent.getStringArrayExtra(CloudStreamPackage.LINKS_EXTRA)
             ?.mapNotNull { tryParseJson<CloudStreamPackage.MinimalVideoLink>(it) }
-            ?.filter { !it.url.isNullOrBlank() || !it.uri.isNullOrBlank() } ?: emptyList()
+            ?.filter { !it.url.isNullOrBlank() || (it.uri != null && it.uri != Uri.EMPTY) } ?: emptyList()
         if (links.isEmpty()) return false
         val subs = intent.getStringArrayExtra(CloudStreamPackage.SUBTITLE_EXTRA)
             ?.mapNotNull { tryParseJson<CloudStreamPackage.MinimalSubtitleLink>(it) } ?: emptyList()

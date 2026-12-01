@@ -20,6 +20,7 @@ import com.lagradost.cloudstream3.ui.result.ResultEpisode
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.downloader.DownloadUtils.getImageBitmapFromUrl
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 /**
  * Builds the Media3 playback notification for [GeneratorPlayer].
@@ -164,7 +165,7 @@ internal object PlayerNotificationFactory {
 
                         // retry several times with a preview in case the preview generator is slow
                         repeat(10) {
-                            if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@ioSafe
+                            if (!isActive) return@ioSafe
                             val preview = previewProvider(0.5f)
                             if (preview != null) {
                                 callback.onBitmap(preview)
